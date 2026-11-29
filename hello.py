@@ -16,6 +16,18 @@ from utils.home_theme import apply_home_theme
 
 TOOLS = [
     {
+        "title": "市场复盘日志",
+        "desc": "按日历封存每日市场深度复盘、一手数据核实、后市推演与信息来源；原档 SHA-256 锁定不可篡改，支持跨日预测回验与检索。",
+        "tag": "复盘日历 · 不可篡改 · 回验追踪",
+        "created": "2026_11_29",
+        "page": "pages/34_35_market_review_calendar.py",
+        "code": "M35",
+        "icon": "📅",
+        "accent": "cyan",
+        "locked": True,
+        "section": "个人",
+    },
+    {
         "title": "工作导航",
         "desc": "按工作查阅办理地图、对接单位、要求与踩坑提醒，自行维护指南、流程节点和历年办理记录。",
         "tag": "工作指南 · 流程 · 历年记录",
