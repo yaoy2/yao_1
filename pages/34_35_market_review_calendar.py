@@ -1,4 +1,4 @@
-"""M35 · Password-protected, immutable daily market review calendar and verification ledger."""
+"""M35 · Password-protected, immutable daily market review calendar, tactical playbook, and policy quote archive."""
 
 from datetime import date
 import hashlib
@@ -27,11 +27,11 @@ PAGE_CSS = """
   align-items: center;
   justify-content: space-between;
   gap: 8px 14px;
-  padding: 10px 14px;
+  padding: 9px 14px;
   border-radius: 10px;
   border: 1px solid #d7e7dc;
   background: #f4faf6;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   font-size: 12.5px;
   color: #1f3d2b;
 }
@@ -46,18 +46,18 @@ PAGE_CSS = """
   color: #4b5563;
 }
 .m35-header-card {
-  padding: 14px 16px;
+  padding: 13px 16px;
   border-radius: 12px;
   border: 1px solid #e5e5ea;
   background: #ffffff;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 .m35-header-top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 .m35-date-chip {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -70,21 +70,21 @@ PAGE_CSS = """
 }
 .m35-title {
   margin: 2px 0 4px 0;
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 650;
   color: #1d1d1f;
   line-height: 1.3;
 }
 .m35-subtitle {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
   color: #515154;
   line-height: 1.5;
 }
 .m35-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   margin-top: 8px;
 }
 .m35-tag {
@@ -107,6 +107,82 @@ PAGE_CSS = """
 .m35-pill-bearish, .m35-pill-false { background: #fce8e6; color: #b91c1c; }
 .m35-pill-cautious, .m35-pill-warn { background: #fef3c7; color: #92400e; }
 .m35-pill-neutral { background: #eef2ff; color: #1d4ed8; }
+.m35-playbook-box {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #cfe0f5;
+  border-left: 4px solid #0066cc;
+  background: #f8fbff;
+  margin-bottom: 12px;
+}
+.m35-playbook-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-bottom: 6px;
+}
+.m35-playbook-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #12243b;
+}
+.m35-playbook-summary {
+  margin: 0 0 9px 0;
+  font-size: 12.5px;
+  color: #334155;
+  line-height: 1.5;
+}
+.m35-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.m35-metric-card {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #dbe5f0;
+  background: #ffffff;
+  font-size: 12px;
+}
+.m35-metric-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.m35-metric-name { font-weight: 700; color: #1d1d1f; font-size: 12.5px; }
+.m35-metric-time { font-size: 10.5px; color: #6e6e73; }
+.m35-sig-bull { color: #137333; font-size: 11.5px; line-height: 1.45; }
+.m35-sig-bear { color: #b91c1c; font-size: 11.5px; line-height: 1.45; }
+.m35-scen-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 960px) {
+  .m35-scen-grid { grid-template-columns: 1fr; }
+}
+.m35-scen-card {
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid #dbe5f0;
+  background: #ffffff;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.m35-scen-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 6px;
+  margin-bottom: 5px;
+}
+.m35-scen-title { font-weight: 700; color: #1d1d1f; font-size: 12.5px; }
 .m35-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -156,16 +232,63 @@ PAGE_CSS = """
   gap: 6px 10px;
   margin-bottom: 4px;
 }
-.m35-row-title {
-  font-size: 13.5px;
-  font-weight: 650;
-  color: #1d1d1f;
+.m35-row-title { font-size: 13.5px; font-weight: 650; color: #1d1d1f; }
+.m35-row-body { font-size: 12.5px; color: #3a3a3c; line-height: 1.55; margin: 2px 0 0 0; }
+.m35-policy-card {
+  display: grid;
+  grid-template-columns: 122px minmax(0, 1fr);
+  gap: 14px;
+  padding: 13px 15px;
+  border: 1px solid #d8e3ee;
+  border-radius: 10px;
+  background: #ffffff;
+  margin-bottom: 10px;
 }
-.m35-row-body {
-  font-size: 12.5px;
-  color: #3a3a3c;
+@media (max-width: 680px) {
+  .m35-policy-card { grid-template-columns: 1fr; gap: 8px; }
+}
+.m35-policy-stamp {
+  padding-right: 10px;
+  border-right: 1px solid #d8e3ee;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 680px) {
+  .m35-policy-stamp { border-right: 0; border-bottom: 1px solid #d8e3ee; padding: 0 0 6px 0; }
+}
+.m35-policy-num { font-size: 11.5px; font-weight: 700; color: #08685f; display: block; }
+.m35-policy-time { font-size: 14px; font-weight: 700; color: #172940; display: block; margin: 2px 0; }
+.m35-policy-note { font-size: 11px; color: #4f6379; display: block; }
+.m35-policy-source { font-size: 11.5px; color: #4f6379; margin: 0 0 2px 0; }
+.m35-policy-title { font-size: 14.5px; font-weight: 700; color: #172940; margin: 0 0 4px 0; line-height: 1.4; }
+.m35-policy-ctx { font-size: 12px; color: #4f6379; margin: 0 0 8px 0; }
+.m35-policy-quote {
+  margin: 0 0 8px 0;
+  padding: 8px 11px;
+  border-left: 3px solid #2b9487;
+  background: #edf6f4;
+  border-radius: 0 6px 6px 0;
+  color: #173d39;
+  font-size: 13.5px;
+  font-weight: 500;
   line-height: 1.55;
-  margin: 2px 0 0 0;
+}
+.m35-policy-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.m35-policy-links a { color: #145787; text-decoration: none; }
+.m35-policy-links a:hover { text-decoration: underline; }
+.m35-policy-links a.primary-link {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 5px;
+  background: #145787;
+  color: #ffffff;
+  font-weight: 600;
 }
 .m35-table-wrap {
   width: 100%;
@@ -237,13 +360,8 @@ PAGE_CSS = """
   margin-bottom: 6px;
   font-size: 12.5px;
 }
-.m35-source-row a {
-  color: #0066cc;
-  text-decoration: none;
-}
-.m35-source-row a:hover {
-  text-decoration: underline;
-}
+.m35-source-row a { color: #0066cc; text-decoration: none; }
+.m35-source-row a:hover { text-decoration: underline; }
 .m35-kpi-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -287,7 +405,7 @@ def require_auth():
     if isinstance(current, str) and hmac.compare_digest(current, fingerprint):
         return
     clear_private_session()
-    st.caption("使用工具箱统一访问密码。本模块从私有数据仓库读取已封存复盘记录，所有历史判断只读展示、不可篡改。")
+    st.caption("使用工具箱统一访问密码。本模块从私有数据仓库读取已封存复盘与政策原文，历史原档只读不可篡改。")
     with st.form("m35_login"):
         entered = st.text_input("访问密码", type="password")
         submitted = st.form_submit_button("进入市场复盘日志", type="primary")
@@ -320,6 +438,39 @@ def _status_tone(status):
     }.get(status, "neutral")
 
 
+def _select_date(target_date, *, switch_to_calendar=False):
+    st.session_state["m35_pending_date"] = target_date
+    if switch_to_calendar:
+        st.session_state["m35_pending_view"] = "日历复盘"
+    st.rerun()
+
+
+def _select_policy_keyword(keyword):
+    st.session_state["m35_pending_policy_kw"] = keyword
+    st.rerun()
+
+
+def _apply_pending_navigation():
+    if "m35_pending_view" in st.session_state:
+        st.session_state["m35_view"] = st.session_state.pop("m35_pending_view")
+    if "m35_pending_date" in st.session_state:
+        target = st.session_state.pop("m35_pending_date")
+        st.session_state["m35_selected_date"] = target
+        st.session_state["m35_quick_jump"] = target
+        dt = date.fromisoformat(target)
+        st.session_state["m35_month_select"] = (dt.year, dt.month)
+    if "m35_pending_policy_kw" in st.session_state:
+        st.session_state["m35_policy_kw_active"] = st.session_state.pop("m35_pending_policy_kw")
+
+
+def _on_quick_jump_change():
+    picked = st.session_state.get("m35_quick_jump")
+    if picked:
+        st.session_state["m35_selected_date"] = picked
+        dt = date.fromisoformat(picked)
+        st.session_state["m35_month_select"] = (dt.year, dt.month)
+
+
 def _ensure_index():
     if "m35_index" not in st.session_state:
         with st.spinner("正在读取云端复盘索引…"):
@@ -331,6 +482,18 @@ def _ensure_index():
             st.stop()
         st.session_state["m35_index"] = res["index"]
     return st.session_state["m35_index"]
+
+
+def _ensure_policy_index():
+    if "m35_policy_index" not in st.session_state:
+        res = cloud.load_policy_index(secrets=st.secrets)
+        if not res.get("ok"):
+            st.session_state["m35_policy_index"] = review.empty_policy_index()
+            st.session_state["m35_policy_error"] = res.get("message", "")
+        else:
+            st.session_state["m35_policy_index"] = res["policy_index"]
+            st.session_state.pop("m35_policy_error", None)
+    return st.session_state["m35_policy_index"]
 
 
 def _ensure_entry(date_str, index_record):
@@ -353,30 +516,58 @@ def _ensure_all_archive():
     return st.session_state["m35_full_archive"]
 
 
-def _select_date(target_date, *, switch_to_calendar=False):
-    st.session_state["m35_pending_date"] = target_date
-    if switch_to_calendar:
-        st.session_state["m35_pending_view"] = "日历复盘"
-    st.rerun()
+def _linked_policies_for_entry(entry, policy_index):
+    ref_ids = set(entry["payload"].get("policy_refs", []))
+    entry_date = entry["date"]
+    items = policy_index.get("items", [])
+    matched = [
+        it for it in items
+        if it["id"] in ref_ids or entry_date in it.get("review_dates", []) or it["published_date"] == entry_date
+    ]
+    return review.sort_policy_items(matched, chronological=True)
 
 
-def _apply_pending_navigation():
-    if "m35_pending_view" in st.session_state:
-        st.session_state["m35_view"] = st.session_state.pop("m35_pending_view")
-    if "m35_pending_date" in st.session_state:
-        target = st.session_state.pop("m35_pending_date")
-        st.session_state["m35_selected_date"] = target
-        st.session_state["m35_quick_jump"] = target
-        dt = date.fromisoformat(target)
-        st.session_state["m35_month_select"] = (dt.year, dt.month)
+def _render_policy_card_html(item, *, show_date=True):
+    clock = item.get("published_time") or item["published_date"]
+    stamp_main = f"{item['published_date']} {item['published_time']}".strip() if show_date else clock
+    links_html = []
+    for lk in item.get("links", []):
+        cls = ' class="primary-link"' if lk.get("primary") else ""
+        links_html.append(
+            f'<a{cls} href="{escape(lk["url"], quote=True)}" target="_blank" rel="noopener noreferrer">'
+            f'{escape(lk["label"])}</a>'
+        )
+    ev_html = ""
+    if item.get("evidence"):
+        ev = item["evidence"]
+        ev_link = (
+            f' · <a href="{escape(ev["link_url"], quote=True)}" target="_blank" rel="noopener noreferrer">'
+            f'{escape(ev.get("link_label") or "出处")}</a>'
+            if ev.get("link_url")
+            else ""
+        )
+        ev_html = f'<div style="font-size:11.5px;color:#4f6379;margin-top:5px;">{escape(ev["text"])}{ev_link}</div>'
 
-
-def _on_quick_jump_change():
-    picked = st.session_state.get("m35_quick_jump")
-    if picked:
-        st.session_state["m35_selected_date"] = picked
-        dt = date.fromisoformat(picked)
-        st.session_state["m35_month_select"] = (dt.year, dt.month)
+    kws_html = "".join(f'<span class="m35-tag">#{escape(k)}</span>' for k in item.get("keywords", []))
+    sha_short = item.get("quote_sha256", "")[:10]
+    return (
+        '<div class="m35-policy-card">'
+        '<div class="m35-policy-stamp">'
+        f'<span class="m35-policy-num">{escape(item["number"])} · {escape(item["theme"])}</span>'
+        f'<span class="m35-policy-time">{escape(stamp_main)}</span>'
+        f'<span class="m35-policy-note">{escape(item.get("time_note", ""))}</span>'
+        f'<span class="m35-policy-note" style="margin-top:4px;font-family:monospace;">🔒 {escape(sha_short)}</span>'
+        '</div>'
+        '<div>'
+        f'<p class="m35-policy-source">{escape(item["source_label"])}</p>'
+        f'<div class="m35-policy-title">{escape(item["title"])}</div>'
+        f'<p class="m35-policy-ctx">{escape(item.get("context", ""))}</p>'
+        f'<div class="m35-policy-quote">{escape(item["quote"])}</div>'
+        f'<div class="m35-tags">{kws_html}</div>'
+        f'<div class="m35-policy-links">{"".join(links_html)}</div>'
+        f'{ev_html}'
+        '</div></div>'
+    )
 
 
 def _render_calendar_panel(index_doc, selected_date):
@@ -401,7 +592,6 @@ def _render_calendar_panel(index_doc, selected_date):
     )
     year, month = month_choice
 
-    # Quick-jump dropdown across all dates
     if entries:
         options = [item["date"] for item in entries]
         cur_idx = options.index(selected_date) if selected_date in options else 0
@@ -414,7 +604,6 @@ def _render_calendar_panel(index_doc, selected_date):
             on_change=_on_quick_jump_change,
         )
 
-    # Compact 7-column calendar grid
     head_cols = st.columns(7, gap="small")
     for col, label in zip(head_cols, ("一", "二", "三", "四", "五", "六", "日")):
         col.markdown(f'<div class="m35-cal-head">{label}</div>', unsafe_allow_html=True)
@@ -442,9 +631,8 @@ def _render_calendar_panel(index_doc, selected_date):
             else:
                 col.markdown(f'<div class="m35-cal-empty">{day_obj.day}</div>', unsafe_allow_html=True)
 
-    st.caption("图例：带 `●` 为已封存复盘日，带 `✓` 为已含事后回验；浅灰日暂无记录。")
+    st.caption("图例：`●` 已封存复盘日 · `✓` 含事后回验 · 浅灰暂无记录。")
 
-    # Month digest list
     month_prefix = f"{year}-{month:02d}-"
     month_items = [item for item in entries if item["date"].startswith(month_prefix)]
     if month_items:
@@ -458,7 +646,7 @@ def _render_calendar_panel(index_doc, selected_date):
                 use_container_width=True,
             ):
                 _select_date(item["date"])
-            st.caption(f"{stance.get('label', '')} · {item.get('prediction_count', 0)} 条可证伪指标 · {item.get('source_count', 0)} 条信源")
+            st.caption(f"{stance.get('label', '')} · {item.get('prediction_count', 0)} 指标 · {item.get('source_count', 0)} 信源")
 
 
 def _render_seal_and_header(entry, integrity):
@@ -488,6 +676,15 @@ def _render_seal_and_header(entry, integrity):
     stance = p["market_stance"]
     tags_html = "".join(f'<span class="m35-tag">#{escape(t)}</span>' for t in p.get("tags", []))
     horizon_txt = f' <span class="m35-tag">窗口：{escape(stance["horizon"])}</span>' if stance.get("horizon") else ""
+    wf_html = ""
+    wf = p.get("workflow_review")
+    if wf and wf.get("participants"):
+        wf_chips = "".join(
+            f'<span class="m35-tag" style="background:#eef5fb;color:#145787;">'
+            f'{escape(part["stage"])}：{escape(part["model"])}（{escape(part["status"])}）</span>'
+            for part in wf["participants"]
+        )
+        wf_html = f'<div class="m35-tags" style="margin-top:6px;">{wf_chips}</div>'
     header_html = (
         '<div class="m35-header-card">'
         f'<div class="m35-header-top"><span class="m35-date-chip">{escape(entry["date"])} · {weekday}</span>'
@@ -495,13 +692,57 @@ def _render_seal_and_header(entry, integrity):
         f'<div class="m35-title">{escape(p["title"])}</div>'
         f'<p class="m35-subtitle">{escape(p.get("subtitle", ""))}</p>'
         f'<div class="m35-tags">{tags_html}</div>'
+        f'{wf_html}'
         '</div>'
     )
     st.markdown(header_html, unsafe_allow_html=True)
 
 
+def _render_tactical_playbook(payload):
+    """Prominent top-of-page next-day / short-term live watch metrics and A/B/C scenarios."""
+    playbook = payload.get("tactical_playbook")
+    if not playbook:
+        return
+
+    metrics_html = []
+    for wm in playbook.get("watch_metrics", []):
+        time_tag = f'<span class="m35-metric-time">{escape(wm["timing"])}</span>' if wm.get("timing") else ""
+        metrics_html.append(
+            '<div class="m35-metric-card">'
+            f'<div class="m35-metric-top"><span class="m35-metric-name">{escape(wm["name"])}</span>{time_tag}</div>'
+            f'<div class="m35-sig-bull">▲ {escape(wm["bull_signal"])}</div>'
+            f'<div class="m35-sig-bear">▼ {escape(wm["bear_signal"])}</div>'
+            '</div>'
+        )
+
+    scenarios_html = []
+    for sc in playbook.get("scenarios", []):
+        prob_pill = _pill(sc["probability"], sc.get("tone", "neutral")) if sc.get("probability") else _pill(sc["code"], sc.get("tone", "neutral"))
+        scenarios_html.append(
+            '<div class="m35-scen-card">'
+            f'<div class="m35-scen-head"><span class="m35-scen-title">{escape(sc["code"])} · {escape(sc["name"])}</span>{prob_pill}</div>'
+            f'<div><strong>触发：</strong>{escape(sc["trigger"])}</div>'
+            f'<div style="color:#475569;"><strong>定性：</strong>{escape(sc["verdict"])}</div>'
+            f'<div style="color:#12243b;"><strong>应对：</strong>{escape(sc["action"])}</div>'
+            '</div>'
+        )
+
+    summary_html = f'<p class="m35-playbook-summary">{escape(playbook["focus_summary"])}</p>' if playbook.get("focus_summary") else ""
+    box_html = (
+        '<div class="m35-playbook-box">'
+        '<div class="m35-playbook-head">'
+        '<span class="m35-playbook-title">🎯 次日 / 短期盯盘重点与应对预案</span>'
+        f'{_pill(playbook["target_window"], "neutral")}'
+        '</div>'
+        f'{summary_html}'
+        f'<div class="m35-metric-grid">{"".join(metrics_html)}</div>'
+        f'<div class="m35-scen-grid">{"".join(scenarios_html)}</div>'
+        '</div>'
+    )
+    st.markdown(box_html, unsafe_allow_html=True)
+
+
 def _render_overview_tab(payload):
-    # Key takeaways 2-col compact cards
     cards = []
     for item in payload.get("key_takeaways", []):
         cards.append(
@@ -514,7 +755,6 @@ def _render_overview_tab(payload):
     if cards:
         st.markdown(f'<div class="m35-grid-2">{"".join(cards)}</div>', unsafe_allow_html=True)
 
-    # Market outlook horizons
     outlook = payload.get("market_outlook", {})
     if outlook.get("summary"):
         st.markdown(f'<div class="m35-note"><strong>后市总判断：</strong>{escape(outlook["summary"])}</div>', unsafe_allow_html=True)
@@ -540,20 +780,19 @@ def _render_overview_tab(payload):
     if sectors:
         st.markdown("**重点赛道与个股分化矩阵**")
         for s in sectors:
-            meta_line = f' · 估值位置：{escape(s["valuation_context"])}' if s.get("valuation_context") else ""
+            meta_line = f'估值位置：{escape(s["valuation_context"])}' if s.get("valuation_context") else ""
             bound_line = f'<p class="m35-row-body" style="color:#515154;"><strong>操作边界：</strong>{escape(s["boundary"])}</p>' if s.get("boundary") else ""
             st.markdown(
                 '<div class="m35-row-card">'
                 f'<div class="m35-row-head"><span class="m35-row-title">{escape(s["sector"])} · {escape(s["representative"])}</span>'
                 f'{_pill(s["stance"], s.get("tone", "neutral"))}</div>'
-                f'<p class="m35-row-body" style="color:#6e6e73;font-size:11.5px;">{meta_line.lstrip(" ·")}</p>'
+                f'<p class="m35-row-body" style="color:#6e6e73;font-size:11.5px;">{meta_line}</p>'
                 f'<p class="m35-row-body">{escape(s["logic"])}</p>'
                 f'{bound_line}'
                 '</div>',
                 unsafe_allow_html=True,
             )
 
-    # Discussion flow (compact expanders)
     flow = payload.get("discussion_flow", [])
     if flow:
         st.markdown("**当日对话脉络**")
@@ -605,6 +844,49 @@ def _render_data_and_checks_tab(payload):
             )
             if tbl.get("note"):
                 st.markdown(f'<div class="m35-note">{escape(tbl["note"])}</div>', unsafe_allow_html=True)
+
+
+def _render_entry_policies_tab(entry, policy_items, policy_index):
+    if not policy_items:
+        st.info("当日复盘未关联政策原文记录。可通过「政策原文库」检索全库历史政策，或本地执行 `publish-policies` 入库。")
+        return
+
+    pub_dates = sorted({it["published_date"] for it in policy_items})
+    scope = policy_index.get("scope_notes", {}).get(pub_dates[0], "") if len(pub_dates) == 1 else ""
+    date_label = pub_dates[0] if len(pub_dates) == 1 else f"{pub_dates[0]} 至 {pub_dates[-1]}"
+
+    c1, c2, c3 = st.columns([5, 2.5, 2.5])
+    with c1:
+        st.caption(f"本篇复盘关联 {len(policy_items)} 条官方原文（发布日：{date_label}），以 `.md` + 索引双轨保存，随时可导出原版样式时间线 HTML。")
+    with c2:
+        html_bytes = review.render_policy_timeline_html(
+            policy_items,
+            title="金融风险与稳市表态原文",
+            scope_note=scope or "通稿条目按官网发布时间排列。央行报告按发布日期列在当日末尾。",
+        ).encode("utf-8")
+        st.download_button(
+            "导出时间线 HTML",
+            data=html_bytes,
+            file_name=f"policy_timeline_{date_label}.html",
+            mime="text/html; charset=utf-8",
+            key=f"m35_dl_pol_html_{entry['date']}",
+            use_container_width=True,
+        )
+    with c3:
+        md_bytes = review.render_policy_day_markdown(date_label, policy_items, scope_note=scope).encode("utf-8")
+        st.download_button(
+            "导出原文 Markdown",
+            data=md_bytes,
+            file_name=f"policy_quotes_{date_label}.md",
+            mime="text/markdown; charset=utf-8",
+            key=f"m35_dl_pol_md_{entry['date']}",
+            use_container_width=True,
+        )
+
+    for item in policy_items:
+        st.markdown(_render_policy_card_html(item, show_date=len(pub_dates) > 1), unsafe_allow_html=True)
+    if scope:
+        st.caption(scope)
 
 
 def _render_predictions_tab(entry, verification_doc):
@@ -681,7 +963,14 @@ def _render_special_tab(payload):
                     st.write(gap["detail"])
 
 
-def _render_sources_tab(entry, verification_doc):
+def _render_sources_tab(entry, verification_doc, policy_items):
+    wf = entry["payload"].get("workflow_review")
+    if wf:
+        st.markdown(f"**多模型协作留痕**：{wf['protocol']}")
+        for part in wf.get("participants", []):
+            desc = f" — {part['summary']}" if part.get("summary") else ""
+            st.markdown(f"- **{part['stage']}**（`{part['model']}` · {part['status']}）{desc}")
+
     sources = entry["payload"].get("sources", [])
     st.caption(f"共核验 {len(sources)} 条信源 · 全部信息均保留发布机构、核验日期与核验状态。")
     categories = []
@@ -708,7 +997,7 @@ def _render_sources_tab(entry, verification_doc):
                 unsafe_allow_html=True,
             )
 
-    md_bytes = review.export_entry_markdown(entry, verification_doc).encode("utf-8")
+    md_bytes = review.export_entry_markdown(entry, verification_doc, policy_items=policy_items).encode("utf-8")
     st.download_button(
         f"下载 {entry['date']} 封存复盘（Markdown）",
         data=md_bytes,
@@ -716,6 +1005,111 @@ def _render_sources_tab(entry, verification_doc):
         mime="text/markdown; charset=utf-8",
         key=f"m35_dl_{entry['date']}",
     )
+
+
+def _render_policy_library_view(policy_index, index_doc):
+    items = policy_index.get("items", [])
+    if st.session_state.get("m35_policy_error"):
+        st.warning(st.session_state["m35_policy_error"])
+    if not items:
+        st.info("政策原文库尚无记录。可通过本地 `python scripts/publish_market_review.py publish-policies` 入库官方原文。")
+        return
+
+    institutions = sorted({it["institution"] for it in items})
+    themes = sorted({it["theme"] for it in items})
+    dates = sorted({it["published_date"] for it in items})
+
+    # 5D filter bar
+    f1, f2, f3, f4, f5 = st.columns([3.4, 1.8, 1.8, 1.5, 1.5])
+    with f1:
+        query = st.text_input(
+            "全文/提法关键词检索",
+            placeholder="例如：输入性风险、爆雷、平准基金、跨境",
+            key="m35_pol_query",
+        )
+    with f2:
+        inst = st.selectbox("发布机构", ["全部机构", *institutions], key="m35_pol_inst")
+    with f3:
+        theme = st.selectbox("政策主题", ["全部主题", *themes], key="m35_pol_theme")
+    with f4:
+        start_val = st.date_input("起始日期（可选）", value=None, key="m35_pol_start")
+    with f5:
+        end_val = st.date_input("结束日期（可选）", value=None, key="m35_pol_end")
+
+    # Hot-phrase / keyword quick index for historical wording comparison
+    kw_counts = review.policy_keyword_counts(policy_index)
+    active_kw = st.session_state.get("m35_policy_kw_active", "")
+    if kw_counts:
+        st.caption("高频官方提法快速溯源（点击查看历史上所有出现该提法的原文对照）：")
+        top_kws = kw_counts[:10]
+        chip_cols = st.columns(min(len(top_kws) + (1 if active_kw else 0), 6))
+        idx_c = 0
+        if active_kw:
+            if chip_cols[0].button("✕ 清除提法筛选", key="m35_pol_kw_clear", use_container_width=True):
+                _select_policy_keyword("")
+            idx_c = 1
+        for kw, cnt in top_kws:
+            col = chip_cols[idx_c % len(chip_cols)]
+            if col.button(
+                f"{kw} ({cnt})",
+                key=f"m35_pol_kw_{kw}",
+                type="primary" if kw == active_kw else "secondary",
+                use_container_width=True,
+            ):
+                _select_policy_keyword("" if kw == active_kw else kw)
+            idx_c += 1
+
+    matched = review.search_policies(
+        policy_index,
+        query=query,
+        institution="" if inst == "全部机构" else inst,
+        theme="" if theme == "全部主题" else theme,
+        keyword=active_kw,
+        start_date=start_val.isoformat() if start_val else "",
+        end_date=end_val.isoformat() if end_val else "",
+    )
+
+    head_c, dl_html_c, dl_md_c = st.columns([5.2, 2.4, 2.4])
+    with head_c:
+        st.caption(
+            f"共收录 {len(items)} 条官方原文（覆盖 {dates[0]} 至 {dates[-1]}）｜"
+            f"当前匹配 **{len(matched)}** 条" + (f" · 提法：`{active_kw}`" if active_kw else "")
+        )
+    if matched:
+        export_title = f"官方政策与表态原文检索（{active_kw or query or '全库'}）"
+        with dl_html_c:
+            st.download_button(
+                "导出筛选时间线 HTML",
+                data=review.render_policy_timeline_html(matched, title=export_title).encode("utf-8"),
+                file_name="policy_timeline_export.html",
+                mime="text/html; charset=utf-8",
+                key="m35_pol_lib_dl_html",
+                use_container_width=True,
+            )
+        with dl_md_c:
+            st.download_button(
+                "导出筛选原文 Markdown",
+                data=review.render_policy_day_markdown("检索汇总", matched).encode("utf-8"),
+                file_name="policy_quotes_export.md",
+                mime="text/markdown; charset=utf-8",
+                key="m35_pol_lib_dl_md",
+                use_container_width=True,
+            )
+
+    if not matched:
+        st.info("当前条件下没有匹配的政策原文，可清空日期范围或换个提法关键词重试。")
+        return
+
+    valid_review_dates = {item["date"] for item in index_doc.get("entries", [])}
+    for item in matched:
+        left, right = st.columns([8.5, 1.5])
+        with left:
+            st.markdown(_render_policy_card_html(item, show_date=True), unsafe_allow_html=True)
+        with right:
+            linked = [d for d in item.get("review_dates", []) if d in valid_review_dates]
+            for rd in linked:
+                if st.button(f"复盘 {rd[5:]}", key=f"m35_pol_jump_{item['id']}_{rd}", use_container_width=True):
+                    _select_date(rd, switch_to_calendar=True)
 
 
 def _render_prediction_scorecard(index_doc):
@@ -809,14 +1203,16 @@ def main():
     _apply_pending_navigation()
 
     index_doc = _ensure_index()
+    policy_index = _ensure_policy_index()
     entries = index_doc.get("entries", [])
     total_preds = sum(item.get("prediction_count", 0) for item in entries)
+    total_policies = len(policy_index.get("items", []))
     total_sources = sum(item.get("source_count", 0) for item in entries)
 
     head, refresh_col, logout_col = st.columns([7, 1.5, 1.5])
     with head:
         st.caption(
-            f"按日历沉淀深度复盘 · 已封存 {len(entries)} 天 · {total_preds} 条可证伪观测指标 · "
+            f"已封存 {len(entries)} 天复盘 · {total_policies} 条官方政策原文 · {total_preds} 条可证伪指标 · "
             f"{total_sources} 条核验信源 · 历史原档 SHA-256 锁定只读，事后回验独立追加。"
         )
     with refresh_col:
@@ -830,11 +1226,32 @@ def main():
 
     view = st.radio(
         "视图模式",
-        ["日历复盘", "预测回验台账", "全库检索"],
+        ["日历复盘", "政策原文库", "预测回验台账", "全库检索"],
         horizontal=True,
         label_visibility="collapsed",
         key="m35_view",
     )
+
+    with st.expander(
+        "⚙️ 默认多模型复盘流程：Codex GPT 6.2-Sol Max 采数复核 → Neon Extra 深度分析 → Claude Cross-Check",
+        expanded=False,
+    ):
+        cols = st.columns(len(review.DEFAULT_REVIEW_WORKFLOW))
+        for col, step in zip(cols, review.DEFAULT_REVIEW_WORKFLOW):
+            step_badge = f"STEP {step['step']}"
+            col.markdown(
+                '<div class="m35-mini-card">'
+                f'<div class="m35-mini-card-head">{_pill(step_badge, "neutral")}'
+                f'<h4>{escape(step["stage"])}</h4></div>'
+                f'<p style="font-weight:600;color:#145787;margin-bottom:3px;">{escape(step["model"])}</p>'
+                f'<p>{escape(step["duty"])}</p>'
+                '</div>',
+                unsafe_allow_html=True,
+            )
+
+    if view == "政策原文库":
+        _render_policy_library_view(policy_index, index_doc)
+        return
 
     if not entries:
         st.info("私有数据仓库中尚未封存任何市场复盘记录。可在本地通过 `scripts/publish_market_review.py publish` 上传首篇复盘。")
@@ -848,14 +1265,13 @@ def main():
         _render_search_view(index_doc)
         return
 
-    # Default view: Calendar + Sealed daily archive
     by_date = {item["date"]: item for item in entries}
     selected = st.session_state.get("m35_selected_date")
     if selected not in by_date:
         selected = entries[0]["date"]
         st.session_state["m35_selected_date"] = selected
 
-    cal_col, detail_col = st.columns([3.1, 6.9], gap="large")
+    cal_col, detail_col = st.columns([3.0, 7.0], gap="large")
     with cal_col:
         _render_calendar_panel(index_doc, selected)
 
@@ -867,12 +1283,15 @@ def main():
         entry = loaded["entry"]
         integrity = loaded["integrity"]
         verification_doc = loaded.get("verification")
+        linked_policies = _linked_policies_for_entry(entry, policy_index)
 
         _render_seal_and_header(entry, integrity)
+        _render_tactical_playbook(entry["payload"])
 
-        t_overview, t_data, t_pred, t_special, t_sources = st.tabs([
+        t_overview, t_data, t_policy, t_pred, t_special, t_sources = st.tabs([
             "核心结论与后市推断",
             "逻辑校验与数据核实",
+            f"政策原文 ({len(linked_policies)})",
             f"预测与回验 ({len(entry['payload'].get('predictions', []))})",
             f"专题深析 ({len(entry['payload'].get('special_sections', []))})",
             f"信息来源 ({len(entry['payload'].get('sources', []))})",
@@ -881,12 +1300,14 @@ def main():
             _render_overview_tab(entry["payload"])
         with t_data:
             _render_data_and_checks_tab(entry["payload"])
+        with t_policy:
+            _render_entry_policies_tab(entry, linked_policies, policy_index)
         with t_pred:
             _render_predictions_tab(entry, verification_doc)
         with t_special:
             _render_special_tab(entry["payload"])
         with t_sources:
-            _render_sources_tab(entry, verification_doc)
+            _render_sources_tab(entry, verification_doc, linked_policies)
 
 
 main()

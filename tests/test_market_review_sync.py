@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from utils import market_review as review
 from utils import market_review_sync as cloud
-from tests.test_market_review import sample_payload
+from tests.test_market_review import sample_payload, sample_policy_items
 
 
 class _FakeResponse:
@@ -157,6 +157,39 @@ class MarketReviewSyncTest(unittest.TestCase):
         audit = cloud.audit_archive(secrets=SECRETS, session=session)
         self.assertFalse(audit["ok"])
         self.assertIn("2026-11-29", audit["entry_issues"])
+
+    def test_publish_policies_writes_md_index_and_blocks_quote_tampering(self):
+        session = _FakeGitHubSession()
+        res = cloud.publish_policies(
+            sample_policy_items(),
+            scope_note="通稿条目按官网发布时间排列。央行报告按发布日期列在当日末尾。",
+            secrets=SECRETS,
+            session=session,
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual(3, len(res["added_ids"]))
+        md_path = review.policy_day_md_path("2026-11-27")
+        self.assertIn(md_path, session.files)
+        self.assertIn("加强输入性风险防范应对。", session.files[md_path][0])
+
+        # Re-publishing same ID with additional review_date succeeds without touching quote
+        same_item = dict(sample_policy_items()[0])
+        same_item["review_dates"] = ["2026-11-29", "2026-11-30"]
+        res2 = cloud.publish_policies([same_item], secrets=SECRETS, session=session)
+        self.assertTrue(res2["ok"])
+        loaded = cloud.load_policy_index(secrets=SECRETS, session=session)
+        first_saved = next(i for i in loaded["policy_index"]["items"] if i["id"] == "2026-11-27-01")
+        self.assertEqual(["2026-11-29", "2026-11-30"], first_saved["review_dates"])
+
+        # Attempting to alter verbatim quote of existing policy ID MUST raise FileExistsError
+        altered = dict(sample_policy_items()[0])
+        altered["quote"] = "篡改后的官方原话"
+        with self.assertRaises(FileExistsError):
+            cloud.publish_policies([altered], secrets=SECRETS, session=session)
+
+        audit = cloud.audit_archive(secrets=SECRETS, session=session)
+        self.assertTrue(audit["ok"])
+        self.assertEqual(3, audit["policy_count"])
 
 
 if __name__ == "__main__":

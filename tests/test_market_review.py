@@ -146,7 +146,134 @@ def sample_payload():
                 "key_fact": "四品种总持仓暴增 88,478 手，IC/IM 全线封板。",
             }
         ],
+        "tactical_playbook": {
+            "target_window": "2026-11-30（周一）及本周",
+            "focus_summary": "重点盯两融首日承接、11月官方PMI、1.5万亿量能线与IM2612开板基差。",
+            "watch_metrics": [
+                {
+                    "name": "两市日成交额",
+                    "timing": "10:30 预估 / 收盘",
+                    "bull_signal": ">= 1.5 万亿（承接强劲）",
+                    "bear_signal": "< 1.2 万亿（缩量反抽）",
+                    "meaning": "决定能否从超跌反弹升级为波段修复。",
+                }
+            ],
+            "scenarios": [
+                {
+                    "code": "预案 B",
+                    "name": "冲高回踩 · 宽幅震荡（基准）",
+                    "tone": "cautious",
+                    "probability": "55%",
+                    "trigger": "早盘冲高遇套牢盘回落，成交 1.5-1.8 万亿，沪指守住 3550。",
+                    "verdict": "良性换手洗盘，政策底有效。",
+                    "action": "高开不追高，回踩低吸正现金流核心，借反弹降高杠杆模组仓位。",
+                }
+            ],
+        },
+        "policy_refs": ["2026-11-27-01", "2026-11-27-02"],
+        "workflow_review": {
+            "protocol": "Codex 数据采集复核 → Neon Extra 深度分析 → Claude 交叉复核（按需）",
+            "participants": [
+                {
+                    "stage": "数据采集与事实复核",
+                    "model": "Codex · GPT 6.2-Sol Max",
+                    "status": "默认接管（首期由主分析官代核）",
+                    "summary": "负责交易所行情、三季报原件与官方政策原文采集及口径 Review。",
+                },
+                {
+                    "stage": "深度分析与盯盘预案",
+                    "model": "Neon Extra",
+                    "status": "已完成",
+                    "summary": "完成微观基差拆解、存储排雷、次日盯盘预案与封存。",
+                },
+                {
+                    "stage": "独立交叉复核",
+                    "model": "Claude Cross-Check",
+                    "status": "按需触发",
+                    "summary": "重大拐点或高分歧时提供反方盲区审查。",
+                },
+            ],
+        },
     }
+
+
+def sample_policy_items():
+    return [
+        {
+            "id": "2026-11-27-01",
+            "number": "#01",
+            "published_date": "2026-11-27",
+            "published_time": "12:25",
+            "published_at_iso": "2026-11-27T12:25:00+08:00",
+            "time_note": "中国政府网刊发",
+            "institution": "国务院",
+            "source_label": "国务院 · 新华社通稿",
+            "title": "李强主持召开国务院常务会议 听取推动高质量发展综合督查情况汇报等",
+            "context": "场合为 11 月 27 日上午的国务院常务会议。",
+            "quote": "加强输入性风险防范应对。",
+            "links": [
+                {
+                    "label": "中国政府网通稿全文",
+                    "url": "https://www.gov.cn/yaowen/liebiao/202611/content_7087445.htm",
+                    "primary": True,
+                }
+            ],
+            "theme": "金融防风险",
+            "keywords": ["输入性风险", "防范应对", "国务院常务会议"],
+            "review_dates": ["2026-11-29"],
+        },
+        {
+            "id": "2026-11-27-02",
+            "number": "#02",
+            "published_date": "2026-11-27",
+            "published_time": "19:10:03",
+            "published_at_iso": "2026-11-27T19:10:03+08:00",
+            "time_note": "证监会官网发布",
+            "institution": "中国证监会",
+            "source_label": "中国证券监督管理委员会",
+            "title": "中国证监会传达学习贯彻国务院常务会议精神",
+            "context": "场合为 11 月 27 日证监会党委（扩大）会议。",
+            "quote": "强化跨境跨市场跨行业风险监测应对",
+            "links": [
+                {
+                    "label": "证监会通稿全文",
+                    "url": "https://www.csrc.gov.cn/csrc/c100028/c7673674/content.shtml",
+                    "primary": True,
+                }
+            ],
+            "theme": "金融防风险",
+            "keywords": ["输入性风险", "跨境跨市场跨行业", "风险监测应对"],
+            "review_dates": ["2026-11-29"],
+        },
+        {
+            "id": "2026-11-27-03",
+            "number": "#03",
+            "published_date": "2026-11-27",
+            "published_time": "",
+            "published_at_iso": "2026-11-27",
+            "time_note": "央行原页仅标日期",
+            "institution": "中国人民银行",
+            "source_label": "中国人民银行",
+            "title": "中国人民银行发布《中国金融稳定报告（2026）》",
+            "context": "这段话见报告 PDF 第 5 页。",
+            "quote": "严控增量、妥处存量、严防“爆雷”，牢牢守住不发生系统性金融风险的底线。",
+            "links": [
+                {
+                    "label": "央行报告全文 PDF",
+                    "url": "https://www.pbc.gov.cn/goutongjiaoliu/113456/113469/2026112718161199485/2026112721521153607.pdf",
+                    "primary": True,
+                }
+            ],
+            "evidence": {
+                "text": "当日 20:05:29 已有公开报道。",
+                "link_label": "报道时间出处",
+                "link_url": "https://api3.cls.cn/share/article/2546927?app=&os=CailianpressWeb&sv=874",
+            },
+            "theme": "金融防风险",
+            "keywords": ["严防“爆雷”", "系统性金融风险", "金融稳定报告"],
+            "review_dates": ["2026-11-29"],
+        },
+    ]
 
 
 class MarketReviewModelTest(unittest.TestCase):
@@ -230,9 +357,50 @@ class MarketReviewModelTest(unittest.TestCase):
         self.assertIn("<svg", svg)
         self.assertIn("佰维存储", svg)
         self.assertIn("中际旭创", svg)
-        md = review.export_entry_markdown(sealed)
+        md = review.export_entry_markdown(sealed, policy_items=[review.validate_policy_item(i) for i in sample_policy_items()])
         self.assertIn(sealed["content_sha256"], md)
         self.assertIn("中金所 2026-11-27 每日行情", md)
+        self.assertIn("盯盘重点与应对预案", md)
+        self.assertIn("Codex · GPT 6.2-Sol Max", md)
+        self.assertIn("加强输入性风险防范应对。", md)
+
+    def test_policy_archive_validation_search_and_html_markdown_export(self):
+        validated = [review.validate_policy_item(item) for item in sample_policy_items()]
+        p_index = review.validate_policy_index(
+            {
+                "schema_version": 1,
+                "updated_at": "2026-11-29T22:00:00+08:00",
+                "scope_notes": {"2026-11-27": "通稿按官网发布时间排列。"},
+                "items": list(reversed(validated)),
+            }
+        )
+        # Timed items come before date-only report within same day
+        ordered = review.sort_policy_items(p_index["items"], chronological=True)
+        self.assertEqual(["2026-11-27-01", "2026-11-27-02", "2026-11-27-03"], [x["id"] for x in ordered])
+
+        # Quote tamper detection
+        tampered = deepcopy(validated[0])
+        tampered["quote"] = "被修改过的政策原话"
+        with self.assertRaises(ValueError):
+            review.validate_policy_item(tampered)
+
+        # Multi-dimensional search
+        self.assertEqual(2, len(review.search_policies(p_index, keyword="输入性风险")))
+        self.assertEqual(1, len(review.search_policies(p_index, query="爆雷", institution="中国人民银行")))
+        self.assertEqual(3, len(review.search_policies(p_index, start_date="2026-11-27", end_date="2026-11-27")))
+        self.assertEqual(0, len(review.search_policies(p_index, start_date="2026-12-01")))
+        kw_counts = dict(review.policy_keyword_counts(p_index))
+        self.assertEqual(2, kw_counts["输入性风险"])
+
+        # Markdown & editorial HTML generation
+        md_day = review.render_policy_day_markdown("2026-11-27", ordered)
+        self.assertIn("加强输入性风险防范应对。", md_day)
+        self.assertIn(ordered[0]["quote_sha256"], md_day)
+        html_doc = review.render_policy_timeline_html(ordered)
+        self.assertIn("<!doctype html>", html_doc)
+        self.assertIn("#12243b", html_doc)
+        self.assertIn("严控增量、妥处存量、严防“爆雷”", html_doc)
+        self.assertIn("报道时间出处", html_doc)
 
 
 if __name__ == "__main__":

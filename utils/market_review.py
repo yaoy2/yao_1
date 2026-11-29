@@ -14,8 +14,12 @@ DATA_PREFIX = "data/market_review"
 INDEX_PATH = f"{DATA_PREFIX}/index.json"
 ENTRIES_DIR = f"{DATA_PREFIX}/entries"
 VERIFICATIONS_DIR = f"{DATA_PREFIX}/verifications"
+POLICIES_DIR = f"{DATA_PREFIX}/policies"
+POLICY_INDEX_PATH = f"{POLICIES_DIR}/index.json"
+POLICY_DAYS_DIR = f"{POLICIES_DIR}/by_day"
 MAX_DOCUMENT_BYTES = 1_500_000
 MAX_ENTRIES = 4000
+MAX_POLICIES = 10000
 
 BJ_TZ = timezone(timedelta(hours=8))
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -25,6 +29,27 @@ STANCE_TONES = {"neutral", "bullish", "bearish", "cautious"}
 CHECK_TONES = {"true", "warn", "false"}
 VERIFICATION_STATUSES = ("已命中", "部分命中", "已证伪", "观察中")
 WEEKDAY_LABELS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+
+DEFAULT_REVIEW_WORKFLOW = (
+    {
+        "step": "01",
+        "stage": "数据采集与事实复核",
+        "model": "Codex · GPT 6.2-Sol Max",
+        "duty": "拉取交易所一手行情、公告/财报原件及官方政策原文与精确时间戳，核验口径并完成事实 Review。",
+    },
+    {
+        "step": "02",
+        "stage": "深度分析与盯盘预案",
+        "model": "Neon Extra",
+        "duty": "基于核验后的一手数据完成微观结构推演、逻辑校验、次日/短期盯盘预案及 SHA-256 不可篡改封存。",
+    },
+    {
+        "step": "03",
+        "stage": "独立交叉复核（按需）",
+        "model": "Claude Cross-Check",
+        "duty": "针对核心假设、反方风险与盲区做独立交叉审查，关键异议与回应同步写入当日封存档案。",
+    },
+)
 
 
 def canonical_json(value):
@@ -57,6 +82,17 @@ def entry_repo_path(entry_date):
 
 def verification_repo_path(entry_date):
     return f"{VERIFICATIONS_DIR}/{validate_iso_date(entry_date)}_checks.json"
+
+
+def policy_day_md_path(published_date):
+    return f"{POLICY_DAYS_DIR}/{validate_iso_date(published_date)}.md"
+
+
+def _validate_http_url(value, label, *, allow_empty=True):
+    url = _require_str(value or "", label, allow_empty=allow_empty, max_len=1000)
+    if url and not (url.startswith("http://") or url.startswith("https://")):
+        raise ValueError(f"{label} 链接协议不受支持：{url}")
+    return url
 
 
 def _require_str(value, label, *, allow_empty=False, max_len=20000):
@@ -272,9 +308,7 @@ def validate_payload(payload):
     for src in sources:
         if not isinstance(src, dict):
             raise ValueError("信息来源条目格式无效。")
-        url = _require_str(src.get("url", ""), "来源链接", allow_empty=True, max_len=800)
-        if url and not (url.startswith("http://") or url.startswith("https://")):
-            raise ValueError(f"来源链接协议不受支持：{url}")
+        url = _validate_http_url(src.get("url", ""), "来源链接", allow_empty=True)
         clean_sources.append({
             "id": _require_str(src.get("id"), "来源编号", max_len=30),
             "title": _require_str(src.get("title"), "来源名称", max_len=200),
@@ -286,7 +320,74 @@ def validate_payload(payload):
             "key_fact": _require_str(src.get("key_fact"), "关键核验事实", max_len=800),
         })
 
-    return {
+    # Optional prominent next-day / short-term tactical playbook
+    clean_playbook = None
+    raw_playbook = payload.get("tactical_playbook")
+    if raw_playbook is not None:
+        if not isinstance(raw_playbook, dict):
+            raise ValueError("tactical_playbook 必须是 JSON 对象。")
+        watch_metrics = []
+        for wm in raw_playbook.get("watch_metrics", []):
+            if not isinstance(wm, dict):
+                raise ValueError("盯盘验证指标条目格式无效。")
+            watch_metrics.append({
+                "name": _require_str(wm.get("name"), "盯盘指标名", max_len=80),
+                "timing": _require_str(wm.get("timing", ""), "观察时点", allow_empty=True, max_len=80),
+                "bull_signal": _require_str(wm.get("bull_signal"), "偏强信号", max_len=240),
+                "bear_signal": _require_str(wm.get("bear_signal"), "转弱信号", max_len=240),
+                "meaning": _require_str(wm.get("meaning", ""), "盘面含义", allow_empty=True, max_len=400),
+            })
+        scenarios = []
+        for sc in raw_playbook.get("scenarios", []):
+            if not isinstance(sc, dict):
+                raise ValueError("应对预案条目格式无效。")
+            sctone = str(sc.get("tone", "neutral")).strip()
+            if sctone not in STANCE_TONES | CHECK_TONES:
+                raise ValueError(f"预案 tone 无效：{sctone!r}")
+            scenarios.append({
+                "code": _require_str(sc.get("code"), "预案编号", max_len=30),
+                "name": _require_str(sc.get("name"), "预案名称", max_len=120),
+                "tone": sctone,
+                "probability": _require_str(sc.get("probability", ""), "概率评估", allow_empty=True, max_len=40),
+                "trigger": _require_str(sc.get("trigger"), "触发盘面信号", max_len=600),
+                "verdict": _require_str(sc.get("verdict"), "盘面定性", max_len=400),
+                "action": _require_str(sc.get("action"), "应对与调整方案", max_len=800),
+            })
+        clean_playbook = {
+            "target_window": _require_str(raw_playbook.get("target_window"), "盯盘适用窗口", max_len=120),
+            "focus_summary": _require_str(raw_playbook.get("focus_summary", ""), "盯盘总纲", allow_empty=True, max_len=800),
+            "watch_metrics": watch_metrics,
+            "scenarios": scenarios,
+        }
+
+    policy_refs = _require_list_of_str(payload.get("policy_refs", []), "关联政策原文ID")
+
+    # Optional multi-model review workflow provenance (Codex data review -> Neon Extra analysis -> Claude cross-check)
+    clean_workflow = None
+    raw_wf = payload.get("workflow_review")
+    if raw_wf is not None:
+        if not isinstance(raw_wf, dict):
+            raise ValueError("workflow_review 必须是 JSON 对象。")
+        participants = []
+        for item in raw_wf.get("participants", []):
+            if not isinstance(item, dict):
+                raise ValueError("workflow_review.participants 条目格式无效。")
+            participants.append({
+                "stage": _require_str(item.get("stage"), "协作环节", max_len=80),
+                "model": _require_str(item.get("model"), "负责模型", max_len=100),
+                "status": _require_str(item.get("status", "已完成"), "环节状态", max_len=40),
+                "summary": _require_str(item.get("summary", ""), "环节说明", allow_empty=True, max_len=600),
+            })
+        clean_workflow = {
+            "protocol": _require_str(
+                raw_wf.get("protocol", "Codex 数据采集复核 → Neon Extra 深度分析 → Claude 交叉复核"),
+                "协作流程",
+                max_len=240,
+            ),
+            "participants": participants,
+        }
+
+    result = {
         "title": title,
         "subtitle": subtitle,
         "market_stance": clean_stance,
@@ -300,6 +401,13 @@ def validate_payload(payload):
         "special_sections": clean_special,
         "sources": clean_sources,
     }
+    if clean_playbook is not None:
+        result["tactical_playbook"] = clean_playbook
+    if policy_refs:
+        result["policy_refs"] = policy_refs
+    if clean_workflow is not None:
+        result["workflow_review"] = clean_workflow
+    return result
 
 
 def seal_entry(entry_date, payload, *, sealed_at=None, prev_entry_sha256=""):
@@ -405,6 +513,8 @@ def build_index_record(sealed_entry, verification_doc=None):
         "prev_entry_sha256": sealed_entry.get("prev_entry_sha256", ""),
         "prediction_count": len(pred_ids),
         "source_count": len(payload.get("sources", [])),
+        "policy_count": len(payload.get("policy_refs", [])),
+        "has_playbook": bool(payload.get("tactical_playbook")),
         "verification_summary": v_summary,
     }
     if verification_doc and verification_doc.get("checks"):
@@ -637,8 +747,8 @@ def render_diverging_bar_svg(chart):
     return "".join(svg)
 
 
-def export_entry_markdown(entry, verification_doc=None):
-    """Export a single sealed daily entry and optional post-hoc checks to readable Markdown."""
+def export_entry_markdown(entry, verification_doc=None, policy_items=None):
+    """Export a single sealed daily entry, tactical playbook, policy quotes, and checks to Markdown."""
     p = entry["payload"]
     lines = [
         f"# {entry['date']} · {p['title']}",
@@ -648,6 +758,33 @@ def export_entry_markdown(entry, verification_doc=None):
     ]
     if p.get("subtitle"):
         lines.extend([p["subtitle"], ""])
+
+    wf = p.get("workflow_review")
+    if wf:
+        lines.append(f"**协作流程**：{wf['protocol']}")
+        for part in wf.get("participants", []):
+            desc = f" — {part['summary']}" if part.get("summary") else ""
+            lines.append(f"- {part['stage']}：`{part['model']}`（{part['status']}）{desc}")
+        lines.append("")
+
+    playbook = p.get("tactical_playbook")
+    if playbook:
+        lines.append(f"## 盯盘重点与应对预案（{playbook['target_window']}）")
+        if playbook.get("focus_summary"):
+            lines.append(playbook["focus_summary"])
+        if playbook.get("watch_metrics"):
+            lines.extend(["", "| 盯盘指标 | 观察时点 | 偏强信号 | 转弱信号 | 含义 |", "| --- | --- | --- | --- | --- |"])
+            for wm in playbook["watch_metrics"]:
+                lines.append(
+                    f"| {wm['name']} | {wm.get('timing', '')} | {wm['bull_signal']} | {wm['bear_signal']} | {wm.get('meaning', '')} |"
+                )
+        for sc in playbook.get("scenarios", []):
+            prob = f"（{sc['probability']}）" if sc.get("probability") else ""
+            lines.append(f"- **{sc['code']} · {sc['name']}{prob}**")
+            lines.append(f"  - 触发信号：{sc['trigger']}")
+            lines.append(f"  - 盘面定性：{sc['verdict']}")
+            lines.append(f"  - 应对调整：{sc['action']}")
+        lines.append("")
 
     lines.append("## 一、核心结论")
     for item in p.get("key_takeaways", []):
@@ -721,4 +858,376 @@ def export_entry_markdown(entry, verification_doc=None):
         lines.append(
             f"- `[{src['id']}]` **{src['title']}**｜{src['publisher']}｜{src['status']}（{src['verified_on']}）{link}：{src['key_fact']}"
         )
+
+    if policy_items:
+        lines.extend(["", "## 九、关联官方政策与表态原文"])
+        for item in policy_items:
+            stamp = f"{item['published_date']} {item['published_time']}".strip()
+            lines.append(f"### {item['number']} · {stamp} · {item['institution']} — {item['title']}")
+            lines.append(f"> {item['quote']}")
+            lines.append(f"- 场合：{item['context']}")
+            if item.get("keywords"):
+                lines.append("- 关键词：" + "、".join(item["keywords"]))
     return "\n".join(lines).strip() + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Policy & Official Quotes Archive (Markdown archival + Timeline HTML + Search)
+# ---------------------------------------------------------------------------
+
+
+def policy_quote_fingerprint(item):
+    """SHA-256 over immutable verbatim fields of an official policy quote."""
+    core = {
+        "published_date": item["published_date"],
+        "published_time": item.get("published_time", ""),
+        "institution": item["institution"],
+        "title": item["title"],
+        "quote": item["quote"],
+    }
+    return sha256_hex(canonical_json(core))
+
+
+def validate_policy_item(item):
+    if not isinstance(item, dict):
+        raise ValueError("政策原文条目必须是 JSON 对象。")
+    pid = _require_str(item.get("id"), "政策条目ID", max_len=64)
+    pub_date = validate_iso_date(item.get("published_date"))
+    pub_time = _require_str(item.get("published_time", ""), "发布时间", allow_empty=True, max_len=20)
+    pub_at_iso = _require_str(item.get("published_at_iso", pub_date), "ISO时间", max_len=40)
+    number = _require_str(item.get("number", "#01"), "序号", max_len=16)
+    time_note = _require_str(item.get("time_note", ""), "时间口径说明", allow_empty=True, max_len=80)
+    institution = _require_str(item.get("institution"), "发布机构", max_len=80)
+    source_label = _require_str(item.get("source_label", institution), "来源署名", max_len=120)
+    title = _require_str(item.get("title"), "官方标题", max_len=300)
+    context = _require_str(item.get("context", ""), "场合说明", allow_empty=True, max_len=1000)
+    quote = _require_str(item.get("quote"), "核心原文引用", max_len=8000)
+    theme = _require_str(item.get("theme", "金融政策"), "政策主题", max_len=80)
+    keywords = _require_list_of_str(item.get("keywords", []), "提法关键词")
+    review_dates = [validate_iso_date(d) for d in item.get("review_dates", [])]
+
+    raw_links = item.get("links", [])
+    if not isinstance(raw_links, list) or not raw_links:
+        raise ValueError(f"政策条目 {pid} 至少需要 1 个官方原文链接。")
+    clean_links = []
+    for lk in raw_links:
+        if not isinstance(lk, dict):
+            raise ValueError("政策链接格式无效。")
+        clean_links.append({
+            "label": _require_str(lk.get("label"), "链接标题", max_len=100),
+            "url": _validate_http_url(lk.get("url"), "官方链接", allow_empty=False),
+            "primary": bool(lk.get("primary", False)),
+        })
+
+    clean_evidence = None
+    raw_ev = item.get("evidence")
+    if isinstance(raw_ev, dict) and raw_ev.get("text"):
+        clean_evidence = {
+            "text": _require_str(raw_ev.get("text"), "旁证说明", max_len=300),
+            "link_label": _require_str(raw_ev.get("link_label", ""), "旁证链接标题", allow_empty=True, max_len=100),
+            "link_url": _validate_http_url(raw_ev.get("link_url", ""), "旁证链接", allow_empty=True),
+        }
+
+    clean = {
+        "id": pid,
+        "number": number,
+        "published_date": pub_date,
+        "published_time": pub_time,
+        "published_at_iso": pub_at_iso,
+        "time_note": time_note,
+        "institution": institution,
+        "source_label": source_label,
+        "title": title,
+        "context": context,
+        "quote": quote,
+        "links": clean_links,
+        "theme": theme,
+        "keywords": keywords,
+        "review_dates": sorted(set(review_dates)),
+        "day_md_path": policy_day_md_path(pub_date),
+    }
+    if clean_evidence is not None:
+        clean["evidence"] = clean_evidence
+
+    computed = policy_quote_fingerprint(clean)
+    existing_fp = item.get("quote_sha256")
+    if existing_fp and existing_fp != computed:
+        raise ValueError(f"政策条目 {pid} 原文 SHA-256 校验不匹配，疑似原话被改动。")
+    clean["quote_sha256"] = computed
+    return clean
+
+
+def empty_policy_index():
+    return {"schema_version": SCHEMA_VERSION, "updated_at": "", "scope_notes": {}, "items": []}
+
+
+def validate_policy_index(doc):
+    if not isinstance(doc, dict) or doc.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError("政策原文索引版本无效。")
+    raw_items = doc.get("items")
+    if not isinstance(raw_items, list) or len(raw_items) > MAX_POLICIES:
+        raise ValueError("政策原文索引条目无效。")
+    seen = set()
+    clean_items = []
+    for item in raw_items:
+        clean = validate_policy_item(item)
+        if clean["id"] in seen:
+            raise ValueError(f"政策条目 ID 重复：{clean['id']}")
+        seen.add(clean["id"])
+        clean_items.append(clean)
+    scope_notes = doc.get("scope_notes", {})
+    if not isinstance(scope_notes, dict):
+        scope_notes = {}
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "updated_at": str(doc.get("updated_at", "")),
+        "scope_notes": {str(k): str(v) for k, v in scope_notes.items()},
+        "items": clean_items,
+    }
+
+
+def sort_policy_items(items, *, chronological=True):
+    """Order policy quotes: dated items without exact clock time stay at the end of their day."""
+    def key(item):
+        has_clock = bool(item.get("published_time"))
+        # Within a day: timed items first in clock order, date-only items at end of day
+        time_key = (0, item["published_time"]) if has_clock else (1, "99:99:99")
+        return (item["published_date"], time_key, item.get("number", ""), item["id"])
+
+    ordered = sorted(items, key=key)
+    if chronological:
+        return ordered
+    # Reverse by date, while keeping within-day timeline order readable
+    dates_desc = sorted({item["published_date"] for item in ordered}, reverse=True)
+    result = []
+    for d in dates_desc:
+        result.extend(item for item in ordered if item["published_date"] == d)
+    return result
+
+
+def search_policies(
+    policy_index,
+    *,
+    query="",
+    institution="",
+    theme="",
+    keyword="",
+    start_date="",
+    end_date="",
+    review_date="",
+):
+    items = policy_index.get("items", []) if isinstance(policy_index, dict) else list(policy_index)
+    terms = [t.casefold() for t in str(query or "").split() if t.strip()]
+    inst = str(institution or "").strip()
+    th = str(theme or "").strip()
+    kw = str(keyword or "").strip()
+    s_date = validate_iso_date(start_date) if start_date else ""
+    e_date = validate_iso_date(end_date) if end_date else ""
+    r_date = validate_iso_date(review_date) if review_date else ""
+
+    matched = []
+    for item in items:
+        pd = item["published_date"]
+        if s_date and pd < s_date:
+            continue
+        if e_date and pd > e_date:
+            continue
+        if inst and item["institution"] != inst:
+            continue
+        if th and item["theme"] != th:
+            continue
+        if kw and kw not in item.get("keywords", []) and kw.casefold() not in item["quote"].casefold():
+            continue
+        if r_date and r_date not in item.get("review_dates", []):
+            continue
+        if terms:
+            blob = " ".join([
+                item["published_date"],
+                item["institution"],
+                item["source_label"],
+                item["title"],
+                item.get("context", ""),
+                item["quote"],
+                item.get("theme", ""),
+                " ".join(item.get("keywords", [])),
+            ]).casefold()
+            if not all(term in blob for term in terms):
+                continue
+        matched.append(item)
+    return sort_policy_items(matched, chronological=False)
+
+
+def policy_keyword_counts(policy_index):
+    items = policy_index.get("items", []) if isinstance(policy_index, dict) else list(policy_index)
+    counts = {}
+    for item in items:
+        for kw in item.get("keywords", []):
+            counts[kw] = counts.get(kw, 0) + 1
+    return sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+
+
+def render_policy_day_markdown(published_date, items, *, scope_note=""):
+    """Serialize one day's (or any filtered list's) official quotes to clean, verifiable Markdown."""
+    ordered = sort_policy_items(items, chronological=True)
+    header_date = published_date or "跨日政策汇编"
+    lines = [
+        f"# 金融风险与稳市表态原文｜{header_date}",
+        "",
+        f"> 归档口径：{scope_note or '通稿条目按官网发布时间排列；仅标日期的报告列于当日末尾。原话逐字保留并附 SHA-256 校验。'}",
+        "",
+    ]
+    for item in ordered:
+        clock = item["published_time"] or item["published_date"]
+        note = f"（{item['time_note']}）" if item.get("time_note") else ""
+        lines.extend([
+            f"## {item['number']} · {item['published_date']} {clock} {note}",
+            "",
+            f"- **机构**：{item['source_label']}",
+            f"- **标题**：{item['title']}",
+            f"- **主题**：{item['theme']}",
+            f"- **提法关键词**：{' · '.join(item.get('keywords', [])) or '—'}",
+            f"- **关联复盘日**：{', '.join(item.get('review_dates', [])) or '—'}",
+            f"- **原话 SHA-256**：`{item['quote_sha256']}`",
+            "",
+        ])
+        if item.get("context"):
+            lines.extend([item["context"], ""])
+        lines.extend([f"> {item['quote']}", ""])
+        link_parts = [f"[{lk['label']}]({lk['url']})" for lk in item.get("links", [])]
+        if link_parts:
+            lines.append("**官方原文链接**：" + " ｜ ".join(link_parts))
+        if item.get("evidence"):
+            ev = item["evidence"]
+            ev_link = f" [{ev['link_label']}]({ev['link_url']})" if ev.get("link_url") else ""
+            lines.append(f"**旁证**：{ev['text']}{ev_link}")
+        lines.append("")
+    return "\n".join(lines).strip() + "\n"
+
+
+def render_policy_timeline_html(
+    items,
+    *,
+    title="金融风险与稳市表态原文",
+    subtitle="",
+    date_banner="",
+    scope_note="通稿条目按官网发布时间排列。仅标日期的报告按发布日期列在当日末尾。",
+):
+    """Render standalone timeline HTML matching the user's editorial policy timeline aesthetic."""
+    ordered = sort_policy_items(items, chronological=True)
+    if not date_banner and ordered:
+        dates = sorted({it["published_date"] for it in ordered})
+        if len(dates) == 1:
+            dt = date.fromisoformat(dates[0])
+            date_banner = f"{dt.year} 年 {dt.month} 月 {dt.day} 日 · 北京时间"
+        else:
+            date_banner = f"{dates[0]} 至 {dates[-1]} · 共 {len(ordered)} 条官方原文"
+    if not subtitle and ordered:
+        insts = []
+        for it in ordered:
+            if it["institution"] not in insts:
+                insts.append(it["institution"])
+        subtitle = " · ".join(insts)
+
+    multi_day = len({it["published_date"] for it in ordered}) > 1
+    articles = []
+    for idx, item in enumerate(ordered, start=1):
+        num = item.get("number") or f"#{idx:02d}"
+        if item.get("published_time"):
+            time_disp = f"{item['published_date'][5:]} {item['published_time']}" if multi_day else item["published_time"]
+        else:
+            dt = date.fromisoformat(item["published_date"])
+            time_disp = f"{dt.year}-{dt.month:02d}-{dt.day:02d}" if multi_day else f"{dt.month} 月 {dt.day} 日"
+
+        link_tags = []
+        for lk in item.get("links", []):
+            cls = ' class="original"' if lk.get("primary") else ""
+            link_tags.append(
+                f'<a{cls} href="{escape(lk["url"], quote=True)}" target="_blank" rel="noopener noreferrer">'
+                f'{escape(lk["label"])}</a>'
+            )
+
+        ev_html = ""
+        if item.get("evidence"):
+            ev = item["evidence"]
+            ev_link = (
+                f' <a href="{escape(ev["link_url"], quote=True)}" target="_blank" rel="noopener noreferrer">'
+                f'{escape(ev.get("link_label") or "出处")}</a>'
+                if ev.get("link_url")
+                else ""
+            )
+            ev_html = f'<p class="evidence">{escape(ev["text"])}{ev_link}</p>'
+
+        kw_html = ""
+        if item.get("keywords"):
+            chips = "".join(f'<span class="kw">#{escape(k)}</span>' for k in item["keywords"])
+            kw_html = f'<div class="kws"><span class="theme-chip">{escape(item["theme"])}</span>{chips}</div>'
+
+        articles.append(
+            f'<article id="{escape(item["id"], quote=True)}">'
+            f'<div class="stamp"><span class="number">{escape(num)}</span>'
+            f'<time datetime="{escape(item.get("published_at_iso", item["published_date"]), quote=True)}">{escape(time_disp)}</time>'
+            f'<small>{escape(item.get("time_note", ""))}</small></div>'
+            f'<div><p class="source">{escape(item["source_label"])}</p>'
+            f'<h2>{escape(item["title"])}</h2>'
+            f'<p class="context">{escape(item.get("context", ""))}</p>'
+            f'<blockquote>{escape(item["quote"])}</blockquote>'
+            f'{kw_html}'
+            f'<div class="links">{"".join(link_tags)}</div>'
+            f'{ev_html}</div></article>'
+        )
+
+    return f"""<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{escape(title)}｜{escape(date_banner)}</title>
+<style>
+:root{{color-scheme:light;--bg:#f3f6fa;--ink:#172940;--muted:#4f6379;--line:#d8e3ee;--accent:#08685f;--blue:#145787;font:16px/1.62 "Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",system-ui,sans-serif}}
+*{{box-sizing:border-box}}
+body{{margin:0;background:var(--bg);color:var(--ink)}}
+.wrap{{width:min(960px,calc(100% - 40px));margin-inline:auto}}
+header{{background:#12243b;color:#fff;padding:33px 0 32px;border-bottom:4px solid #31b8a3}}
+header p{{margin:0;color:#d5e3ef;font-size:.94rem}}
+header .date{{color:#a4d5df;font-variant-numeric:tabular-nums}}
+h1{{margin:8px 0 6px;font-size:clamp(1.75rem,4.8vw,2.55rem);line-height:1.22;letter-spacing:.025em}}
+main{{padding-block:20px 30px}}
+article{{display:grid;grid-template-columns:138px minmax(0,1fr);gap:18px;padding:19px;margin-bottom:12px;border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:0 2px 9px #253b4b09}}
+.stamp{{padding-right:12px;border-right:1px solid var(--line);font-variant-numeric:tabular-nums}}
+.number{{display:block;color:var(--accent);font-weight:700;font-size:.82rem}}
+.stamp time{{display:block;font-size:1.08rem;font-weight:700}}
+.stamp small,.source{{color:var(--muted);font-size:.83rem}}
+.source{{margin:0}}
+h2{{margin:2px 0 5px;font-size:1.12rem;line-height:1.48;overflow-wrap:anywhere}}
+.context,.evidence{{margin:5px 0;font-size:.89rem;color:var(--muted)}}
+blockquote{{margin:11px 0;padding:8px 12px;border-left:3px solid #2b9487;background:#edf6f4;border-radius:0 5px 5px 0;color:#173d39;font-size:.95rem}}
+.kws{{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}}
+.theme-chip{{font-size:.76rem;font-weight:600;padding:2px 8px;border-radius:999px;background:#e6f1fa;color:#145787}}
+.kw{{font-size:.76rem;padding:2px 7px;border-radius:999px;background:#f1f5f9;color:#475569}}
+.links{{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin:13px 0 0}}
+a{{color:var(--blue);text-underline-offset:.23em}}
+a:focus-visible{{outline:3px solid #267bab;outline-offset:3px}}
+.links a{{font-size:.89rem}}
+.links .original{{display:inline-block;padding:6px 11px;border-radius:5px;background:#145787;color:#fff;text-decoration:none;font-weight:650}}
+.links .original:hover{{background:#103f62;text-decoration:underline}}
+.scope{{margin:15px 2px 0;font-size:.8rem;color:var(--muted)}}
+@media(max-width:570px){{.wrap{{width:calc(100% - 22px)}}header{{padding:24px 0 22px}}main{{padding-top:12px}}article{{grid-template-columns:1fr;gap:10px;padding:13px}}.stamp{{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;border:0;border-bottom:1px solid var(--line);padding:0 0 7px}}.stamp time{{font-size:1rem}}}}
+@media print{{body{{background:#fff}}header{{padding:0 0 9px;background:#fff;color:#111;border-color:#555}}header p,header .date{{color:#222}}.wrap{{width:100%}}article{{break-inside:avoid;box-shadow:none}}.links .original{{background:#fff;color:#111;text-decoration:underline;padding:0}}}}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <p class="date">{escape(date_banner)}</p>
+  <h1>{escape(title)}</h1>
+  <p>{escape(subtitle)}</p>
+ </div>
+</header>
+<main class="wrap" aria-label="官方原文时间线">
+ {''.join(articles)}
+ <p class="scope">{escape(scope_note)}</p>
+</main>
+</body>
+</html>
+"""

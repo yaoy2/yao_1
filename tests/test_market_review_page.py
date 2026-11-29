@@ -11,7 +11,7 @@ from streamlit.testing.v1 import AppTest
 from utils import budget_auth
 from utils import market_review as review
 from utils import market_review_sync as cloud
-from tests.test_market_review import sample_payload
+from tests.test_market_review import sample_payload, sample_policy_items
 
 
 PAGE = Path(__file__).resolve().parents[1] / "pages" / "34_35_market_review_calendar.py"
@@ -30,15 +30,26 @@ def _build_fixture():
         "updated_at": e2["sealed_at"],
         "entries": [review.build_index_record(e2), review.build_index_record(e1)],
     }
-    return index_doc, {"2026-11-29": e1, "2026-11-30": e2}
+    policy_index = review.validate_policy_index(
+        {
+            "schema_version": 1,
+            "updated_at": e2["sealed_at"],
+            "scope_notes": {"2026-11-27": "通稿条目按官网发布时间排列。央行报告按发布日期列在当日末尾。"},
+            "items": sample_policy_items(),
+        }
+    )
+    return index_doc, {"2026-11-29": e1, "2026-11-30": e2}, policy_index
 
 
 def _harness(monkeypatch, *, authenticated=True, tamper_date=None):
-    index_doc, entries = _build_fixture()
+    index_doc, entries, policy_index = _build_fixture()
     by_date = {item["date"]: item for item in index_doc["entries"]}
 
     def fake_load_index(**kwargs):
         return {"ok": True, "index": deepcopy(index_doc), "sha": "a" * 40}
+
+    def fake_load_policy_index(**kwargs):
+        return {"ok": True, "policy_index": deepcopy(policy_index), "sha": "c" * 40}
 
     def fake_load_entry(date_str, *, index_record=None, **kwargs):
         entry = deepcopy(entries[date_str])
@@ -66,6 +77,7 @@ def _harness(monkeypatch, *, authenticated=True, tamper_date=None):
 
     idx_loader = Mock(side_effect=fake_load_index)
     monkeypatch.setattr(cloud, "load_index", idx_loader)
+    monkeypatch.setattr(cloud, "load_policy_index", Mock(side_effect=fake_load_policy_index))
     monkeypatch.setattr(cloud, "load_entry", Mock(side_effect=fake_load_entry))
     monkeypatch.setattr(cloud, "load_all_archive", Mock(side_effect=fake_load_all))
     monkeypatch.setattr(budget_auth, "get_budget_password", lambda *args: PASSWORD)
@@ -111,6 +123,9 @@ def test_calendar_switches_dates_and_exposes_no_edit_controls(monkeypatch):
     assert not app.exception
     md = "\n".join(m.value for m in app.markdown)
     assert "期指空杀空辟谣、存储财报排雷与后市推演" in md
+    assert "次日 / 短期盯盘重点与应对预案" in md
+    assert "Codex · GPT 6.2-Sol Max" in md
+    assert "加强输入性风险防范应对。" in md
     assert "中金所 2026-11-27 每日行情" in md
     # Strictly read-only: no edit/save/delete buttons
     labels = [b.label for b in app.button]
@@ -122,6 +137,28 @@ def test_tampered_entry_triggers_visible_integrity_warning(monkeypatch):
     md = "\n".join(m.value for m in app.markdown)
     assert "完整性校验异常" in md
     assert "SHA-256" in md
+
+
+def test_policy_library_filters_keywords_and_jumps_to_review(monkeypatch):
+    app, _loader = _harness(monkeypatch, authenticated=True)
+    app.radio[0].set_value("政策原文库").run()
+    assert not app.exception
+    md = "\n".join(m.value for m in app.markdown)
+    assert "严控增量、妥处存量、严防“爆雷”" in md
+
+    # Click hot keyword chip "输入性风险 (2)"
+    _button(app, "输入性风险 (2)").click().run()
+    assert not app.exception
+    md_filtered = "\n".join(m.value for m in app.markdown)
+    assert "加强输入性风险防范应对。" in md_filtered
+    assert "强化跨境跨市场跨行业风险监测应对" in md_filtered
+    assert "严控增量、妥处存量、严防“爆雷”" not in md_filtered
+
+    # Jump to linked review date 2026-11-29
+    _button(app, "复盘 11-29").click().run()
+    assert not app.exception
+    assert app.session_state["m35_view"] == "日历复盘"
+    assert app.session_state["m35_selected_date"] == "2026-11-29"
 
 
 def test_scorecard_and_search_views_jump_back_to_calendar(monkeypatch):

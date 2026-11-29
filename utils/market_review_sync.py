@@ -50,7 +50,7 @@ def _connection(secrets=None, environ=None, session=None):
     return transport, headers
 
 
-def _read_json(transport, headers, repo_path):
+def _read_text(transport, headers, repo_path):
     response = transport.get(
         f"{sync.API_ROOT}/repos/{PRIVATE_REPO}/contents/{repo_path}",
         headers=headers,
@@ -69,11 +69,18 @@ def _read_json(transport, headers, repo_path):
     _require(type(raw_b64) is str and len(raw_b64) <= review.MAX_DOCUMENT_BYTES * 2, "文件内容超出上限。")
     decoded = base64.b64decode("".join(raw_b64.split()), validate=True)
     _require(len(decoded) <= review.MAX_DOCUMENT_BYTES, "解码后文件超出上限。")
-    return json.loads(decoded.decode("utf-8")), sha
+    return decoded.decode("utf-8"), sha
 
 
-def _write_json(transport, headers, repo_path, document, message, *, expected_sha=None):
-    encoded = review.pretty_json(document).encode("utf-8")
+def _read_json(transport, headers, repo_path):
+    text, sha = _read_text(transport, headers, repo_path)
+    if text is None:
+        return None, None
+    return json.loads(text), sha
+
+
+def _write_text(transport, headers, repo_path, text, message, *, expected_sha=None):
+    encoded = text.encode("utf-8")
     _require(len(encoded) <= review.MAX_DOCUMENT_BYTES, "写入内容超出上限。")
     body = {
         "message": message,
@@ -93,12 +100,20 @@ def _write_json(transport, headers, repo_path, document, message, *, expected_sh
         raise RuntimeError(f"云端版本冲突或目标文件已存在（{repo_path}），未覆盖。")
     _require(response.status_code in (200, 201), f"写入远端失败：HTTP {response.status_code}")
     new_sha = response.json().get("content", {}).get("sha")
-    verified, verified_sha = _read_json(transport, headers, repo_path)
+    verified, verified_sha = _read_text(transport, headers, repo_path)
     _require(
-        new_sha and verified_sha == new_sha and verified == document,
+        new_sha and verified_sha == new_sha and verified == text,
         f"写入后读回核验不一致：{repo_path}",
     )
     return verified, verified_sha
+
+
+def _write_json(transport, headers, repo_path, document, message, *, expected_sha=None):
+    text = review.pretty_json(document)
+    verified_text, verified_sha = _write_text(
+        transport, headers, repo_path, text, message, expected_sha=expected_sha
+    )
+    return json.loads(verified_text), verified_sha
 
 
 def load_index(secrets=None, environ=None, session=None):
@@ -318,8 +333,98 @@ def append_verification(entry_date, new_checks, *, secrets=None, environ=None, s
     }
 
 
+def load_policy_index(secrets=None, environ=None, session=None):
+    """Load and SHA-256 verify the policy quotes index from yaoy2/yao_1-data."""
+    try:
+        transport, headers = _connection(secrets, environ, session)
+        doc, sha = _read_json(transport, headers, review.POLICY_INDEX_PATH)
+        if doc is None:
+            return {"ok": True, "policy_index": review.empty_policy_index(), "sha": None}
+        return {"ok": True, "policy_index": review.validate_policy_index(doc), "sha": sha}
+    except Exception as exc:
+        return {"ok": False, "message": f"政策原文库暂时未读到：{exc}"}
+
+
+def publish_policies(items, *, scope_note="", secrets=None, environ=None, session=None):
+    """Append verbatim policy quotes to policies/index.json and archive per-day Markdown files.
+
+    Existing policy quotes are immutable: attempting to alter the verbatim quote/title/date of an
+    existing policy ID is rejected with FileExistsError.
+    """
+    _require(isinstance(items, list) and len(items) > 0, "请提供至少 1 条政策原文记录。")
+    clean_incoming = [review.validate_policy_item(it) for it in items]
+    transport, headers = _connection(secrets, environ, session)
+
+    raw_index, idx_sha = _read_json(transport, headers, review.POLICY_INDEX_PATH)
+    current = review.validate_policy_index(raw_index) if raw_index is not None else review.empty_policy_index()
+
+    by_id = {it["id"]: dict(it) for it in current["items"]}
+    touched_dates = set()
+    added_ids = []
+    for item in clean_incoming:
+        pid = item["id"]
+        if pid in by_id:
+            if by_id[pid]["quote_sha256"] != item["quote_sha256"]:
+                raise FileExistsError(f"政策条目 {pid} 原文已封存，禁止篡改历史原话。")
+            # Allow associating additional review_dates or keywords without altering verbatim quote
+            merged_dates = sorted(set(by_id[pid].get("review_dates", [])) | set(item.get("review_dates", [])))
+            merged_kws = list(dict.fromkeys([*by_id[pid].get("keywords", []), *item.get("keywords", [])]))
+            by_id[pid]["review_dates"] = merged_dates
+            by_id[pid]["keywords"] = merged_kws
+        else:
+            by_id[pid] = item
+            added_ids.append(pid)
+        touched_dates.add(item["published_date"])
+
+    all_items = review.sort_policy_items(list(by_id.values()), chronological=False)
+    scope_notes = dict(current.get("scope_notes", {}))
+    written_md = []
+    for pub_date in sorted(touched_dates):
+        if scope_note:
+            scope_notes[pub_date] = scope_note
+        day_items = [it for it in all_items if it["published_date"] == pub_date]
+        md_path = review.policy_day_md_path(pub_date)
+        _, existing_md_sha = _read_text(transport, headers, md_path)
+        md_text = review.render_policy_day_markdown(
+            pub_date, day_items, scope_note=scope_notes.get(pub_date, "")
+        )
+        _write_text(
+            transport,
+            headers,
+            md_path,
+            md_text,
+            f"data(m35): archive policy quotes markdown for {pub_date}",
+            expected_sha=existing_md_sha,
+        )
+        written_md.append(md_path)
+
+    updated_index = review.validate_policy_index(
+        {
+            "schema_version": review.SCHEMA_VERSION,
+            "updated_at": review.now_beijing_iso(),
+            "scope_notes": scope_notes,
+            "items": all_items,
+        }
+    )
+    saved_index, new_idx_sha = _write_json(
+        transport,
+        headers,
+        review.POLICY_INDEX_PATH,
+        updated_index,
+        f"data(m35): update policy quotes index ({', '.join(sorted(touched_dates))})",
+        expected_sha=idx_sha,
+    )
+    return {
+        "ok": True,
+        "added_ids": added_ids,
+        "written_md": written_md,
+        "policy_index": saved_index,
+        "index_sha": new_idx_sha,
+    }
+
+
 def audit_archive(secrets=None, environ=None, session=None):
-    """Audit SHA-256 seals and hash chain continuity across every entry in yaoy2/yao_1-data."""
+    """Audit SHA-256 seals, hash chain continuity, and policy quote integrity in yaoy2/yao_1-data."""
     loaded = load_all_archive(secrets=secrets, environ=environ, session=session)
     if not loaded["ok"]:
         return loaded
@@ -335,11 +440,19 @@ def audit_archive(secrets=None, environ=None, session=None):
             chain_issues.append(f"{d} 前序哈希链断裂（预期 {prev_hash[:12] or '空'}，实际 {meta.get('prev_entry_sha256', '')[:12] or '空'}）。")
         prev_hash = meta["content_sha256"]
     entry_issues = {d: info["issues"] for d, info in integrity.items() if not info["ok"]}
+
+    policy_res = load_policy_index(secrets=secrets, environ=environ, session=session)
+    policy_ok = bool(policy_res.get("ok"))
+    policy_count = len(policy_res["policy_index"]["items"]) if policy_ok else 0
+    policy_error = "" if policy_ok else policy_res.get("message", "政策原文库校验失败")
+
     return {
-        "ok": not chain_issues and not entry_issues,
+        "ok": not chain_issues and not entry_issues and policy_ok,
         "count": len(index_doc["entries"]),
         "dates": [m["date"] for m in index_doc["entries"]],
         "chain_issues": chain_issues,
         "entry_issues": entry_issues,
         "entries_loaded": len(entries),
+        "policy_count": policy_count,
+        "policy_error": policy_error,
     }

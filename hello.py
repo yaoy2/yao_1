@@ -17,8 +17,8 @@ from utils.home_theme import apply_home_theme
 TOOLS = [
     {
         "title": "市场复盘日志",
-        "desc": "按日历封存每日市场深度复盘、一手数据核实、后市推演与信息来源；原档 SHA-256 锁定不可篡改，支持跨日预测回验与检索。",
-        "tag": "复盘日历 · 不可篡改 · 回验追踪",
+        "desc": "按日历封存每日市场深度复盘、次日盯盘预案、官方政策原文时间线与信息来源；原档 SHA-256 锁定不可篡改，支持政策提法溯源、HTML 导出与事后回验。",
+        "tag": "复盘日历 · 盯盘预案 · 政策原文",
         "created": "2026_11_29",
         "page": "pages/34_35_market_review_calendar.py",
         "code": "M35",
