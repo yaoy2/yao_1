@@ -444,3 +444,44 @@ def test_minute_preview_shows_both_locations_and_copy_completion(make_window):
     assert item.summary_destination in app.details.get('1.0', 'end')
     app._show_result(ExecutionResult([replace(item, status='copied')], ''))
     assert '补齐副本 1' in app.progress_var.get()
+
+
+def test_collection_rows_stay_unchecked_and_work_items_can_be_marked(tmp_path, tk_root, monkeypatch):
+    from integrations.file_distribution import collection, engine
+    from tests.test_file_distribution_collection import build
+
+    monkeypatch.setenv("M20_CACHE_DIR", str(tmp_path / "cache"))
+    root = tmp_path / "Ding2026"
+    root.mkdir()
+    build(root)
+    plan = engine.scan(root, ("collection",))
+    window = tk.Toplevel(tk_root)
+    window.withdraw()
+    app = DistributionWindow(window, str(root), "collection", scan_fn=Mock(return_value=plan),
+                             execute_fn=engine.execute, auto_preview=False)
+    try:
+        app._show_plan(plan)
+        assert not app._selected
+        work = app._work_items()
+        assert work
+        monkeypatch.setattr("integrations.file_distribution.gui.messagebox.askokcancel", lambda *a, **k: True)
+        app.mark_work_items()
+        assert not app._work_items()
+        assert not {item.name for item in work} & {item.name for item in app._rows.values()}
+        entries = collection.load_judgements(root)["entries"]
+        assert all(entries[item.collection_key]["decision"] == "not_collection" for item in work)
+        app.show_excluded_var.set(True)
+        app._refresh_view()
+        assert {item.name for item in work} <= {item.name for item in app._rows.values()}
+
+        target_name = "90_中转/AI工具应用专题培训通知.docx"
+        app._context_row = next(row for row, item in app._rows.items() if item.name == target_name)
+        app.set_collection_category("设备资料")
+        edited = next(item for item in app._plan.items if item.name == target_name)
+        assert (edited.status, edited.kind) == ("ready", "设备资料")
+        assert collection.load_judgements(root)["entries"][edited.collection_key]["category"] == "设备资料"
+        result = engine.execute(app._plan, [target_name])
+        assert next(item for item in result.items if item.name == target_name).status == "moved"
+        assert (root / "个人收藏" / "设备资料" / "AI工具应用专题培训通知.docx").is_file()
+    finally:
+        app._destroy()

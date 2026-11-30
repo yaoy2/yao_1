@@ -7,10 +7,14 @@ STATUS_LABELS = {
     "ready": "可分发", "review": "待核对", "skip": "跳过",
     "duplicate": "内容重复", "collision": "同名冲突", "changed": "文件已变化",
     "moved": "已分发", "copied": "已补齐副本", "error": "失败", "ignored": "不在范围内",
+    "work": "判为工作材料", "excluded": "不是收藏",
 }
-MODE_LABELS = {"monthly": "月报分发", "weekly": "纪要考勤分发", "invoice": "发票归档", "news": "学院新闻", "dispatch": "学院发文"}
-RULE_LABELS = {"minutes": "会议纪要", "attendance": "考勤记录", "monthly": "月报", "invoice": "发票", "news": "学院新闻", "dispatch": "学院发文"}
-MODE_RULES = {"monthly": ("monthly",), "weekly": ("minutes", "attendance"), "invoice": ("invoice",), "news": ("news",), "dispatch": ("dispatch",)}
+MODE_LABELS = {"monthly": "月报分发", "weekly": "纪要考勤分发", "invoice": "发票归档", "news": "学院新闻",
+               "dispatch": "学院发文", "collection": "个人收藏"}
+RULE_LABELS = {"minutes": "会议纪要", "attendance": "考勤记录", "monthly": "月报", "invoice": "发票", "news": "学院新闻",
+               "dispatch": "学院发文", "collection": "个人收藏"}
+MODE_RULES = {"monthly": ("monthly",), "weekly": ("minutes", "attendance"), "invoice": ("invoice",), "news": ("news",),
+              "dispatch": ("dispatch",), "collection": ("collection",)}
 
 
 def selected_rules(selection) -> tuple[str, ...]:
@@ -60,6 +64,13 @@ class PlanItem:
     document_date: str = ""
     ding_status: str = ""
     ding_reason: str = ""
+    # Personal collection units may span several files or a whole folder.
+    rule: str = ""
+    collection_form: str = ""
+    collection_key: str = ""
+    target_leaf: str = ""
+    members: list[str] = field(default_factory=list)
+    member_hashes: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

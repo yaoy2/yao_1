@@ -14,6 +14,7 @@ from typing import Callable, Iterable
 import uuid
 
 from .models import Decision, ExecutionResult, Plan, PlanItem, ProgressEvent, selected_rules
+from . import collection
 from .dispatch import DISPATCH_ARCHIVE, DISPATCH_KIND, classify_dispatch, dispatch_number, is_dispatch_named
 from .dingtalk_dispatch import DingTalkError, DingTalkRegister, REGISTER_YEAR
 from .file_dates import creation_date_bounds, creation_time_ns, validate_start_date
@@ -404,6 +405,8 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
             item.reason = f"无法安全预览：{exc}"
         plan.items.append(item)
         _notify(on_progress, "scan", index, len(paths), f"已核对：{path.name}", item)
+    if collection.COLLECTION_RULE in rules:
+        _scan_collection(root, plan, bounds, on_progress)
     destinations: dict[str, list[PlanItem]] = {}
     document_numbers: dict[str, list[PlanItem]] = {}
     for item in plan.items:
@@ -426,6 +429,17 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
                 _notify(on_progress, "scan", len(paths), len(paths), item.reason, item)
     _notify(on_progress, "scan", len(paths), len(paths), "预览完成")
     return plan
+
+
+def _scan_collection(root: Path, plan: Plan, bounds, on_progress) -> None:
+    def progress(stage, completed, total, message):
+        _notify(on_progress, stage, completed, total, message)
+
+    items, scanned, outside = collection.scan_items(
+        root, bounds=bounds, skip_sources={item.source for item in plan.items}, on_progress=progress)
+    plan.items.extend(items)
+    plan.scanned_count += scanned
+    plan.date_excluded_count += outside
 
 
 @contextmanager
@@ -691,6 +705,12 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
             summary_saved = False
             _notify(on_progress, "moving", completed, len(selected), f"正在分发：{item.name}", item)
             try:
+                if item.rule == collection.COLLECTION_RULE:
+                    if collection.COLLECTION_RULE not in rules:
+                        raise ValueError("预览未选择个人收藏规则")
+                    collection.execute_item(root, item, log)
+                    _write_record(log, "result", file=asdict(item))
+                    continue
                 source = _normal_path(Path(item.source), root=root)
                 valid_source = ("news" in rules and is_news_directory_name(source.name) and source.is_dir()
                                 if item.is_directory else source.is_file())

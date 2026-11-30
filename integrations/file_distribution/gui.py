@@ -9,11 +9,13 @@ import subprocess
 import threading
 import tkinter as tk
 from collections import Counter
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable, Iterable
 
+from . import collection
 from .models import ExecutionResult, Plan, PlanItem, ProgressEvent, RULE_LABELS, STATUS_LABELS, selected_rules
 from .file_dates import validate_start_date
 from .rules import RELEASE_DATE, VERSION
@@ -57,6 +59,7 @@ class DistributionWindow:
         self.rule_vars = {key: tk.BooleanVar(window, key in initial_rules) for key in RULE_LABELS}
         self.calendar_var = tk.BooleanVar(window, bool(calendar_period))
         self.date_filter_var = tk.BooleanVar(window, bool(start_date))
+        self.show_excluded_var = tk.BooleanVar(window, False)
         self.start_date_var = tk.StringVar(window, validate_start_date(start_date) if start_date else date.today().isoformat())
         self.summary_var = tk.StringVar(window, "正在准备预览。")
         self.notice_var = tk.StringVar(window, "打开窗口只预览；点击“分发已选”后才移动文件。")
@@ -128,6 +131,10 @@ class DistributionWindow:
         self.date_picker_button.pack(side="left", padx=5)
         ttk.Label(date_row, text="至今（含起始日） · 按本机创建日期；不勾选则检索全部日期",
                   style="Muted.TLabel").pack(side="left")
+        self.show_excluded_button = ttk.Checkbutton(
+            date_row, text="显示已标记“不是收藏”的文件", variable=self.show_excluded_var, command=self._refresh_view,
+        )
+        self.show_excluded_button.pack(side="left", padx=(15, 0))
 
         controls = ttk.Frame(frame)
         controls.grid(row=2, column=0, sticky="ew", pady=(0, 8))
@@ -183,14 +190,13 @@ class DistributionWindow:
         self.tree.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
         for tag, color in {"ready": "#195C3C", "moved": "#175887", "copied": "#175887", "review": "#8B540B",
                            "collision": "#8B540B", "error": "#A32929", "changed": "#A32929",
-                           "duplicate": "#66717F", "skip": "#66717F"}.items():
+                           "duplicate": "#66717F", "skip": "#66717F", "work": "#66717F", "excluded": "#9AA1AB"}.items():
             self.tree.tag_configure(tag, foreground=color)
         self.tree.bind("<Button-1>", self._click_row)
         self.tree.bind("<space>", self._space_row)
         self.tree.bind("<<TreeviewSelect>>", self._show_details)
         self.file_menu = tk.Menu(self.window, tearoff=False, font=("Microsoft YaHei UI", 10))
-        self.file_menu.add_command(label="打开文件所在位置", command=self.open_file_location)
-        self.file_menu.add_command(label="打开原始文件夹", command=lambda: self.open_file_location(original_folder=True))
+        self._build_file_menu(None)
         self.tree.bind("<Button-3>", self._show_file_menu)
 
         self.tabs = ttk.Notebook(frame)
@@ -221,8 +227,10 @@ class DistributionWindow:
         ttk.Label(footer, textvariable=self.log_var, style="Muted.TLabel").grid(row=1, column=0, sticky="w")
         self.log_button = ttk.Button(footer, text="打开记录目录", command=self.open_log_folder)
         self.retry_ding_button = ttk.Button(footer, text="补同步钉钉", command=self.retry_ding)
-        self.retry_ding_button.grid(row=0, column=1, rowspan=2, padx=(10, 0))
-        self.log_button.grid(row=0, column=2, rowspan=2, padx=(10, 0))
+        self.mark_work_button = ttk.Button(footer, text="工作材料全部标为不是收藏", command=self.mark_work_items)
+        self.mark_work_button.grid(row=0, column=1, rowspan=2, padx=(10, 0))
+        self.retry_ding_button.grid(row=0, column=2, rowspan=2, padx=(10, 0))
+        self.log_button.grid(row=0, column=3, rowspan=2, padx=(10, 0))
         self._update_controls()
 
     def _update_controls(self) -> None:
@@ -242,6 +250,8 @@ class DistributionWindow:
             state="normal" if selectable and self._selected else "disabled",
         )
         self.log_button.configure(state="normal" if self._log_path and idle else "disabled")
+        self.mark_work_button.configure(state="normal" if selectable and self._work_items() else "disabled")
+        self.show_excluded_button.configure(state="normal" if idle else "disabled")
         self.retry_ding_button.configure(state="normal" if idle else "disabled")
 
     def _invalidate(self) -> None:
@@ -494,6 +504,8 @@ class DistributionWindow:
         self.tree.delete(*self.tree.get_children())
         self._rows = {}
         for index, item in enumerate(self._items):
+            if item.status == "excluded" and not self.show_excluded_var.get():
+                continue
             row_id = f"file-{index}"
             self._rows[row_id] = item
             self.tree.insert("", "end", iid=row_id, values=self._row_values(item), tags=(item.status,))
@@ -518,6 +530,11 @@ class DistributionWindow:
             parts[1] = f"本次已分发 {counts['moved']}"
             if counts['copied']:
                 parts.append(f"补齐副本 {counts['copied']}")
+        if counts["work"]:
+            parts.append(f"判为工作材料 {counts['work']}")
+        if counts["excluded"]:
+            hidden = "" if self.show_excluded_var.get() else "（已隐藏）"
+            parts.append(f"不是收藏 {counts['excluded']}{hidden}")
         if self._plan and self._plan.start_date:
             parts.append(f"日期范围外 {self._plan.date_excluded_count}")
         self.summary_var.set("    ".join(parts))
@@ -557,6 +574,7 @@ class DistributionWindow:
         self.tree.selection_set(row_id)
         self.tree.focus(row_id)
         self._show_details()
+        self._build_file_menu(self._rows[row_id])
         try:
             self.file_menu.tk_popup(event.x_root, event.y_root)
         finally:
@@ -617,10 +635,128 @@ class DistributionWindow:
             dispatch = (f"文号：{item.document_number}\n标题：{item.document_title}\n发文时间：{item.document_date or '待核对'}\n"
                         if item.document_number else "")
             ding = f"\n钉钉：{item.ding_reason}" if item.ding_reason else ""
+            if item.rule == collection.COLLECTION_RULE:
+                listed = "、".join(item.members[:8]) + (f" 等 {len(item.members)} 个" if len(item.members) > 8 else "")
+                ding += f"\n类别：{item.kind or '未归类'}    包含：{listed}"
             self._set_details(
                 f"{'文件夹' if item.is_directory else '文件'}：{item.name}\n来源：{item.source}\n目标：{item.destination or '尚不能确定'}\n"
                 f"{summary}{created}{dispatch}状态：{STATUS_LABELS.get(item.status, item.status)}    说明：{item.reason}{ding}"
             )
+
+    def _work_items(self) -> list[PlanItem]:
+        return [item for item in self._items if item.rule == collection.COLLECTION_RULE and item.status == "work"]
+
+    def _refresh_view(self) -> None:
+        if self._plan is None or self._busy:
+            return
+        self._render_rows()
+        self._update_summary()
+        self._update_controls()
+
+    def _build_file_menu(self, item: PlanItem | None) -> None:
+        menu = self.file_menu
+        menu.delete(0, "end")
+        menu.add_command(label="打开文件所在位置", command=self.open_file_location)
+        menu.add_command(label="打开原始文件夹", command=lambda: self.open_file_location(original_folder=True))
+        if item is None or item.rule != collection.COLLECTION_RULE:
+            return
+        editable = (not self._consumed and item.status in {"ready", "work", "excluded"} and bool(item.collection_key))
+        state = "normal" if editable else "disabled"
+        menu.add_separator()
+        for category in collection.CATEGORIES:
+            current = item.status == "ready" and item.kind == category
+            menu.add_command(label=("✓ " if current else "") + f"归入「{category}」", state=state,
+                             command=lambda value=category: self.set_collection_category(value))
+        if item.status == "excluded":
+            menu.add_command(label="撤销“不是收藏”标记", state=state, command=self.unmark_collection)
+        else:
+            menu.add_command(label="标记为不是收藏", state=state, command=self.mark_not_collection)
+
+    def _context_item(self) -> tuple[str, PlanItem | None]:
+        return self._context_row, self._rows.get(self._context_row)
+
+    def _replace_item(self, row_id: str, item: PlanItem) -> None:
+        previous = self._rows[row_id]
+        self._items = [item if other is previous else other for other in self._items]
+        self._plan.items = list(self._items)  # execution reads the edited preview, not the original
+        if item.status != "ready":
+            self._selected.discard(item.name)
+        self._render_rows()
+        self._update_summary()
+        self._update_controls()
+
+    def set_collection_category(self, category: str) -> None:
+        row_id, item = self._context_item()
+        if self._busy or self._consumed or item is None or item.rule != collection.COLLECTION_RULE:
+            return
+        if item.status not in {"ready", "work", "excluded"}:
+            return
+        try:
+            collection.record_judgements(self._plan.root, [{
+                "key": item.collection_key, "decision": "collection", "category": category, "name": item.name}])
+            updated = collection.apply_category(self._plan.root, item, category)
+        except (OSError, ValueError) as error:
+            messagebox.showerror("无法保存判定", str(error), parent=self.window)
+            return
+        if updated.status == "ready":
+            updated.reason = f"已归入「{category}」，判定已保存；勾选后才会移动"
+        self._append_activity(f"{item.name} 归入「{category}」")
+        self._replace_item(row_id, updated)
+
+    def mark_not_collection(self) -> None:
+        row_id, item = self._context_item()
+        if self._busy or self._consumed or item is None or item.rule != collection.COLLECTION_RULE:
+            return
+        if self._save_not_collection([item]):
+            self._replace_item(row_id, self._excluded(item))
+            self._append_activity(f"{item.name} 已标记为不是收藏")
+
+    def unmark_collection(self) -> None:
+        row_id, item = self._context_item()
+        if self._busy or self._consumed or item is None or item.status != "excluded":
+            return
+        try:
+            collection.forget_judgement(self._plan.root, item.collection_key)
+        except (OSError, ValueError) as error:
+            messagebox.showerror("无法保存判定", str(error), parent=self.window)
+            return
+        self._replace_item(row_id, replace(item, status="work", reason="已撤销标记；可右键归入类别，或重新预览按自动判断显示"))
+        self._append_activity(f"{item.name} 已撤销“不是收藏”标记")
+
+    def mark_work_items(self) -> None:
+        items = self._work_items()
+        if self._busy or self._consumed or not items:
+            return
+        if not messagebox.askokcancel(
+            "标记为不是收藏",
+            f"将本次判为工作材料的 {len(items)} 项标记为“不是收藏”。\n\n"
+            "只记录判定，不移动文件。以后预览个人收藏时这些文件默认隐藏；内容改动后会重新出现。\n"
+            "需要恢复时，勾选“显示已标记‘不是收藏’的文件”后右键撤销。", parent=self.window,
+        ):
+            return
+        if not self._save_not_collection(items):
+            return
+        marked = {id(item) for item in items}
+        self._items = [self._excluded(item) if id(item) in marked else item for item in self._items]
+        self._plan.items = list(self._items)
+        self._append_activity(f"已将 {len(items)} 项工作材料标记为不是收藏")
+        self._render_rows()
+        self._update_summary()
+        self._update_controls()
+
+    def _save_not_collection(self, items: list[PlanItem]) -> bool:
+        try:
+            collection.record_judgements(self._plan.root, [
+                {"key": item.collection_key, "decision": "not_collection", "name": item.name}
+                for item in items if item.collection_key])
+            return True
+        except (OSError, ValueError) as error:
+            messagebox.showerror("无法保存判定", str(error), parent=self.window)
+            return False
+
+    @staticmethod
+    def _excluded(item: PlanItem) -> PlanItem:
+        return replace(item, status="excluded", destination="", reason="已标记为不是收藏")
 
     def distribute(self) -> None:
         if self._busy or self._consumed or self._plan is None:
@@ -628,6 +764,8 @@ class DistributionWindow:
         names = [item.name for item in self._items if item.status == "ready" and item.name in self._selected]
         if not names:
             return
+        collection_note = ("\n个人收藏移入 Ding2026/个人收藏/对应类别；同一篇的多个格式和网页配图一起移动，书库整体移动。"
+                           if any(item.name in names and item.rule == collection.COLLECTION_RULE for item in self._items) else "")
         ding = ("\n2026 年学院发文归档后，将向钉钉「健康学院行政 / 发文-2026」同步文号、标题、可核实的发文时间及 PDF 附件。"
                 if any(item.name in names and item.document_number and item.period == "2026" for item in self._items) else "")
         if not messagebox.askokcancel(
@@ -637,7 +775,7 @@ class DistributionWindow:
             "系部纪要、考勤和学院月报按预览名称统一命名；党政联席会纪要保留原名。\n"
             "会议纪要在原分类和当月汇总目录各存一份；两份均核验后完成。\n"
             "文件移至预览目标；原分类已有相同内容时仅补齐月度副本，源文件保留。确认后开始分发。"
-            + ding, parent=self.window,
+            + ding + collection_note, parent=self.window,
         ):
             return
         plan = self._plan
