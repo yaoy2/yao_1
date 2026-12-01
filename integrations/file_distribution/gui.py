@@ -242,7 +242,8 @@ class DistributionWindow:
         self.preview_button.configure(state="normal" if idle and self._chosen_rules() else "disabled")
         selectable = idle and self._plan is not None and not self._consumed
         ready = {item.name for item in self._items if item.status == "ready"}
-        self._selected.intersection_update(ready)
+        adopted = {item.name for item in self._items if self._is_adopted_monthly(item)}
+        self._selected.intersection_update(ready | adopted)
         self.all_button.configure(state="normal" if selectable and ready else "disabled")
         self.clear_button.configure(state="normal" if selectable and self._selected else "disabled")
         self.execute_button.configure(
@@ -490,15 +491,25 @@ class DistributionWindow:
                 labels.append(str(folder))
         return "；月度副本：".join(labels)
 
+    def _is_adopted_monthly(self, item: PlanItem) -> bool:
+        return item.monthly_version_choice and item.status == "collision" and item.name in self._selected
+
+    def _row_label(self, item: PlanItem) -> str:
+        if self._is_adopted_monthly(item):
+            return "已选正式版"
+        if item.status == "ready":
+            if self._consumed:
+                return "未处理"
+            if item.manual_selection:
+                return "请确认"
+        return STATUS_LABELS.get(item.status, item.status)
+
     def _row_values(self, item: PlanItem) -> tuple[str, ...]:
-        enabled = item.status == "ready" and not self._consumed
+        enabled = not self._consumed and (item.status == "ready" or self._is_adopted_monthly(item))
         checked = "☑" if item.name in self._selected else "☐"
-        label = ("请确认" if enabled and item.manual_selection else STATUS_LABELS.get(item.status, item.status))
-        if self._consumed and item.status == "ready":
-            label = "未处理"
         new_name = Path(item.destination).name if item.destination else "—"
         note = f"{item.reason}；{item.ding_reason}" if item.ding_reason else item.reason
-        return (checked if enabled else "", label, item.name, new_name, self._target_label(item), note)
+        return (checked if enabled else "", self._row_label(item), item.name, new_name, self._target_label(item), note)
 
     def _render_rows(self) -> None:
         self.tree.delete(*self.tree.get_children())
@@ -521,9 +532,10 @@ class DistributionWindow:
         counts = Counter(item.status for item in self._items)
         pending = sum(counts[status] for status in ("review", "changed", "error"))
         manual = sum(item.status == "ready" and item.manual_selection for item in self._items)
+        adopted = sum(self._is_adopted_monthly(item) for item in self._items)
         parts = [f"扫描 {self._plan.scanned_count if self._plan else 0} 项",
-                 f"可分发 {counts['ready'] - manual}", f"待核对 {pending}",
-                 f"重复或同名 {counts['duplicate'] + counts['collision']}", f"跳过 {counts['skip']}"]
+                 f"可分发 {counts['ready'] - manual + adopted}", f"待核对 {pending}",
+                 f"重复或同名 {counts['duplicate'] + counts['collision'] - adopted}", f"跳过 {counts['skip']}"]
         if manual and not self._consumed:
             parts.append(f"需逐项确认 {manual}")
         if self._consumed:
@@ -540,18 +552,22 @@ class DistributionWindow:
         self.summary_var.set("    ".join(parts))
 
     def _refresh_checks(self) -> None:
+        self._update_controls()
         for row_id, item in self._rows.items():
             self.tree.item(row_id, values=self._row_values(item))
-        self._update_controls()
+        self._update_summary()
+        self._show_details()
 
     def _toggle(self, row_id: str) -> None:
         item = self._rows.get(row_id)
-        if self._busy or self._consumed or item is None or item.status != "ready":
+        if self._busy or self._consumed or item is None:
             return
         if item.name in self._selected:
             self._selected.remove(item.name)
-        else:
+        elif item.status == "ready":
             self._selected.add(item.name)
+        else:
+            return
         self._refresh_checks()
 
     def _click_row(self, event) -> None:
@@ -640,7 +656,7 @@ class DistributionWindow:
                 ding += f"\n类别：{item.kind or '未归类'}    包含：{listed}"
             self._set_details(
                 f"{'文件夹' if item.is_directory else '文件'}：{item.name}\n来源：{item.source}\n目标：{item.destination or '尚不能确定'}\n"
-                f"{summary}{created}{dispatch}状态：{STATUS_LABELS.get(item.status, item.status)}    说明：{item.reason}{ding}"
+                f"{summary}{created}{dispatch}状态：{self._row_label(item)}    说明：{item.reason}{ding}"
             )
 
     def _work_items(self) -> list[PlanItem]:
@@ -656,6 +672,9 @@ class DistributionWindow:
     def _build_file_menu(self, item: PlanItem | None) -> None:
         menu = self.file_menu
         menu.delete(0, "end")
+        if item is not None and item.monthly_version_choice and item.status == "collision" and not self._consumed:
+            menu.add_command(label="采用此版本", command=self.adopt_monthly_version)
+            menu.add_separator()
         menu.add_command(label="打开文件所在位置", command=self.open_file_location)
         menu.add_command(label="打开原始文件夹", command=lambda: self.open_file_location(original_folder=True))
         if item is None or item.rule != collection.COLLECTION_RULE:
@@ -674,6 +693,18 @@ class DistributionWindow:
 
     def _context_item(self) -> tuple[str, PlanItem | None]:
         return self._context_row, self._rows.get(self._context_row)
+
+    def adopt_monthly_version(self) -> None:
+        _, item = self._context_item()
+        if (self._busy or self._consumed or item is None or not item.monthly_version_choice
+                or item.status != "collision"):
+            return
+        destination = item.destination.casefold()
+        self._selected.difference_update(other.name for other in self._items
+                                         if other.monthly_version_choice and other.destination.casefold() == destination)
+        self._selected.add(item.name)
+        self._refresh_checks()
+        self.notice_var.set("已选正式版。核对分发后文件名，再点击“分发已选”。")
 
     def _replace_item(self, row_id: str, item: PlanItem) -> None:
         previous = self._rows[row_id]
@@ -761,9 +792,12 @@ class DistributionWindow:
     def distribute(self) -> None:
         if self._busy or self._consumed or self._plan is None:
             return
-        names = [item.name for item in self._items if item.status == "ready" and item.name in self._selected]
+        adopted = [item.name for item in self._items if self._is_adopted_monthly(item)]
+        names = [item.name for item in self._items
+                 if item.name in self._selected and (item.status == "ready" or item.name in adopted)]
         if not names:
             return
+        monthly_note = "\n本次采用以下月报作为正式版\n" + "\n".join(adopted) if adopted else ""
         collection_note = ("\n个人收藏移入 Ding2026/个人收藏/对应类别；同一篇的多个格式和网页配图一起移动，书库整体移动。"
                            if any(item.name in names and item.rule == collection.COLLECTION_RULE for item in self._items) else "")
         ding = ("\n2026 年学院发文归档后，将向钉钉「健康学院行政 / 发文-2026」同步文号、标题、可核实的发文时间及 PDF 附件。"
@@ -775,7 +809,7 @@ class DistributionWindow:
             "系部纪要、考勤和学院月报按预览名称统一命名；党政联席会纪要保留原名。\n"
             "会议纪要在原分类和当月汇总目录各存一份；两份均核验后完成。\n"
             "文件移至预览目标；原分类已有相同内容时仅补齐月度副本，源文件保留。确认后开始分发。"
-            + ding + collection_note, parent=self.window,
+            + monthly_note + ding + collection_note, parent=self.window,
         ):
             return
         plan = self._plan
@@ -785,7 +819,8 @@ class DistributionWindow:
         self.tabs.select(0)
         self._append_activity(f"开始分发 {len(names)} 项材料")
         self.notice_var.set("正在分发并核验文件，请等待结果。")
-        self._start_job("execute", lambda progress: self._execute_fn(plan, names, on_progress=progress))
+        options = {"adopted_monthly_names": adopted} if adopted else {}
+        self._start_job("execute", lambda progress: self._execute_fn(plan, names, on_progress=progress, **options))
 
     def _show_result(self, result: ExecutionResult) -> None:
         outcomes = {item.name: item for item in result.items}

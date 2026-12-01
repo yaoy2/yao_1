@@ -71,6 +71,7 @@ class PlanItem:
     target_leaf: str = ""
     members: list[str] = field(default_factory=list)
     member_hashes: dict[str, str] = field(default_factory=dict)
+    monthly_version_choice: bool = False
 
 
 @dataclass

@@ -418,9 +418,13 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
                     destinations.setdefault(destination.casefold(), []).append(item)
     for group in destinations.values():
         if len({item.sha256 for item in group}) > 1:
+            monthly_group = all(item.kind == "学院月报" for item in group)
             for item in group:
+                item.monthly_version_choice = monthly_group and item.status == "ready"
                 item.status = "collision"
-                item.reason = f"本批不同内容将同名为：{Path(item.destination).name}；请核对版本，源文件保留原处"
+                item.reason = f"本批不同内容将同名为 {Path(item.destination).name}。"
+                item.reason += ("可右键选择“采用此版本”。" if item.monthly_version_choice
+                                else "请核对版本，源文件保留原处。")
                 _notify(on_progress, "scan", len(paths), len(paths), item.reason, item)
     for number, group in document_numbers.items():
         if len({item.sha256 for item in group}) > 1:
@@ -674,8 +678,9 @@ def retry_dispatch_sync(root: str | Path, *, on_progress=None) -> ExecutionResul
 
 
 def execute(plan: Plan, selected_names: Iterable[str], *,
+            adopted_monthly_names: Iterable[str] = (),
             on_progress: Callable[[ProgressEvent], None] | None = None) -> ExecutionResult:
-    """Only selected ready items from this in-memory preview can be moved."""
+    """Move selected ready items and explicitly adopted monthly versions."""
     root = _root(plan.root)
     rules = selected_rules(plan.rules or plan.mode)
     if plan.calendar_period not in ("", CALENDAR_PERIOD):
@@ -686,8 +691,15 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
         raise ValueError("请先勾选可分发文件")
     items = [replace(item) for item in plan.items]
     by_name = {item.name: item for item in items}
-    if len(by_name) != len(items) or not selected.issubset(by_name) or any(by_name[name].status != "ready" for name in selected):
+    adopted = set(adopted_monthly_names)
+    if (len(by_name) != len(items) or not adopted.issubset(selected) or not selected.issubset(by_name)
+            or any(by_name[name].status != "ready" for name in selected - adopted)):
         raise ValueError("只能分发本次预览中勾选的可分发文件，请重新预览")
+    versions = [by_name[name] for name in adopted]
+    if any(item.status != "collision" or not item.monthly_version_choice for item in versions):
+        raise ValueError("只能指定本批同名冲突中可采纳的学院月报")
+    if len(versions) != len({item.destination.casefold() for item in versions}):
+        raise ValueError("同一个归档名只能采用一份月报")
     log_dir, log_path = _log_path(root)
     log_dir.mkdir(parents=True, exist_ok=True)
     lock_path = _normal_path(log_dir / "running.lock", root=root)
@@ -696,7 +708,8 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                       mode=plan.mode, rules=list(rules), calendar_period=plan.calendar_period,
                       date_basis="local_creation_time" if bounds else "all",
                       start_date=plan.start_date, end_time=plan.end_time,
-                      root=str(root), plan_id=plan.plan_id, preview_at=plan.created_at)
+                      root=str(root), plan_id=plan.plan_id, preview_at=plan.created_at,
+                      adopted_monthly_names=sorted(adopted))
         completed = 0
         for item in items:
             if item.name not in selected:

@@ -157,7 +157,7 @@ def test_execute_only_moves_selected_ready_item(root):
     assert result_item(result, second.name).status == "ready"
 
 
-def test_monthly_naming_collision_blocks_all_different_versions(root):
+def test_monthly_naming_collision_requires_one_explicit_version(root):
     first = write_monthly(root, name="学院月报-10-11-版本甲.xlsx")
     second = write_monthly(root, name="学院月报-10-11-版本乙.xlsx", content="完成另一版本工作。")
     before = inventory(root)
@@ -166,8 +166,34 @@ def test_monthly_naming_collision_blocks_all_different_versions(root):
     assert {item.status for item in plan.items} == {"collision"}
     assert len({item.destination for item in plan.items}) == 1
     assert all("本批不同内容" in item.reason for item in plan.items)
-    assert first.exists() and second.exists()
+    assert all(item.monthly_version_choice for item in plan.items)
+    with pytest.raises(ValueError, match="可分发文件"):
+        engine.execute(plan, [second.name])
+    with pytest.raises(ValueError, match="只能采用一份"):
+        engine.execute(plan, [first.name, second.name], adopted_monthly_names=[first.name, second.name])
     assert inventory(root) == before
+
+    result = engine.execute(plan, [second.name], adopted_monthly_names=[second.name])
+    assert result.moved == 1
+    assert not second.exists()
+    assert digest(first) == before[first.name][3]
+    assert digest(Path(plan.items[1].destination)) == before[second.name][3]
+    assert read_events(result)[0]["adopted_monthly_names"] == [second.name]
+
+
+def test_adopted_monthly_version_cannot_replace_existing_archive(root):
+    first = write_monthly(root, name="学院月报-10-11-版本甲.xlsx")
+    second = write_monthly(root, name="学院月报-10-11-版本乙.xlsx", content="另一版本的工作总结。")
+    plan = engine.scan(root, "monthly")
+    target = Path(plan.items[0].destination)
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"archive arrived after preview")
+    result = engine.execute(plan, [second.name], adopted_monthly_names=[second.name])
+    assert result_item(result, second.name).status == "collision"
+    assert target.read_bytes() == b"archive arrived after preview"
+    assert first.exists() and second.exists()
+    rescanned = engine.scan(root, "monthly")
+    assert all(item.status == "collision" and not item.monthly_version_choice for item in rescanned.items)
 
 
 def test_monthly_rename_logs_original_and_final_path_without_touching_archive(root):

@@ -104,6 +104,42 @@ def test_possible_news_requires_individual_selection(make_window):
     assert item.name in app._selected
 
 
+def test_monthly_conflict_menu_chooses_one_version_and_still_requires_confirmation(make_window, monkeypatch):
+    app, _, executor, plan = make_window()
+    first, second, existing, _ = plan.items
+    for item in (first, second):
+        item.status = "collision"
+        item.kind = "学院月报"
+        item.destination = first.destination
+        item.monthly_version_choice = True
+    existing.status = "collision"
+    app._show_plan(plan)
+    app.select_all()
+    app._toggle("file-0")
+    assert not app._selected
+    app._build_file_menu(existing)
+    assert app.file_menu.entrycget(0, "label") == "打开文件所在位置"
+
+    for row, item in (("file-0", first), ("file-1", second)):
+        app._context_row = row
+        app._build_file_menu(item)
+        assert app.file_menu.entrycget(0, "label") == "采用此版本"
+        app.file_menu.invoke(0)
+        assert app._selected == {item.name}
+        assert app.tree.item(row, "values")[:2] == ("☑", "已选正式版")
+    assert app.tree.item("file-0", "values")[:2] == ("", "同名冲突")
+    executor.assert_not_called()
+
+    confirm = Mock(side_effect=[False, True])
+    monkeypatch.setattr("integrations.file_distribution.gui.messagebox.askokcancel", confirm)
+    app.distribute()
+    assert second.name in confirm.call_args.args[1]
+    executor.assert_not_called()
+    app.distribute()
+    wait_idle(app)
+    executor.assert_called_once_with(plan, [second.name], on_progress=ANY, adopted_monthly_names=[second.name])
+
+
 def test_cancel_confirmation_preserves_preview_and_never_executes(make_window, monkeypatch):
     app, _, executor, _ = make_window()
     app.preview()
