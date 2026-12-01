@@ -117,6 +117,31 @@ class TodoChatTest(unittest.TestCase):
             api.add("todo: 联系老师\n额外事项", key)
         self.assertEqual(1, remote.writes)
 
+    def test_phone_changes_keep_explicit_dates_and_m14_completion_semantics(self):
+        remote = FakeGitHub()
+        api = service(remote)
+        unaffected = api.add("保持原状", str(uuid.uuid4()))["items"][0]
+        uid = str(uuid.uuid4())
+        fields = {"content": "明天下午三点交材料", "due_date": "", "due_time": "", "done": False}
+        _, sha = api.calendar_snapshot()
+        api.apply_calendar_changes(sha, {uid: fields})
+        snapshot, sha = api.calendar_snapshot()
+        self.assertEqual(("", "", "pending"),
+                         (snapshot[uid]["due_date"], snapshot[uid]["due_time"], snapshot[uid]["status"]))
+        with self.assertRaisesRegex(RuntimeError, "已变化"):
+            api.apply_calendar_changes("stale", {uid: {**fields, "done": True}})
+        api.apply_calendar_changes(sha, {uid: {**fields, "content": "改期", "due_date": "2026-12-04", "done": True}})
+        snapshot, sha = api.calendar_snapshot()
+        self.assertTrue(snapshot[uid]["is_archived"])
+        self.assertEqual("done", snapshot[uid]["status"])
+        self.assertEqual("2026-12-04", snapshot[uid]["due_date"])
+        api.apply_calendar_changes(sha, {uid: {**fields, "content": "改期", "due_date": "2026-12-04"}})
+        snapshot, _ = api.calendar_snapshot()
+        self.assertEqual("pending", snapshot[uid]["status"])
+        self.assertFalse(snapshot[uid]["is_archived"])
+        self.assertEqual(unaffected["updated_at"], snapshot[unaffected["uid"]]["updated_at"])
+        self.assertEqual(2, len(snapshot))
+
     def test_conflict_does_not_overwrite_or_change_local_database(self):
         for flag in ("conflict", "race_before_preflight"):
             with self.subTest(flag=flag), tempfile.TemporaryDirectory() as directory, patched_todo_storage(directory):

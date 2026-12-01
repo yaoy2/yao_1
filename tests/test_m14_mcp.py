@@ -19,7 +19,9 @@ except ImportError:
     raise unittest.SkipTest("M14 MCP tests require integrations/m14/requirements.txt")
 
 from scripts.m14_mcp import build_auth, create_server
+from tests.test_m14_events import FakeGitHub as FakeEventGitHub
 from tests.test_todo_chat import FakeGitHub, service
+from utils.m14_events import EventLedger
 
 
 class M14McpTest(unittest.IsolatedAsyncioTestCase):
@@ -79,6 +81,25 @@ class M14McpTest(unittest.IsolatedAsyncioTestCase):
                 "uid": item["uid"], "expected_revision": item["revision"], "done": True})
             self.assertEqual([], (await client.call_tool("m14_list_todos", {})).data["items"])
             self.assertEqual(2, remote.writes)
+
+    async def test_calendar_tools_keep_meeting_and_follow_up_separate(self):
+        events = EventLedger(environ={"GITHUB_BACKUP_TOKEN": "test-only"}, session=FakeEventGitHub())
+        async with Client(create_server(service(FakeGitHub()), event_ledger=events)) as client:
+            event_result = await client.call_tool("m14_add_event", {
+                "title": "学院例会", "request_id": str(uuid.uuid4()), "start": "2026-12-04T14:00:00+08:00"})
+            task_result = await client.call_tool("m14_add_todos", {
+                "content": "交月报", "request_id": str(uuid.uuid4()), "due_date": "2026-12-04", "due_time": "14:00"})
+            self.assertEqual("学院例会", event_result.data["item"]["title"])
+            self.assertEqual("交月报", task_result.data["items"][0]["content"])
+            self.assertIsNone(event_result.data["item"]["end"])
+            event = (await client.call_tool("m14_list_events", {})).data["items"][0]
+            updated = await client.call_tool("m14_update_event", {
+                "uid": event["uid"], "expected_revision": event["revision"], "start": "2026-12-04T15:00:00+08:00"})
+            self.assertEqual("2026-12-04T15:00:00+08:00", updated.data["item"]["start"])
+            task = task_result.data["items"][0]
+            renamed = await client.call_tool("m14_update_todo", {
+                "uid": task["uid"], "expected_revision": task["revision"], "content": "交学院月报"})
+            self.assertEqual("交学院月报", renamed.data["item"]["content"])
 
     async def test_http_requires_auth_and_exposes_oauth_discovery(self):
         with tempfile.TemporaryDirectory() as directory:

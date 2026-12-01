@@ -57,6 +57,7 @@ data/schedule_cache.json
 data/schedule_metadata.json
 data/teacher_category_cache.json
 data/todo_items_backup.md
+data/m14_calendar_events.json
 data/web_memos_backup.md
 data/newspaper_daily.json
 data/newspaper_reader.json

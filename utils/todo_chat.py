@@ -72,6 +72,11 @@ def validate_due(value, kind):
         raise ValueError("截止时间请使用 HH:MM。")
 
 
+def validate_content(content):
+    if not content or len(content) > 8000 or re.search(r"^## TODO-|^### 内容\s*$", content, re.M):
+        raise ValueError("请输入有效待办内容（最多 8000 字），不能包含备份控制标题。")
+
+
 class TodoChatService:
     def __init__(self, secrets=None, environ=None, session=None):
         self.secrets = secrets
@@ -97,9 +102,9 @@ class TodoChatService:
             raise RuntimeError("M14 备份存在重复或无效标识，已停止写入。")
         return records, result["sha"]
 
-    def _write(self, db, sha):
+    def _write(self, db, sha, message="data: update M14 from chat"):
         result = github_backup_sync.sync_file_to_github(
-            db.BACKUP_MD_PATH, REPO_PATH, "data: update M14 from chat",
+            db.BACKUP_MD_PATH, REPO_PATH, message,
             secrets=self.secrets, environ=self.environ, session=self.session, expected_sha=sha)
         if not result.get("ok"):
             raise RuntimeError("待办没有同步成功，请检查连接后重试。")
@@ -120,8 +125,7 @@ class TodoChatService:
         request_uuid = uuid.UUID(request_id)
         content = str(content).strip()
         content = re.sub(r"^(?:提醒我\s*[:：]?|待办\s*[:：]?|todo\b\s*[:：]?)\s*", "", content, flags=re.I)
-        if not content or len(content) > 8000 or re.search(r"^## TODO-|^### 内容\s*$", content, re.M):
-            raise ValueError("请输入有效待办内容（最多 8000 字），不能包含备份控制标题。")
+        validate_content(content)
         validate_due(due_date, "date")
         validate_due(due_time, "time")
         records, sha = self._read()
@@ -152,11 +156,14 @@ class TodoChatService:
             return {"ok": True, "created": created, "items": [public_record(r) for r in results],
                     "notifications": False}
 
-    def update(self, uid, expected_revision, due_date=None, due_time=None, done=None):
+    def update(self, uid, expected_revision, due_date=None, due_time=None, done=None, content=None):
         validate_due(due_date, "date")
         validate_due(due_time, "time")
-        if due_date is None and due_time is None and done is None:
-            raise ValueError("请提供截止日期、截止时间或完成状态。")
+        if content is not None:
+            content = content.strip()
+            validate_content(content)
+        if content is None and due_date is None and due_time is None and done is None:
+            raise ValueError("请提供待办内容、截止日期、截止时间或完成状态。")
         records, sha = self._read()
         with snapshot_db(records) as db:
             record = next((r for r in db.get_todos(view="all") if r["uid"] == uid and r["status"] != "deleted"), None)
@@ -164,7 +171,7 @@ class TodoChatService:
                 raise ValueError("没有找到该待办，请先查询清单。")
             if revision(record) != expected_revision:
                 raise RuntimeError("该待办已变化，请重新查询并核对后再修改。")
-            db.update_todo(record["id"], due_date=due_date, due_time=due_time)
+            db.update_todo(record["id"], content=content, due_date=due_date, due_time=due_time)
             if done is True:
                 db.complete_todo(record["id"])
             elif done is False:
@@ -172,3 +179,38 @@ class TodoChatService:
             self._write(db, sha)
             updated = next(r for r in db.get_todos(view="all") if r["uid"] == uid)
             return {"ok": True, "item": public_record(updated), "notifications": False}
+
+    def calendar_snapshot(self):
+        """Read one validated version, including tombstones and archived records."""
+        records, sha = self._read()
+        return {todo_db.record_uid(record): record for record in records}, sha
+
+    def apply_calendar_changes(self, expected_sha, updates):
+        """Apply explicitly scheduled items as one conditional write to the M14 ledger."""
+        if not updates:
+            return
+        records, sha = self.calendar_snapshot()
+        if sha != expected_sha:
+            raise RuntimeError("M14 已变化，待办同步将在下轮重新核对。")
+        with snapshot_db(records.values()) as db:
+            by_uid = {record["uid"]: record for record in db.get_todos(view="all")}
+            for uid, fields in updates.items():
+                uuid.UUID(uid)
+                content = fields["content"].strip()
+                due_date, due_time = fields["due_date"], fields["due_time"]
+                validate_content(content)
+                validate_due(due_date, "date")
+                validate_due(due_time, "time")
+                record = by_uid.get(uid)
+                if record and (record["status"] == "deleted" or
+                               (record["is_archived"] and record["status"] != "done")):
+                    raise RuntimeError("不能通过日历恢复已删除或人工归档的待办。")
+                record_id = record["id"] if record else db.add_todo(content, uid=uid)
+                # The phone supplied a concrete due value, including the absence of a due date.
+                db.update_todo(record_id, content=content, due_date=due_date, due_time=due_time)
+                was_done = bool(record and record["status"] == "done")
+                if fields["done"] and not was_done:
+                    db.complete_todo(record_id)
+                elif was_done and not fields["done"]:
+                    db.reopen_todo(record_id)
+            self._write(db, sha, "data: sync M14 reminders")
