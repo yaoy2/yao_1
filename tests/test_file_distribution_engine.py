@@ -16,6 +16,7 @@ from openpyxl import Workbook
 import pytest
 
 from integrations.file_distribution import engine
+from tests.test_file_distribution_monthly import _school_workbook
 
 
 @pytest.fixture
@@ -194,6 +195,80 @@ def test_adopted_monthly_version_cannot_replace_existing_archive(root):
     assert first.exists() and second.exists()
     rescanned = engine.scan(root, "monthly")
     assert all(item.status == "collision" and not item.monthly_version_choice for item in rescanned.items)
+
+
+@pytest.fixture
+def office_revision(root):
+    source = root / "健康学院11月重点工作总结及12月重点工作计划.xlsx"
+    target = root / "月报/11月/校办月报" / source.name
+    target.parent.mkdir(parents=True)
+    workbook = _school_workbook("11", "12")
+    workbook.save(target)
+    workbook.active["B4"] = "完成三项示范课程评审。"
+    workbook.save(source)
+    workbook.close()
+    return source, target
+
+
+def test_adopted_office_monthly_replaces_archive_with_verified_backup(root, office_revision):
+    source, target = office_revision
+    new_digest, old_digest = digest(source), digest(target)
+    before = inventory(root)
+    plan = engine.scan(root, "monthly")
+    item, = plan.items
+    assert item.status == "collision" and item.monthly_version_choice
+    assert item.previous_archive_sha256 == old_digest
+    with pytest.raises(ValueError, match="可分发文件"):
+        engine.execute(plan, [source.name])
+    assert inventory(root) == before
+
+    result = engine.execute(plan, [source.name], adopted_monthly_names=[source.name])
+    updated = result_item(result, source.name)
+    assert updated.status == "moved"
+    assert not source.exists() and digest(target) == new_digest
+    backup = Path(updated.archive_backup)
+    assert backup.is_relative_to(Path(result.log_path).parent / "月报历史版本")
+    assert backup.name == target.name and digest(backup) == old_digest
+    planned = next(event["file"] for event in read_events(result) if event["event"] == "planned")
+    assert planned["archive_backup"] == str(backup)
+    assert planned["previous_archive_sha256"] == old_digest
+
+
+def test_office_replacement_rechecks_archived_version(root, office_revision):
+    source, target = office_revision
+    plan = engine.scan(root, "monthly")
+    new_digest = digest(source)
+    target.write_bytes(b"archive changed after preview")
+    result = engine.execute(plan, [source.name], adopted_monthly_names=[source.name])
+    changed = result_item(result, source.name)
+    assert changed.status == "changed" and not changed.archive_backup
+    assert target.read_bytes() == b"archive changed after preview"
+    assert digest(source) == new_digest
+
+
+@pytest.mark.parametrize("occupied", [False, True])
+def test_office_replacement_failure_preserves_both_versions(root, office_revision, monkeypatch, occupied):
+    source, target = office_revision
+    new_digest, old_digest = digest(source), digest(target)
+    plan = engine.scan(root, "monthly")
+    move = engine._move_no_replace
+
+    def fail_new_version(from_path, to_path, stream):
+        if from_path == source:
+            if occupied:
+                target.write_bytes(b"another file appeared")
+            raise OSError("test failed to install new archive")
+        return move(from_path, to_path, stream)
+
+    monkeypatch.setattr(engine, "_move_no_replace", fail_new_version)
+    result = engine.execute(plan, [source.name], adopted_monthly_names=[source.name])
+    failed = result_item(result, source.name)
+    assert failed.status == "error" and digest(source) == new_digest
+    if occupied:
+        assert target.read_bytes() == b"another file appeared"
+        assert digest(Path(failed.archive_backup)) == old_digest
+    else:
+        assert not failed.archive_backup and digest(target) == old_digest
 
 
 def test_monthly_rename_logs_original_and_final_path_without_touching_archive(root):

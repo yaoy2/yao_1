@@ -389,6 +389,14 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
                             status, reason = _dispatch_duplicate(target, item.document_number, item.sha256, item.size)
                         else:
                             status, reason = _duplicate(target, item.sha256, item.size)
+                        if status == "collision" and item.kind == "校办月报" and target.is_file():
+                            previous_digest = _hash_file(_normal_path(target, root=root))
+                            if previous_digest != item.sha256:
+                                item.previous_archive_sha256 = previous_digest
+                                item.monthly_version_choice = True
+                                reason = "已有同名校办月报。采用此版本后更新归档，旧稿留存。"
+                            else:
+                                status, reason = "duplicate", "目标已有同名且内容相同的文件。"
                     item.destination = str(target)
                     if target.name != path.name:
                         item.reason += f"；分发后统一命名为：{target.name}"
@@ -677,6 +685,39 @@ def retry_dispatch_sync(root: str | Path, *, on_progress=None) -> ExecutionResul
     return ExecutionResult(items, str(log_path))
 
 
+def _replace_office_archive(root: Path, source: Path, target: Path, item: PlanItem, move_stream,
+                            log, log_path: Path) -> bool:
+    if not target.is_file():
+        item.status, item.reason = "changed", "原归档已变化，请重新预览。"
+        return False
+    backup = _normal_path(log_path.parent / "月报历史版本" / log_path.stem / target.relative_to(root), root=root)
+    with _read_locked(target, for_move=True) as previous:
+        _normal_path(target, root=root)
+        if (_hash_stream(previous) != item.previous_archive_sha256
+                or _signature(os.fstat(previous.fileno())) != _signature(target.stat())):
+            item.status, item.reason = "changed", "原归档在预览后已更新，请重新预览。"
+            return False
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        _normal_path(backup, root=root)
+        _write_record(log, "planned", file=asdict(replace(item, archive_backup=str(backup))))
+        _move_no_replace(target, backup, previous)
+        item.archive_backup = str(backup)
+        try:
+            if _hash_file(backup) != item.previous_archive_sha256:
+                raise ValueError("旧稿备份的内容核验未通过")
+            _normal_path(target, root=root)
+            _move_no_replace(source, target, move_stream)
+        except Exception as exc:
+            try:
+                _normal_path(target, root=root)
+                _move_no_replace(backup, target, previous)
+            except Exception as restore_error:
+                raise RuntimeError(f"旧稿已保存在 {backup}。恢复原位失败：{restore_error}") from exc
+            item.archive_backup = ""
+            raise
+    return True
+
+
 def execute(plan: Plan, selected_names: Iterable[str], *,
             adopted_monthly_names: Iterable[str] = (),
             on_progress: Callable[[ProgressEvent], None] | None = None) -> ExecutionResult:
@@ -697,7 +738,7 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
         raise ValueError("只能分发本次预览中勾选的可分发文件，请重新预览")
     versions = [by_name[name] for name in adopted]
     if any(item.status != "collision" or not item.monthly_version_choice for item in versions):
-        raise ValueError("只能指定本批同名冲突中可采纳的学院月报")
+        raise ValueError("只能指定本次预览中可采纳的同名月报")
     if len(versions) != len({item.destination.casefold() for item in versions}):
         raise ValueError("同一个归档名只能采用一份月报")
     log_dir, log_path = _log_path(root)
@@ -714,6 +755,7 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
         for item in items:
             if item.name not in selected:
                 continue
+            replacing_archive = item.name in adopted and bool(item.previous_archive_sha256)
             moved = False
             summary_saved = False
             _notify(on_progress, "moving", completed, len(selected), f"正在分发：{item.name}", item)
@@ -752,6 +794,8 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                         item.status, item.reason = "review", "执行前重新核对未通过：" + decision.reason
                         _write_record(log, "result", file=asdict(item))
                         continue
+                    if replacing_archive and decision.kind != "校办月报":
+                        raise ValueError("月报归属与预览不一致，请重新预览")
                     summary = None
                     primary_exists = summary_exists = False
                     if decision.summary_relative_dir:
@@ -766,6 +810,8 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                                 _write_record(log, "result", file=asdict(item))
                                 continue
                             status, reason = _dispatch_duplicate(target, decision.document_number, current_digest, info.st_size)
+                        elif replacing_archive:
+                            status, reason = "", ""
                         else:
                             status, reason = _duplicate(target, current_digest, info.st_size)
                     if target != Path(item.destination) or (str(summary) if summary else "") != item.summary_destination:
@@ -785,28 +831,36 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                             raise ValueError("执行前源文件已替换，请重新预览")
                         if bounds and creation_time_ns(locked) != item.creation_time_ns:
                             raise ValueError("执行前文件创建时间已变化，请重新预览")
-                        _write_record(log, "planned", file=asdict(item))
                         _target(root, decision, source.name)
-                        if summary is not None:
-                            summary.parent.mkdir(parents=True, exist_ok=True)
-                            _summary_target(root, decision, source.name)
-                            _normal_path(summary, root=root)
-                            if not summary_exists:
-                                _copy_no_replace(move_stream, summary, item.sha256)
-                            if _hash_file(summary) != item.sha256:
-                                raise ValueError("月度汇总副本已变化，源文件保留")
-                            summary_saved = True
-                        if not primary_exists:
-                            target.parent.mkdir(parents=True, exist_ok=True)
-                            _target(root, decision, source.name)
-                            _move_no_replace(source, target, move_stream)
-                            moved = True
+                        if replacing_archive:
+                            moved = _replace_office_archive(root, source, target, item, move_stream, log, log_path)
+                            if not moved:
+                                _write_record(log, "result", file=asdict(item))
+                                continue
+                        else:
+                            _write_record(log, "planned", file=asdict(item))
+                            if summary is not None:
+                                summary.parent.mkdir(parents=True, exist_ok=True)
+                                _summary_target(root, decision, source.name)
+                                _normal_path(summary, root=root)
+                                if not summary_exists:
+                                    _copy_no_replace(move_stream, summary, item.sha256)
+                                if _hash_file(summary) != item.sha256:
+                                    raise ValueError("月度汇总副本已变化，源文件保留")
+                                summary_saved = True
+                            if not primary_exists:
+                                target.parent.mkdir(parents=True, exist_ok=True)
+                                _target(root, decision, source.name)
+                                _move_no_replace(source, target, move_stream)
+                                moved = True
                         if _hash_file(target) != item.sha256:
                             raise ValueError("已移至预览目标，但内容核验未通过，请根据记录检查目标文件")
                         if summary is not None and _hash_file(summary) != item.sha256:
                             raise ValueError("原分类已归档，但月度汇总副本发生变化，请检查记录")
                         item.status = "moved" if moved else "copied"
-                        if summary is not None:
+                        if replacing_archive:
+                            item.reason = "已采用此版本。新稿和旧稿备份均已核验。"
+                        elif summary is not None:
                             item.reason = ("已分发，原分类和月度汇总两份内容校验一致" if moved
                                            else "已补齐月度汇总副本，两份内容一致；原分类已有相同内容，源文件保留")
                         else:

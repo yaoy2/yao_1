@@ -72,6 +72,8 @@ class PlanItem:
     members: list[str] = field(default_factory=list)
     member_hashes: dict[str, str] = field(default_factory=dict)
     monthly_version_choice: bool = False
+    previous_archive_sha256: str = ""
+    archive_backup: str = ""
 
 
 @dataclass

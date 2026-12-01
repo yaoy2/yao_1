@@ -157,7 +157,13 @@ class DistributionWindow:
             controls, text="分发已选（0）", style="Accent.TButton", command=self.distribute,
         )
         self.execute_button.pack(side="right")
-        ttk.Label(frame, textvariable=self.summary_var).grid(row=3, column=0, sticky="w", pady=(0, 6))
+        summary_row = ttk.Frame(frame)
+        summary_row.grid(row=3, column=0, sticky="ew", pady=(0, 6))
+        ttk.Label(summary_row, textvariable=self.summary_var).pack(side="left")
+        self.adopt_version_button = ttk.Button(
+            summary_row, text="采用此版本", command=lambda: self.adopt_monthly_version(self._selected_row()),
+        )
+        self.adopt_version_button.pack(side="right")
 
         progress_frame = ttk.Frame(frame)
         progress_frame.grid(row=4, column=0, sticky="ew", pady=(0, 8))
@@ -250,6 +256,7 @@ class DistributionWindow:
             text=f"分发已选（{len(self._selected)}）",
             state="normal" if selectable and self._selected else "disabled",
         )
+        self._update_adopt_button()
         self.log_button.configure(state="normal" if self._log_path and idle else "disabled")
         self.mark_work_button.configure(state="normal" if selectable and self._work_items() else "disabled")
         self.show_excluded_button.configure(state="normal" if idle else "disabled")
@@ -641,13 +648,25 @@ class DistributionWindow:
         self.details.insert("1.0", value)
         self.details.configure(state="disabled")
 
+    def _selected_row(self) -> str:
+        return next(iter(self.tree.selection()), "")
+
+    def _can_adopt_monthly(self, item: PlanItem | None) -> bool:
+        return (not self._busy and not self._consumed and not self._closed and item is not None
+                and item.monthly_version_choice and item.status == "collision")
+
+    def _update_adopt_button(self) -> None:
+        item = self._rows.get(self._selected_row())
+        self.adopt_version_button.configure(state="normal" if self._can_adopt_monthly(item) else "disabled")
+
     def _show_details(self, _event=None) -> None:
-        selected = self.tree.selection()
-        item = self._rows.get(selected[0]) if selected else None
+        self._update_adopt_button()
+        item = self._rows.get(self._selected_row())
         if item is not None:
             created = (f"本机创建时间：{datetime.fromtimestamp(item.creation_time_ns / 1_000_000_000):%Y-%m-%d %H:%M:%S}\n"
                        if item.creation_time_ns else "")
             summary = f"月度汇总副本：{item.summary_destination}\n" if item.summary_destination else ""
+            backup = f"旧稿备份：{item.archive_backup}\n" if item.archive_backup else ""
             dispatch = (f"文号：{item.document_number}\n标题：{item.document_title}\n发文时间：{item.document_date or '待核对'}\n"
                         if item.document_number else "")
             ding = f"\n钉钉：{item.ding_reason}" if item.ding_reason else ""
@@ -656,7 +675,7 @@ class DistributionWindow:
                 ding += f"\n类别：{item.kind or '未归类'}    包含：{listed}"
             self._set_details(
                 f"{'文件夹' if item.is_directory else '文件'}：{item.name}\n来源：{item.source}\n目标：{item.destination or '尚不能确定'}\n"
-                f"{summary}{created}{dispatch}状态：{self._row_label(item)}    说明：{item.reason}{ding}"
+                f"{summary}{backup}{created}{dispatch}状态：{self._row_label(item)}    说明：{item.reason}{ding}"
             )
 
     def _work_items(self) -> list[PlanItem]:
@@ -672,7 +691,7 @@ class DistributionWindow:
     def _build_file_menu(self, item: PlanItem | None) -> None:
         menu = self.file_menu
         menu.delete(0, "end")
-        if item is not None and item.monthly_version_choice and item.status == "collision" and not self._consumed:
+        if self._can_adopt_monthly(item):
             menu.add_command(label="采用此版本", command=self.adopt_monthly_version)
             menu.add_separator()
         menu.add_command(label="打开文件所在位置", command=self.open_file_location)
@@ -694,10 +713,9 @@ class DistributionWindow:
     def _context_item(self) -> tuple[str, PlanItem | None]:
         return self._context_row, self._rows.get(self._context_row)
 
-    def adopt_monthly_version(self) -> None:
-        _, item = self._context_item()
-        if (self._busy or self._consumed or item is None or not item.monthly_version_choice
-                or item.status != "collision"):
+    def adopt_monthly_version(self, row_id: str | None = None) -> None:
+        item = self._rows.get(self._context_row if row_id is None else row_id)
+        if not self._can_adopt_monthly(item):
             return
         destination = item.destination.casefold()
         self._selected.difference_update(other.name for other in self._items
@@ -798,6 +816,8 @@ class DistributionWindow:
         if not names:
             return
         monthly_note = "\n本次采用以下月报作为正式版\n" + "\n".join(adopted) if adopted else ""
+        if any(item.name in adopted and item.previous_archive_sha256 for item in self._items):
+            monthly_note += "\n校办月报将更新原归档，换下的旧稿存入“98_系统/文件分发记录/月报历史版本”。"
         collection_note = ("\n个人收藏移入 Ding2026/个人收藏/对应类别；同一篇的多个格式和网页配图一起移动，书库整体移动。"
                            if any(item.name in names and item.rule == collection.COLLECTION_RULE for item in self._items) else "")
         ding = ("\n2026 年学院发文归档后，将向钉钉「健康学院行政 / 发文-2026」同步文号、标题、可核实的发文时间及 PDF 附件。"
