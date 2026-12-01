@@ -2,6 +2,7 @@ import datetime
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from scripts import market_watch_snapshot as snap
 
@@ -100,6 +101,106 @@ class TestMarketWatchSnapshotHelpers(unittest.TestCase):
         )
         self.assertIn("非 A 股交易日", md)
         self.assertIn("20261204", md)
+
+    def test_render_markdown_handles_missing_quote_fields_gracefully(self):
+        md = snap.render_markdown(
+            {
+                "snapshot_time": "2026-12-01 10:30:00",
+                "slot": "10:30",
+                "today": "2026-12-01",
+                "is_trading_day": True,
+                "futures_month": "2612",
+                "playbook": {"ok": True, "date": "2026-11-30", "target_window": "次日", "focus_summary": "盯量能"},
+                "turnover": {
+                    "minute": None,
+                    "sh_yi": None,
+                    "sz_yi": 4500.0,
+                    "two_market_yi": None,
+                    "three_market_yi": None,
+                    "prev_same_minute_two_yi": None,
+                    "yod_change_pct": None,
+                    "projected_full_day_two_yi": None,
+                },
+                "breadth": {"ok": False, "message": "timeout"},
+                "indices": {
+                    "sh000001": {
+                        "name": "上证指数",
+                        "last": 3650.0,
+                        "pct": None,
+                        "open": None,
+                        "open_pct": None,
+                        "high": 3660.0,
+                        "low": None,
+                        "amount_yi": None,
+                    }
+                },
+                "futures": {
+                    "IF2612": {
+                        "last": 4200.0,
+                        "pct": None,
+                        "basis": None,
+                        "oi": 100000,
+                        "oi_change": None,
+                    }
+                },
+                "hk": {
+                    "03308": {"name": "金鹰商贸", "last": None, "pct": None, "low": None, "high": None},
+                },
+                "macro": {"HKDCNY": {"last": 0.92}, "A50": {"last": None}},
+                "tracked_stocks": {
+                    "300308": {
+                        "name": "中际旭创",
+                        "last": None,
+                        "pct": None,
+                        "open": None,
+                        "open_pct": None,
+                        "low": None,
+                        "high": None,
+                        "vwap": None,
+                        "amount_yi": None,
+                        "turnover_pct": None,
+                        "bid1_yi": None,
+                        "yod": {},
+                    }
+                },
+                "global": {"us.DJI": {"name": "道琼斯", "last": 44000.0, "pct": None}},
+            }
+        )
+        self.assertIn("IF2612", md)
+        self.assertIn("基差 **`-`**", md)
+        self.assertIn("中际旭创", md)
+        self.assertIn("道琼斯", md)
+        self.assertNotIn("None%", md)
+        self.assertNotIn("None亿", md)
+
+    def test_load_latest_playbook_rejects_failed_integrity_check(self):
+        fake_index = {
+            "ok": True,
+            "index": {
+                "entries": [
+                    {"date": "2026-11-30", "sealed_at": "2026-11-30T21:00:00+08:00"},
+                ]
+            },
+        }
+        tampered_entry = {
+            "ok": True,
+            "entry": {
+                "date": "2026-11-30",
+                "sealed_at": "2026-11-30T21:00:00+08:00",
+                "payload": {
+                    "tactical_playbook": {"focus_summary": "盯 300308 与 03308.HK"},
+                    "predictions": [],
+                },
+            },
+            "integrity": {"ok": False, "computed_sha256": "0" * 64, "issues": ["正文 SHA-256 与档案封存哈希不一致"]},
+        }
+        with patch.object(snap.cloud, "load_index", return_value=fake_index), \
+                patch.object(snap.cloud, "load_entry", return_value=tampered_entry):
+            res = snap.load_latest_playbook()
+        self.assertFalse(res["ok"])
+        self.assertIn("完整性校验失败", res["message"])
+        self.assertNotIn("extracted_a_codes", res)
+        self.assertNotIn("extracted_hk_codes", res)
 
 
 if __name__ == "__main__":

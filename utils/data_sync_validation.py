@@ -77,8 +77,8 @@ def validate_backup(repo_path, content):
 
 def would_drop_records(repo_path, before, after):
     if repo_path == "data/work_guides.json":
-        from utils.work_guides import retained_ids
-        return not retained_ids(before) <= retained_ids(after)
+        from utils.work_guides import retained_ids, snapshots_preserved
+        return not (retained_ids(before) <= retained_ids(after) and snapshots_preserved(before, after))
     if repo_path == "data/title_review_cases.json":
         return not {case["id"] for case in before["cases"]} <= {case["id"] for case in after["cases"]}
     if repo_path == "data/title_review_rules.json":

@@ -210,3 +210,33 @@ def test_collection_combines_with_other_rules_without_double_listing(root):
     names = [item.name for item in plan.items]
     assert names.count("医学影像系-会议纪要-第7周.docx") == 1
 
+
+def test_group_with_new_pdf_or_images_is_not_blocked_by_existing_html(root):
+    html_body = '<p>正文</p><img src="img/p.png">'
+    # Existing collection only has the bare HTML (and an unrelated article happens to hold the same image)
+    write(root / "个人收藏" / "文章与参考" / "旧名.html", html_body)
+    write(root / "个人收藏" / "文章与参考" / "另一篇文章" / "img" / "p.png", b"png-p")
+
+    # Incoming group brings the same HTML plus a new companion PDF and its image
+    incoming = root / "90_中转" / "补全组"
+    write(incoming / "情绪地图调研.html", html_body)
+    write(incoming / "情绪地图调研.pdf", b"%PDF-1.4 report")
+    write(incoming / "img" / "p.png", b"png-p")
+    write(incoming / "另一份.pdf", b"%PDF-1.4 other")
+
+    items = items_by_name(engine.scan(root, ("collection",)))
+    group = items["90_中转/补全组/情绪地图调研.html"]
+    assert group.collection_form == "group"
+    assert group.status == "ready"
+
+    # Once a single archived folder already holds all members of the group, a copy IS flagged as duplicate
+    archived_dir = root / "个人收藏" / "文章与参考" / "已归档完整版"
+    write(archived_dir / "情绪地图调研.html", html_body)
+    write(archived_dir / "情绪地图调研.pdf", b"%PDF-1.4 report")
+    write(archived_dir / "img" / "p.png", b"png-p")
+
+    items_after = items_by_name(engine.scan(root, ("collection",)))
+    group_after = items_after["90_中转/补全组/情绪地图调研.html"]
+    assert group_after.status == "duplicate"
+    assert "个人收藏/文章与参考/已归档完整版" in group_after.reason
+

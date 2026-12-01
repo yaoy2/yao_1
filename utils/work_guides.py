@@ -217,17 +217,27 @@ def retained_ids(document):
     return ids
 
 
+def snapshots_preserved(before, after):
+    new_guides = {g["id"]: g for g in after["guides"]}
+    for guide in before["guides"]:
+        target = new_guides.get(guide["id"])
+        if target is None:
+            return False
+        records = {r["id"]: r for r in target["records"]}
+        for record in guide["records"]:
+            updated = records.get(record["id"])
+            if updated is None or record["guide_snapshot"] != updated["guide_snapshot"]:
+                return False
+    return True
+
+
 def check_transition(before, after):
     validate_document(after)
     _require(after["revision"] == (before["revision"] if before else 0) + 1, "修订号不连续，请刷新后重试。")
     if before is None:
         return
     _require(retained_ids(before) <= retained_ids(after), "保存不能移除已有内容，请使用归档或停用。")
-    new_guides = {g["id"]: g for g in after["guides"]}
-    for guide in before["guides"]:
-        records = {r["id"]: r for r in new_guides[guide["id"]]["records"]}
-        for record in guide["records"]:
-            _require(record["guide_snapshot"] == records[record["id"]]["guide_snapshot"], "不能覆盖历年记录的原始指南快照。")
+    _require(snapshots_preserved(before, after), "不能覆盖历年记录的原始指南快照。")
 
 
 def search_guides(document, query="", category="全部分类", include_archived=False):

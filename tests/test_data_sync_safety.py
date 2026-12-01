@@ -189,6 +189,33 @@ class SyncSafetyTest(unittest.TestCase):
             self.assertEqual(after, local.read_text(encoding="utf-8"))
             self.assertEqual(before, sync.get_local_sync_baseline(local, path, SECRETS, {})["content"])
 
+    def test_bulk_push_rejects_rewritten_work_guide_snapshot(self):
+        from copy import deepcopy
+        from utils import work_guides as guides
+        spec = importlib.util.spec_from_file_location(
+            "safe_sync_guides_cli", Path(__file__).resolve().parents[1] / "scripts/data_repo_sync.py")
+        cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli)
+        path = guides.REPO_PATH
+        doc, gid = guides.update_guide(guides.empty_document(), {"title": "年度申报", "category": "行政"})
+        doc, _ = guides.update_record(doc, gid, {"period": "2026年度", "title": "首轮报送"})
+        rewritten = deepcopy(doc)
+        rewritten["revision"] += 1
+        rewritten["guides"][0]["records"][0]["guide_snapshot"]["title"] = "被改写的历史快照"
+        before = guides.serialize(doc)
+        after = guides.serialize(rewritten)
+        with tempfile.TemporaryDirectory() as directory, patch.object(cli, "ROOT", Path(directory)):
+            local = Path(directory) / path
+            local.parent.mkdir()
+            local.write_text(after, encoding="utf-8")
+            sync.remember_local_sync_baseline(local, path, before, "old-sha", SECRETS, {})
+            remote = {"ok": True, "sha": "old-sha", "content": before}
+            with patch.object(sync, "read_file_from_github", return_value=remote), \
+                    patch.object(cli, "local_secrets", return_value=SECRETS), \
+                    patch.object(sync, "sync_file_to_github") as upload:
+                self.assertEqual(1, cli.main(["push", path]))
+            upload.assert_not_called()
+
     def test_startup_pull_does_not_move_baseline_ahead_of_existing_database(self):
         from utils import budget_db
         import sqlite3

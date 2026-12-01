@@ -96,8 +96,11 @@ def test_guards_reject_removal_revision_jumps_and_rewriting_old_snapshots():
     changed = deepcopy(document)
     changed["revision"] += 1
     changed["guides"][0]["records"][0]["guide_snapshot"]["title"] = "被改写的历史"
+    assert would_drop_records(guides.REPO_PATH, document, changed)
     with pytest.raises(ValueError, match="快照"):
         guides.check_transition(document, changed)
+    valid_edit, _ = guides.update_guide(document, {"requirements": "新要求"}, gid)
+    assert not would_drop_records(guides.REPO_PATH, document, valid_edit)
     with pytest.raises(ValueError, match="修订号"):
         guides.check_transition(document, document)
 

@@ -184,6 +184,14 @@ def load_latest_playbook() -> dict[str, Any]:
         entry_res = cloud.load_entry(latest_meta["date"], index_record=latest_meta)
         if not entry_res.get("ok"):
             return {"ok": False, "message": entry_res.get("message", "读取最新复盘失败")}
+        integrity = entry_res.get("integrity") or {}
+        if not integrity.get("ok"):
+            issues = "；".join(integrity.get("issues") or []) or "SHA-256 或索引一致性校验未通过"
+            return {
+                "ok": False,
+                "date": latest_meta.get("date"),
+                "message": f"最新封存预案（{latest_meta.get('date')}）完整性校验失败，已拒绝采用：{issues}",
+            }
         entry = entry_res["entry"]
         payload = entry.get("payload") or {}
         a_codes, hk_codes = extract_tickers_from_entry(entry)
@@ -494,6 +502,16 @@ def collect_snapshot(
     return result
 
 
+def _fmt_num(value: Any, fmt: str = "", *, suffix: str = "", default: str = "-") -> str:
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        rendered = format(value, fmt) if fmt else str(value)
+    except (TypeError, ValueError):
+        return default
+    return f"{rendered}{suffix}"
+
+
 def render_markdown(snap: dict[str, Any]) -> str:
     lines = [f"# M35 实时盘口快照（{snap['snapshot_time']} · 档位 `{snap['slot']}`）"]
     if not snap.get("is_trading_day"):
@@ -514,43 +532,59 @@ def render_markdown(snap: dict[str, Any]) -> str:
     br = snap.get("breadth") or {}
     lines.append("\n## 一、量能与市场广度")
     lines.append(
-        f"- **截至 `{tv.get('minute')}` 成交**：沪 `{tv.get('sh_yi')}亿` + 深 `{tv.get('sz_yi')}亿` = "
-        f"**两市 `{tv.get('two_market_yi')}亿`**（三市 `{tv.get('three_market_yi')}亿`），"
-        f"较前一日同分钟 `{tv.get('prev_same_minute_two_yi')}亿` **{tv.get('yod_change_pct')}%**，"
-        f"按同比例外推全天约 **`{tv.get('projected_full_day_two_yi')}亿`**。"
+        f"- **截至 `{tv.get('minute') or '-'}` 成交**：沪 `{_fmt_num(tv.get('sh_yi'), suffix='亿')}` + 深 `{_fmt_num(tv.get('sz_yi'), suffix='亿')}` = "
+        f"**两市 `{_fmt_num(tv.get('two_market_yi'), suffix='亿')}`**（三市 `{_fmt_num(tv.get('three_market_yi'), suffix='亿')}`），"
+        f"较前一日同分钟 `{_fmt_num(tv.get('prev_same_minute_two_yi'), suffix='亿')}` **{_fmt_num(tv.get('yod_change_pct'), suffix='%')}**，"
+        f"按同比例外推全天约 **`{_fmt_num(tv.get('projected_full_day_two_yi'), suffix='亿')}`**。"
     )
     if br.get("ok"):
         lines.append(
-            f"- **广度（{br.get('source')}）**：涨 **`{br['rise_count']}`** / 跌 **`{br['fall_count']}`**（比 **`{br['rise_fall_ratio']}`**）；"
-            f"涨停 **`{br['limit_up_count']}`** / 跌停 **`{br['limit_down_count']}`** / 炸板 **`{br['limit_up_broken_count']}`**（炸板率 `{br['limit_up_broken_pct']}%`）。"
+            f"- **广度（{br.get('source') or '-'}）**：涨 **`{_fmt_num(br.get('rise_count'))}`** / 跌 **`{_fmt_num(br.get('fall_count'))}`**（比 **`{_fmt_num(br.get('rise_fall_ratio'))}`**）；"
+            f"涨停 **`{_fmt_num(br.get('limit_up_count'))}`** / 跌停 **`{_fmt_num(br.get('limit_down_count'))}`** / 炸板 **`{_fmt_num(br.get('limit_up_broken_count'))}`**（炸板率 `{_fmt_num(br.get('limit_up_broken_pct'), suffix='%')}`）。"
         )
 
     lines.append("\n## 二、主要指数")
     lines.append("| 指数 | 现价 | 涨跌幅 | 开盘(幅度) | 最高 / 最低 | 成交额 |")
     lines.append("| :--- | :---: | :---: | :---: | :---: | :---: |")
-    for code, _ in INDEX_CODES:
+    for code, default_name in INDEX_CODES:
         it = (snap.get("indices") or {}).get(code)
         if not it:
             continue
         lines.append(
-            f"| {it['name']} | {it['last']} | {it['pct']:+.2f}% | {it['open']} ({it['open_pct']:+.2f}%) | "
-            f"{it['high']} / {it['low']} | {it['amount_yi']}亿 |"
+            f"| {it.get('name') or default_name} | {_fmt_num(it.get('last'))} | {_fmt_num(it.get('pct'), '+.2f', suffix='%')} | "
+            f"{_fmt_num(it.get('open'))} ({_fmt_num(it.get('open_pct'), '+.2f', suffix='%')}) | "
+            f"{_fmt_num(it.get('high'))} / {_fmt_num(it.get('low'))} | {_fmt_num(it.get('amount_yi'), suffix='亿')} |"
         )
 
-    lines.append(f"\n## 三、中金所期指（主力 `{snap.get('futures_month')}`）与跨市场")
+    lines.append(f"\n## 三、中金所期指（主力 `{snap.get('futures_month') or '-'}`）与跨市场")
     for contract, f in (snap.get("futures") or {}).items():
+        if not f:
+            continue
         lines.append(
-            f"- **`{contract}`**：`{f['last']}`（`{f['pct']:+.2f}%`），基差 **`{f['basis']:+.2f}`**，持仓 `{f['oi']}`（日内 `{f['oi_change']:+d}` 手）"
+            f"- **`{contract}`**：`{_fmt_num(f.get('last'))}`（`{_fmt_num(f.get('pct'), '+.2f', suffix='%')}`），"
+            f"基差 **`{_fmt_num(f.get('basis'), '+.2f')}`**，持仓 `{_fmt_num(f.get('oi'))}`（日内 `{_fmt_num(f.get('oi_change'), '+d')}` 手）"
         )
     hk = snap.get("hk") or {}
     macro = snap.get("macro") or {}
     hkdcny = (macro.get("HKDCNY") or {}).get("last")
     if hk:
         for k, v in hk.items():
-            cny_note = f"（折人民币 `{v['last'] * hkdcny:.2f}`）" if (hkdcny and k.isdigit()) else ""
-            lines.append(f"- **港股 `{k}` {v['name']}**：`{v['last']}`（`{v['pct']:+.2f}%`）{cny_note}，区间 `{v['low']}–{v['high']}`")
+            if not v:
+                continue
+            last_val = v.get("last")
+            cny_note = (
+                f"（折人民币 `{_fmt_num(last_val * hkdcny, '.2f')}`）"
+                if (isinstance(hkdcny, (int, float)) and not isinstance(hkdcny, bool)
+                    and isinstance(last_val, (int, float)) and not isinstance(last_val, bool)
+                    and k.isdigit())
+                else ""
+            )
+            lines.append(
+                f"- **港股 `{k}` {v.get('name') or k}**：`{_fmt_num(last_val)}`（`{_fmt_num(v.get('pct'), '+.2f', suffix='%')}`）{cny_note}，"
+                f"区间 `{_fmt_num(v.get('low'))}–{_fmt_num(v.get('high'))}`"
+            )
     if macro:
-        parts = [f"{k}=`{v['last']}`" for k, v in macro.items()]
+        parts = [f"{k}=`{_fmt_num((v or {}).get('last'))}`" for k, v in macro.items()]
         lines.append("- **跨市场**：" + " · ".join(parts))
 
     stocks = snap.get("tracked_stocks") or {}
@@ -559,19 +593,28 @@ def render_markdown(snap: dict[str, Any]) -> str:
         lines.append("| 标的 | 现价(涨跌幅) | 开盘 | 区间 / VWAP | 成交额(同分缩放) | 换手 / 买一封单 |")
         lines.append("| :--- | :---: | :---: | :---: | :---: | :---: |")
         for code, s in stocks.items():
+            s = s or {}
             yod = (s.get("yod") or {}).get("yod_change_pct")
-            yod_str = f"{yod:+.1f}%" if yod is not None else "-"
-            seal_str = f"封单 {s['bid1_yi']}亿" if (s.get("bid1_yi") or 0) >= 0.05 else "-"
+            yod_str = _fmt_num(yod, "+.1f", suffix="%")
+            bid1_yi = s.get("bid1_yi")
+            seal_str = (
+                f"封单 {_fmt_num(bid1_yi, suffix='亿')}"
+                if isinstance(bid1_yi, (int, float)) and not isinstance(bid1_yi, bool) and bid1_yi >= 0.05
+                else "-"
+            )
             lines.append(
-                f"| {s.get('name', code)} `{code}` | {s.get('last')} ({s.get('pct'):+.2f}%) | "
-                f"{s.get('open')} ({s.get('open_pct'):+.2f}%) | {s.get('low')}–{s.get('high')} / {s.get('vwap')} | "
-                f"{s.get('amount_yi')}亿 ({yod_str}) | {s.get('turnover_pct')}% / {seal_str} |"
+                f"| {s.get('name') or code} `{code}` | {_fmt_num(s.get('last'))} ({_fmt_num(s.get('pct'), '+.2f', suffix='%')}) | "
+                f"{_fmt_num(s.get('open'))} ({_fmt_num(s.get('open_pct'), '+.2f', suffix='%')}) | "
+                f"{_fmt_num(s.get('low'))}–{_fmt_num(s.get('high'))} / {_fmt_num(s.get('vwap'))} | "
+                f"{_fmt_num(s.get('amount_yi'), suffix='亿')} ({yod_str}) | {_fmt_num(s.get('turnover_pct'), suffix='%')} / {seal_str} |"
             )
 
     if snap.get("global"):
         lines.append("\n## 五、隔夜美股参考")
-        for _, g in snap["global"].items():
-            lines.append(f"- **{g['name']}**：`{g['last']}`（`{g['pct']:+.2f}%`）")
+        for g_code, g in snap["global"].items():
+            if not g:
+                continue
+            lines.append(f"- **{g.get('name') or g_code}**：`{_fmt_num(g.get('last'))}`（`{_fmt_num(g.get('pct'), '+.2f', suffix='%')}`）")
 
     return "\n".join(lines)
 

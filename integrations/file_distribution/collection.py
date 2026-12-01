@@ -471,6 +471,7 @@ class _Existing:
 
     def __init__(self, root: Path, prints: Fingerprints):
         self.files: dict[str, Path] = {}
+        self.containers: dict[Path, set[str]] = {}
         base = root / COLLECTION_DIRECTORY
         if base.is_dir():
             for current, folders, names in os.walk(base):
@@ -479,7 +480,15 @@ class _Existing:
                     path = Path(current) / name
                     try:
                         if not _is_link(path) and path.is_file():
-                            self.files.setdefault(prints.sha256(path), path)
+                            digest = prints.sha256(path)
+                            self.files.setdefault(digest, path)
+                            rel_parts = path.relative_to(base).parts
+                            if len(rel_parts) >= 3 and rel_parts[0] in CATEGORIES:
+                                container = base / rel_parts[0] / rel_parts[1]
+                                self.containers.setdefault(container, set()).add(digest)
+                            elif len(rel_parts) >= 2 and rel_parts[0] not in CATEGORIES:
+                                container = base / rel_parts[0]
+                                self.containers.setdefault(container, set()).add(digest)
                     except (OSError, ValueError):
                         continue
 
@@ -493,11 +502,22 @@ def destination_state(root: Path, item: PlanItem, existing: _Existing | None = N
             break
         if parent.exists() and not parent.is_dir():
             return "collision", "归档路径被同名文件占用；原件保留原处"
-    if existing is not None and item.collection_form in {"file", "group"}:
-        primary = item.members[0] if item.members else ""
-        found = existing.files.get(item.member_hashes.get(primary, ""))
-        if found:
-            return "duplicate", f"个人收藏里已有相同内容：{_relative(root, found)}；原件保留原处"
+    if existing is not None:
+        if item.collection_form == "file":
+            primary = item.members[0] if item.members else ""
+            found = existing.files.get(item.member_hashes.get(primary, ""))
+            if found:
+                return "duplicate", f"个人收藏里已有相同内容：{_relative(root, found)}；原件保留原处"
+        elif item.collection_form == "group":
+            digests = [item.member_hashes.get(member, "") for member in item.members]
+            if digests and all(digests):
+                needed = set(digests)
+                found_container = next(
+                    (folder for folder, hashes in existing.containers.items() if needed <= hashes),
+                    None,
+                )
+                if found_container is not None:
+                    return "duplicate", f"个人收藏里已有相同内容：{_relative(root, found_container)}；原件保留原处"
     return "", ""
 
 

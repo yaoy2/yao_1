@@ -1,6 +1,7 @@
 """M35 private repository sync with write-once immutability and SHA-256 read-back verification."""
 
 import base64
+from datetime import datetime, timedelta, timezone
 import json
 import re
 
@@ -11,11 +12,60 @@ from utils import market_review as review
 PRIVATE_REPO = "yaoy2/yao_1-data"
 BRANCH = "main"
 SHA_RE = re.compile(r"^[a-f0-9]{40,64}$")
+MAX_PUBLISH_ATTEMPTS = 3
+
+
+class _RefConflictError(RuntimeError):
+    """Raised when the remote branch advanced before an atomic ref update."""
 
 
 def _require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def _parse_sealed_at(value):
+    try:
+        dt = datetime.fromisoformat(str(value))
+    except ValueError as exc:
+        raise ValueError(f"封存时间格式无效：{value!r}") from exc
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=review.BJ_TZ)
+    return dt.astimezone(timezone.utc)
+
+
+def _seal_sort_key(meta):
+    return (_parse_sealed_at(meta["sealed_at"]), meta["date"])
+
+
+def _chain_issues(entries):
+    issues = []
+    ordered = sorted(entries, key=_seal_sort_key)
+    prev_hash = ""
+    for meta in ordered:
+        d = meta["date"]
+        if meta.get("prev_entry_sha256", "") != prev_hash:
+            issues.append(
+                f"{d} 前序哈希链断裂（预期 {prev_hash[:12] or '空'}，实际 {meta.get('prev_entry_sha256', '')[:12] or '空'}）。"
+            )
+        prev_hash = meta["content_sha256"]
+    return issues
+
+
+def _resolve_seal_timestamp(clean_date, sealed_at, tail):
+    if sealed_at is not None and str(sealed_at).strip():
+        clean_ts = str(sealed_at).strip()
+        candidate_key = (_parse_sealed_at(clean_ts), clean_date)
+        if tail is not None and candidate_key <= _seal_sort_key(tail):
+            raise ValueError(
+                f"封存时间 {clean_ts} 必须晚于最新已封存记录（{tail['date']} @ {tail['sealed_at']}），以免破坏哈希链顺序。"
+            )
+        return clean_ts
+    now_iso = review.now_beijing_iso()
+    if tail is not None and (_parse_sealed_at(now_iso), clean_date) <= _seal_sort_key(tail):
+        next_dt = (_parse_sealed_at(tail["sealed_at"]) + timedelta(seconds=1)).astimezone(review.BJ_TZ)
+        return next_dt.replace(microsecond=0).isoformat()
+    return now_iso
 
 
 def _connection(secrets=None, environ=None, session=None):
@@ -50,11 +100,11 @@ def _connection(secrets=None, environ=None, session=None):
     return transport, headers
 
 
-def _read_text(transport, headers, repo_path):
+def _read_text(transport, headers, repo_path, *, ref=BRANCH):
     response = transport.get(
         f"{sync.API_ROOT}/repos/{PRIVATE_REPO}/contents/{repo_path}",
         headers=headers,
-        params={"ref": BRANCH},
+        params={"ref": ref},
         timeout=20,
         allow_redirects=False,
     )
@@ -72,11 +122,112 @@ def _read_text(transport, headers, repo_path):
     return decoded.decode("utf-8"), sha
 
 
-def _read_json(transport, headers, repo_path):
-    text, sha = _read_text(transport, headers, repo_path)
+def _read_json(transport, headers, repo_path, *, ref=BRANCH):
+    text, sha = _read_text(transport, headers, repo_path, ref=ref)
     if text is None:
         return None, None
     return json.loads(text), sha
+
+
+def _read_branch_head(transport, headers):
+    response = transport.get(
+        f"{sync.API_ROOT}/repos/{PRIVATE_REPO}/git/ref/heads/{BRANCH}",
+        headers=headers,
+        timeout=20,
+        allow_redirects=False,
+    )
+    _require(response.status_code == 200, f"无法读取远端分支引用：heads/{BRANCH}")
+    payload = response.json()
+    head_sha = (payload.get("object") or {}).get("sha") if type(payload) is dict else None
+    _require(type(head_sha) is str and SHA_RE.fullmatch(head_sha), "远端分支提交哈希无效。")
+    return head_sha
+
+
+def _commit_files_atomic(transport, headers, files_to_write, message, *, head_sha):
+    """Write multiple files in a single Git commit with CAS ref update and read-back verification."""
+    _require(bool(files_to_write), "缺少待提交的远端文件。")
+    commit_resp = transport.get(
+        f"{sync.API_ROOT}/repos/{PRIVATE_REPO}/git/commits/{head_sha}",
+        headers=headers,
+        timeout=20,
+        allow_redirects=False,
+    )
+    _require(commit_resp.status_code == 200, f"无法读取远端提交对象：{head_sha}")
+    commit_payload = commit_resp.json()
+    base_tree_sha = (commit_payload.get("tree") or {}).get("sha") if type(commit_payload) is dict else None
+    _require(type(base_tree_sha) is str and SHA_RE.fullmatch(base_tree_sha), "远端树对象哈希无效。")
+
+    tree_entries = []
+    expected_blob_shas = {}
+    for repo_path, text in files_to_write.items():
+        encoded = text.encode("utf-8")
+        _require(len(encoded) <= review.MAX_DOCUMENT_BYTES, f"写入内容超出上限：{repo_path}")
+        blob_resp = transport.post(
+            f"{sync.API_ROOT}/repos/{PRIVATE_REPO}/git/blobs",
+            headers=headers,
+            json={
+                "content": base64.b64encode(encoded).decode("ascii"),
+                "encoding": "base64",
+            },
+            timeout=25,
+            allow_redirects=False,
+        )
+        _require(blob_resp.status_code in (200, 201), f"创建远端文件对象失败（{repo_path}）：HTTP {blob_resp.status_code}")
+        blob_sha = (blob_resp.json() or {}).get("sha")
+        _require(type(blob_sha) is str and SHA_RE.fullmatch(blob_sha), f"远端文件对象哈希无效：{repo_path}")
+        expected_blob_shas[repo_path] = blob_sha
+        tree_entries.append({
+            "path": repo_path,
+            "mode": "100644",
+            "type": "blob",
+            "sha": blob_sha,
+        })
+
+    tree_resp = transport.post(
+        f"{sync.API_ROOT}/repos/{PRIVATE_REPO}/git/trees",
+        headers=headers,
+        json={"base_tree": base_tree_sha, "tree": tree_entries},
+        timeout=25,
+        allow_redirects=False,
+    )
+    _require(tree_resp.status_code in (200, 201), f"创建远端目录树失败：HTTP {tree_resp.status_code}")
+    new_tree_sha = (tree_resp.json() or {}).get("sha")
+    _require(type(new_tree_sha) is str and SHA_RE.fullmatch(new_tree_sha), "新目录树哈希无效。")
+
+    new_commit_resp = transport.post(
+        f"{sync.API_ROOT}/repos/{PRIVATE_REPO}/git/commits",
+        headers=headers,
+        json={"message": message, "tree": new_tree_sha, "parents": [head_sha]},
+        timeout=25,
+        allow_redirects=False,
+    )
+    _require(new_commit_resp.status_code in (200, 201), f"创建远端提交失败：HTTP {new_commit_resp.status_code}")
+    new_commit_sha = (new_commit_resp.json() or {}).get("sha")
+    _require(type(new_commit_sha) is str and SHA_RE.fullmatch(new_commit_sha), "新提交哈希无效。")
+
+    ref_resp = transport.patch(
+        f"{sync.API_ROOT}/repos/{PRIVATE_REPO}/git/refs/heads/{BRANCH}",
+        headers=headers,
+        json={"sha": new_commit_sha, "force": False},
+        timeout=25,
+        allow_redirects=False,
+    )
+    if ref_resp.status_code in (409, 422):
+        raise _RefConflictError("云端分支版本冲突，未写入。")
+    _require(ref_resp.status_code == 200, f"更新远端分支引用失败：HTTP {ref_resp.status_code}")
+    ref_payload = ref_resp.json()
+    updated_head = (ref_payload.get("object") or {}).get("sha") if type(ref_payload) is dict else None
+    _require(updated_head == new_commit_sha, "更新远端分支后提交哈希未确认。")
+
+    verified_files = {}
+    for repo_path, text in files_to_write.items():
+        verified, verified_sha = _read_text(transport, headers, repo_path, ref=new_commit_sha)
+        _require(
+            verified_sha == expected_blob_shas[repo_path] and verified == text,
+            f"写入后读回核验不一致：{repo_path}",
+        )
+        verified_files[repo_path] = (verified, verified_sha)
+    return verified_files
 
 
 def _write_text(transport, headers, repo_path, text, message, *, expected_sha=None):
@@ -191,63 +342,100 @@ def load_all_archive(secrets=None, environ=None, session=None):
 
 
 def publish_entry(entry_date, payload, *, sealed_at=None, secrets=None, environ=None, session=None):
-    """Write-once immutable seal & publish to private repo. Refuses overwriting existing dates."""
+    """Write-once immutable seal & publish to private repo in a single atomic commit.
+
+    Refuses overwriting existing dates. If an unindexed sealed entry file already exists
+    with intact SHA-256, identical payload hash, and valid hash-chain continuity, registers
+    it into index.json without overwriting the sealed entry file.
+    """
     clean_date = review.validate_iso_date(entry_date)
+    clean_payload = review.validate_payload(payload)
+    expected_payload_sha = review.sha256_hex(review.canonical_json(clean_payload))
     transport, headers = _connection(secrets, environ, session)
 
-    raw_index, idx_sha = _read_json(transport, headers, review.INDEX_PATH)
-    index_doc = review.validate_index(raw_index) if raw_index is not None else review.empty_index()
+    for attempt in range(MAX_PUBLISH_ATTEMPTS):
+        head_sha = _read_branch_head(transport, headers)
+        raw_index, _ = _read_json(transport, headers, review.INDEX_PATH, ref=head_sha)
+        index_doc = review.validate_index(raw_index) if raw_index is not None else review.empty_index()
 
-    if any(item["date"] == clean_date for item in index_doc["entries"]):
-        raise FileExistsError(f"{clean_date} 已在索引中封存，按不可篡改规则禁止覆盖或修正原档。")
+        if any(item["date"] == clean_date for item in index_doc["entries"]):
+            raise FileExistsError(f"{clean_date} 已在索引中封存，按不可篡改规则禁止覆盖或修正原档。")
 
-    path = review.entry_repo_path(clean_date)
-    existing, _ = _read_json(transport, headers, path)
-    if existing is not None:
-        raise FileExistsError(f"远端文件 {path} 已存在，按不可篡改规则禁止覆盖或修正原档。")
+        existing_issues = _chain_issues(index_doc["entries"])
+        _require(not existing_issues, "现有复盘索引哈希链异常，已停止写入：" + "；".join(existing_issues))
 
-    # Link hash chain to the latest existing sealed entry (chronologically prior or newest in index)
-    prior_entries = sorted(index_doc["entries"], key=lambda x: (x["date"], x["sealed_at"]))
-    prev_hash = prior_entries[-1]["content_sha256"] if prior_entries else ""
+        path = review.entry_repo_path(clean_date)
+        existing, existing_entry_sha = _read_json(transport, headers, path, ref=head_sha)
+        files_to_commit = {}
 
-    sealed = review.seal_entry(clean_date, payload, sealed_at=sealed_at, prev_entry_sha256=prev_hash)
-    # Write-once: expected_sha=None causes GitHub API to reject if the file appeared concurrently.
-    saved_entry, entry_sha = _write_json(
-        transport,
-        headers,
-        path,
-        sealed,
-        f"data(m35): seal market review {clean_date}",
-        expected_sha=None,
-    )
+        if existing is not None:
+            integrity = review.verify_entry_integrity(existing)
+            if not integrity["ok"] or existing.get("date") != clean_date:
+                raise FileExistsError(f"远端文件 {path} 已存在且完整性校验未通过，按不可篡改规则禁止覆盖或修正原档。")
+            if existing.get("content_sha256") != expected_payload_sha:
+                raise FileExistsError(f"远端文件 {path} 已存在，按不可篡改规则禁止覆盖或修正原档。")
+            if sealed_at is not None and str(sealed_at).strip() and existing.get("sealed_at") != str(sealed_at).strip():
+                raise FileExistsError(f"远端文件 {path} 已存在且封存时间不同，按不可篡改规则禁止覆盖或修正原档。")
+            sealed = existing
+            new_record = review.build_index_record(sealed)
+            recovery_issues = _chain_issues([*index_doc["entries"], new_record])
+            _require(
+                not recovery_issues,
+                f"远端文件 {path} 已存在但未入索引，且无法衔接当前哈希链：" + "；".join(recovery_issues),
+            )
+            commit_msg = f"data(m35): register existing sealed market review {clean_date} in index"
+        else:
+            # Link hash chain strictly by sealing order so backfilling earlier dates stays chain-consistent.
+            ordered_entries = sorted(index_doc["entries"], key=_seal_sort_key)
+            tail = ordered_entries[-1] if ordered_entries else None
+            prev_hash = tail["content_sha256"] if tail else ""
+            seal_ts = _resolve_seal_timestamp(clean_date, sealed_at, tail)
+            sealed = review.seal_entry(clean_date, clean_payload, sealed_at=seal_ts, prev_entry_sha256=prev_hash)
+            new_record = review.build_index_record(sealed)
+            files_to_commit[path] = review.pretty_json(sealed)
+            commit_msg = f"data(m35): seal and register market review {clean_date}"
 
-    new_record = review.build_index_record(saved_entry)
-    updated_entries = sorted(
-        [*index_doc["entries"], new_record],
-        key=lambda item: item["date"],
-        reverse=True,
-    )
-    updated_index = {
-        "schema_version": review.SCHEMA_VERSION,
-        "updated_at": sealed["sealed_at"],
-        "entries": updated_entries,
-    }
-    review.validate_index(updated_index)
-    saved_index, new_idx_sha = _write_json(
-        transport,
-        headers,
-        review.INDEX_PATH,
-        updated_index,
-        f"data(m35): register market review {clean_date} in index",
-        expected_sha=idx_sha,
-    )
-    return {
-        "ok": True,
-        "entry": saved_entry,
-        "entry_sha": entry_sha,
-        "index": saved_index,
-        "index_sha": new_idx_sha,
-    }
+        updated_entries = sorted(
+            [*index_doc["entries"], new_record],
+            key=lambda item: item["date"],
+            reverse=True,
+        )
+        updated_index = {
+            "schema_version": review.SCHEMA_VERSION,
+            "updated_at": sealed["sealed_at"],
+            "entries": updated_entries,
+        }
+        review.validate_index(updated_index)
+        files_to_commit[review.INDEX_PATH] = review.pretty_json(updated_index)
+
+        try:
+            committed = _commit_files_atomic(
+                transport,
+                headers,
+                files_to_commit,
+                commit_msg,
+                head_sha=head_sha,
+            )
+        except _RefConflictError:
+            if attempt + 1 < MAX_PUBLISH_ATTEMPTS:
+                continue
+            raise RuntimeError(f"云端版本持续冲突，{clean_date} 封存未写入，请稍后重试。") from None
+
+        if path in committed:
+            saved_entry = json.loads(committed[path][0])
+            entry_sha = committed[path][1]
+        else:
+            saved_entry = sealed
+            entry_sha = existing_entry_sha
+        saved_index = json.loads(committed[review.INDEX_PATH][0])
+        new_idx_sha = committed[review.INDEX_PATH][1]
+        return {
+            "ok": True,
+            "entry": saved_entry,
+            "entry_sha": entry_sha,
+            "index": saved_index,
+            "index_sha": new_idx_sha,
+        }
 
 
 def append_verification(entry_date, new_checks, *, secrets=None, environ=None, session=None):
@@ -431,14 +619,7 @@ def audit_archive(secrets=None, environ=None, session=None):
     index_doc = loaded["index"]
     entries = loaded["entries"]
     integrity = loaded["integrity"]
-    chain_issues = []
-    chronological = sorted(index_doc["entries"], key=lambda x: (x["date"], x["sealed_at"]))
-    prev_hash = ""
-    for meta in chronological:
-        d = meta["date"]
-        if meta.get("prev_entry_sha256", "") != prev_hash:
-            chain_issues.append(f"{d} 前序哈希链断裂（预期 {prev_hash[:12] or '空'}，实际 {meta.get('prev_entry_sha256', '')[:12] or '空'}）。")
-        prev_hash = meta["content_sha256"]
+    chain_issues = _chain_issues(index_doc["entries"])
     entry_issues = {d: info["issues"] for d, info in integrity.items() if not info["ok"]}
 
     policy_res = load_policy_index(secrets=secrets, environ=environ, session=session)
