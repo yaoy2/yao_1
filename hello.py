@@ -16,6 +16,17 @@ from utils.home_theme import apply_home_theme
 
 TOOLS = [
     {
+        "title": "本地文档查找",
+        "desc": "用记得的事情或大意查找 GoogleDrive 文件，凭正文片段、页码和原件路径核对结果。查看本机查询与索引更新用法。",
+        "tag": "自然语言 · 正文检索",
+        "created": "2026_12_02",
+        "page": "pages/35_36_drive_finder.py",
+        "code": "M36",
+        "icon": "🔎",
+        "accent": "green",
+        "section": "个人",
+    },
+    {
         "title": "市场复盘日志",
         "desc": "按日历封存每日市场深度复盘、次日盯盘预案、官方政策原文时间线与信息来源；原档 SHA-256 锁定不可篡改，支持政策提法溯源、HTML 导出与事后回验。",
         "tag": "复盘日历 · 盯盘预案 · 政策原文",

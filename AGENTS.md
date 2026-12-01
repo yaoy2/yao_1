@@ -134,3 +134,9 @@
 - 不把密钥、token、密码写入代码或提交。
 - 预算台账数据相关改动要特别注意备份链路；不要把测试数据写进真实 `data/` 备份文件。
 - 涉及结构化数据时优先使用 SQLite、Excel/JSON/Markdown 等结构化读写方式，不用脆弱字符串拼接硬凑。
+
+## M36 本机 GoogleDrive 文档查找
+
+- Sir 用自然语言找 Drive 文件时，先运行 `python integrations/drive_finder/drive_finder.py search "用户的描述"`。查询结果提供路径、正文片段和页码、工作表或段落。路径中的 `!/` 分隔压缩包和成员。
+- 候选含糊时，根据记得的用途、对象、近义词或英文说法补查，再打开少量原件核实。回答给出可打开的原件、命中位置和依据。如果只有文件名证据，注明这一点。
+- 新增、移动或改过资料后，需要更新时运行 `python integrations/drive_finder/drive_finder.py refresh`。本机准备步骤见 [M36 说明](integrations/drive_finder/README.md)。
