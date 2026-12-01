@@ -816,8 +816,10 @@ class DistributionWindow:
         if not names:
             return
         monthly_note = "\n本次采用以下月报作为正式版\n" + "\n".join(adopted) if adopted else ""
-        if any(item.name in adopted and item.previous_archive_sha256 for item in self._items):
-            monthly_note += "\n校办月报将更新原归档，换下的旧稿存入“98_系统/文件分发记录/月报历史版本”。"
+        replace_paths = [item.destination for item in self._items if item.name in adopted and item.previous_archive_sha256]
+        if replace_paths:
+            monthly_note += ("\n\n以下归档将换版，旧稿存入“98_系统/文件分发记录/月报历史版本”。\n"
+                             + "\n".join(replace_paths))
         collection_note = ("\n个人收藏移入 Ding2026/个人收藏/对应类别；同一篇的多个格式和网页配图一起移动，书库整体移动。"
                            if any(item.name in names and item.rule == collection.COLLECTION_RULE for item in self._items) else "")
         ding = ("\n2026 年学院发文归档后，将向钉钉「健康学院行政 / 发文-2026」同步文号、标题、可核实的发文时间及 PDF 附件。"

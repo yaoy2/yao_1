@@ -19,7 +19,7 @@ from .dispatch import DISPATCH_ARCHIVE, DISPATCH_KIND, classify_dispatch, dispat
 from .dingtalk_dispatch import DingTalkError, DingTalkRegister, REGISTER_YEAR
 from .file_dates import creation_date_bounds, creation_time_ns, validate_start_date
 from .invoices import INVOICE_HINT, classify_invoice
-from .monthly import MONTHLY_HINT, classify_monthly
+from .monthly import MONTHLY_HINT, MONTHLY_KINDS, classify_monthly
 from .news import NEWS_DIRECTORY, classify_news_file, classify_news_folder, is_news_directory_name, is_news_word
 from .readers import read_document_text
 from .rules import RELEASE_DATE, VERSION
@@ -389,12 +389,12 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
                             status, reason = _dispatch_duplicate(target, item.document_number, item.sha256, item.size)
                         else:
                             status, reason = _duplicate(target, item.sha256, item.size)
-                        if status == "collision" and item.kind == "校办月报" and target.is_file():
+                        if status == "collision" and item.kind in MONTHLY_KINDS and target.is_file():
                             previous_digest = _hash_file(_normal_path(target, root=root))
                             if previous_digest != item.sha256:
                                 item.previous_archive_sha256 = previous_digest
                                 item.monthly_version_choice = True
-                                reason = "已有同名校办月报。采用此版本后更新归档，旧稿留存。"
+                                reason = "归档位置已有同名月报。采用此版本后更新归档，旧稿留存。"
                             else:
                                 status, reason = "duplicate", "目标已有同名且内容相同的文件。"
                     item.destination = str(target)
@@ -426,7 +426,7 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
                     destinations.setdefault(destination.casefold(), []).append(item)
     for group in destinations.values():
         if len({item.sha256 for item in group}) > 1:
-            monthly_group = all(item.kind == "学院月报" for item in group)
+            monthly_group = all(item.kind in MONTHLY_KINDS for item in group)
             for item in group:
                 item.monthly_version_choice = monthly_group and item.status == "ready"
                 item.status = "collision"
@@ -685,8 +685,8 @@ def retry_dispatch_sync(root: str | Path, *, on_progress=None) -> ExecutionResul
     return ExecutionResult(items, str(log_path))
 
 
-def _replace_office_archive(root: Path, source: Path, target: Path, item: PlanItem, move_stream,
-                            log, log_path: Path) -> bool:
+def _replace_monthly_archive(root: Path, source: Path, target: Path, item: PlanItem, move_stream,
+                             log, log_path: Path) -> bool:
     if not target.is_file():
         item.status, item.reason = "changed", "原归档已变化，请重新预览。"
         return False
@@ -794,7 +794,7 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                         item.status, item.reason = "review", "执行前重新核对未通过：" + decision.reason
                         _write_record(log, "result", file=asdict(item))
                         continue
-                    if replacing_archive and decision.kind != "校办月报":
+                    if replacing_archive and (decision.kind not in MONTHLY_KINDS or decision.kind != item.kind):
                         raise ValueError("月报归属与预览不一致，请重新预览")
                     summary = None
                     primary_exists = summary_exists = False
@@ -833,7 +833,7 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                             raise ValueError("执行前文件创建时间已变化，请重新预览")
                         _target(root, decision, source.name)
                         if replacing_archive:
-                            moved = _replace_office_archive(root, source, target, item, move_stream, log, log_path)
+                            moved = _replace_monthly_archive(root, source, target, item, move_stream, log, log_path)
                             if not moved:
                                 _write_record(log, "result", file=asdict(item))
                                 continue

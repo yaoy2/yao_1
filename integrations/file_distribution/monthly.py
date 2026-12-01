@@ -9,6 +9,7 @@ from .readers import Sheet, col_number, normalized, read_workbook, row_number
 
 
 MONTHLY_HINT = re.compile(r"月报|院报|工作总结.*计划|重点工作总结")
+MONTHLY_KINDS = frozenset({"校办月报", "学院月报"})
 M = r"(?:0?[1-9]|1[0-2])"
 PERIOD = re.compile(
     rf"(?<!\d)(?:(?P<year>20\d{{2}})年)?(?P<months>{M}(?:[-、,至到]{M})?)"

@@ -140,13 +140,14 @@ def test_monthly_conflict_menu_chooses_one_version_and_still_requires_confirmati
     executor.assert_called_once_with(plan, [second.name], on_progress=ANY, adopted_monthly_names=[second.name])
 
 
-def test_adopt_button_confirms_office_archive_replacement(make_window, monkeypatch):
+@pytest.mark.parametrize("kind", ["校办月报", "学院月报"])
+def test_adopt_button_confirms_monthly_archive_replacement(make_window, monkeypatch, kind):
     app, _, executor, plan = make_window()
-    office, other, *_ = plan.items
-    office.status = "collision"
-    office.kind = "校办月报"
-    office.monthly_version_choice = True
-    office.previous_archive_sha256 = "ab" * 32
+    revision, other, *_ = plan.items
+    revision.status = "collision"
+    revision.kind = kind
+    revision.monthly_version_choice = True
+    revision.previous_archive_sha256 = "ab" * 32
     app._show_plan(plan)
     app.clear_selection()
 
@@ -157,13 +158,14 @@ def test_adopt_button_confirms_office_archive_replacement(make_window, monkeypat
     app._show_details()
     assert "disabled" not in app.adopt_version_button.state()
     app.adopt_version_button.invoke()
-    assert app._selected == {office.name} and other.name not in app._selected
+    assert app._selected == {revision.name} and other.name not in app._selected
     executor.assert_not_called()
 
     confirm = Mock(return_value=False)
     monkeypatch.setattr("integrations.file_distribution.gui.messagebox.askokcancel", confirm)
     app.distribute()
-    assert office.name in confirm.call_args.args[1] and "月报历史版本" in confirm.call_args.args[1]
+    prompt = confirm.call_args.args[1]
+    assert revision.name in prompt and revision.destination in prompt and "月报历史版本" in prompt
     executor.assert_not_called()
 
 

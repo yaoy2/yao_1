@@ -182,7 +182,7 @@ def test_monthly_naming_collision_requires_one_explicit_version(root):
     assert read_events(result)[0]["adopted_monthly_names"] == [second.name]
 
 
-def test_adopted_monthly_version_cannot_replace_existing_archive(root):
+def test_batch_choice_cannot_replace_archive_added_after_preview(root):
     first = write_monthly(root, name="学院月报-10-11-版本甲.xlsx")
     second = write_monthly(root, name="学院月报-10-11-版本乙.xlsx", content="另一版本的工作总结。")
     plan = engine.scan(root, "monthly")
@@ -194,11 +194,18 @@ def test_adopted_monthly_version_cannot_replace_existing_archive(root):
     assert target.read_bytes() == b"archive arrived after preview"
     assert first.exists() and second.exists()
     rescanned = engine.scan(root, "monthly")
-    assert all(item.status == "collision" and not item.monthly_version_choice for item in rescanned.items)
+    assert all(item.status == "collision" and item.monthly_version_choice
+               and item.previous_archive_sha256 == digest(target) for item in rescanned.items)
 
 
-@pytest.fixture
-def office_revision(root):
+@pytest.fixture(params=["校办月报", "学院月报"])
+def monthly_revision(root, request):
+    if request.param == "学院月报":
+        source = write_monthly(root, content="完成三次课程检查。")
+        target = root / "月报/10月/学院月报/【健康学院】学院月报-副院长-10月-提交人甲.xlsx"
+        target.parent.mkdir(parents=True)
+        write_monthly(target.parent, name=target.name)
+        return source, target
     source = root / "健康学院11月重点工作总结及12月重点工作计划.xlsx"
     target = root / "月报/11月/校办月报" / source.name
     target.parent.mkdir(parents=True)
@@ -210,8 +217,8 @@ def office_revision(root):
     return source, target
 
 
-def test_adopted_office_monthly_replaces_archive_with_verified_backup(root, office_revision):
-    source, target = office_revision
+def test_adopted_monthly_replaces_archive_with_verified_backup(root, monthly_revision):
+    source, target = monthly_revision
     new_digest, old_digest = digest(source), digest(target)
     before = inventory(root)
     plan = engine.scan(root, "monthly")
@@ -234,8 +241,8 @@ def test_adopted_office_monthly_replaces_archive_with_verified_backup(root, offi
     assert planned["previous_archive_sha256"] == old_digest
 
 
-def test_office_replacement_rechecks_archived_version(root, office_revision):
-    source, target = office_revision
+def test_monthly_replacement_rechecks_archived_version(root, monthly_revision):
+    source, target = monthly_revision
     plan = engine.scan(root, "monthly")
     new_digest = digest(source)
     target.write_bytes(b"archive changed after preview")
@@ -247,8 +254,8 @@ def test_office_replacement_rechecks_archived_version(root, office_revision):
 
 
 @pytest.mark.parametrize("occupied", [False, True])
-def test_office_replacement_failure_preserves_both_versions(root, office_revision, monkeypatch, occupied):
-    source, target = office_revision
+def test_monthly_replacement_failure_preserves_both_versions(root, monthly_revision, monkeypatch, occupied):
+    source, target = monthly_revision
     new_digest, old_digest = digest(source), digest(target)
     plan = engine.scan(root, "monthly")
     move = engine._move_no_replace
