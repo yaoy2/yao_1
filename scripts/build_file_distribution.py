@@ -15,6 +15,29 @@ from integrations.file_distribution.rules import ENTRY_FILENAME, RELEASE_DATE, U
 from integrations.file_distribution.dingtalk_dispatch import TARGET_FILE, target_ids
 
 
+def write_version_file(path: Path) -> None:
+    from PyInstaller.utils.win32 import versioninfo
+
+    major, minor, patch = map(int, VERSION.split("."))
+    version = (major, minor, patch, 0)
+    language, code_page = 0x0804, 1200
+    strings = [
+        versioninfo.StringStruct("FileDescription", "M20 文件分发"),
+        versioninfo.StringStruct("FileVersion", VERSION),
+        versioninfo.StringStruct("ProductName", "M20 文件分发"),
+        versioninfo.StringStruct("ProductVersion", VERSION),
+        versioninfo.StringStruct("OriginalFilename", ENTRY_FILENAME),
+    ]
+    resource = versioninfo.VSVersionInfo(
+        ffi=versioninfo.FixedFileInfo(filevers=version, prodvers=version),
+        kids=[
+            versioninfo.StringFileInfo([versioninfo.StringTable(f"{language:04x}{code_page:04x}", strings)]),
+            versioninfo.VarFileInfo([versioninfo.VarStruct("Translation", [language, code_page])]),
+        ],
+    )
+    path.write_text(str(resource), encoding="utf-8")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=ROOT / "outputs" / "m20-file-distribution")
@@ -25,6 +48,8 @@ def main() -> None:
     work = ROOT / ".tmp" / "m20-pyinstaller-可删"
     work.mkdir(parents=True, exist_ok=True)
     args.output.mkdir(parents=True, exist_ok=True)
+    version_file = work / "windows-version-可删.txt"
+    write_version_file(version_file)
     extra_files = []
     if args.ding_target:
         url = args.ding_target.read_text(encoding="utf-8-sig").strip()
@@ -35,6 +60,7 @@ def main() -> None:
     subprocess.run([
         sys.executable, "-m", "PyInstaller", "--onefile", "--windowed", "--noupx",
         "--name", Path(ENTRY_FILENAME).stem, "--paths", str(ROOT),
+        "--version-file", str(version_file),
         "--distpath", str(args.output), "--workpath", str(work / "work"), "--specpath", str(work),
         "--add-data", str(ROOT / "integrations" / "file_distribution" / "invoice_ocr.ps1") + os.pathsep + "integrations/file_distribution",
         *extra_files,
