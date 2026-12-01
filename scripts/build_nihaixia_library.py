@@ -10,10 +10,12 @@ from datetime import date
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import sqlite3
 import sys
 import time
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -45,7 +47,7 @@ study_method verification_meaning rules title topic domain sources source_ids
 IGNORED_DIRS = {"accepted", "baseline", "drafts", "backup", "backup_before_rule_correction"}
 PROCESS_FILES = re.compile(
     r"^(?:研习目录|持续研习计划|每轮量化标准|学习方法与执行记录|读前理解基线|本轮分工|"
-    r"source_coverage_audit|coverage_gap_analysis|迁移题首答)")
+    r"source_coverage_audit|coverage_gap_analysis|迁移题首答|整理量核算)")
 PROCESS_HEADINGS = re.compile(
     r"^(?:[一二三四五六七八九十\d]+[、. ]+)?(?:"
     r"(?:本轮|本次)?(?:实际)?学习量(?:与验收|与成果)?|量化统计|"
@@ -58,7 +60,7 @@ PROCESS_LINES = re.compile(
     r"(?:读取|阅读|抽帧|验收|计时|执行)(?:时间|范围|统计|记录)[：:]|"
     r"原片.*(?:哈希|SHA-256).*一致|\d+\.\d+分钟是|"
     r"字数按文件|逐源路径、块号|本轮从建清单|本轮新增唯一课程覆盖)")
-COMPARISON_FILES = re.compile(r"^(?:cross_course|conditional|condition)_comparisons\.json$")
+COMPARISON_FILES = re.compile(r"^(?:(?:cross_course|conditional|condition|root_crossgroup)_comparisons|comparisons|application_cards|case_cards)\.json$")
 BACKUP_DIR = re.compile(r"backup|baseline|draft|frames|snapshots|material|read_cache", re.I)
 TECH_KEYS = {"round_id", "round", "reviewer", "reviewed_at", "created_at", "schema_version",
              "count", "cross_course_count", "total", "cross_course", "counting", "counting_scope",
@@ -245,6 +247,110 @@ def note_title(path, note):
     return clean_title(title or path.stem)
 
 
+MARKDOWN_LINK = re.compile(r"(?<!!)\[([^\]\n]+)\]\((?:<([^>\n]+)>|([^()\n]+))\)")
+
+
+def chapter_id(relative):
+    return "chapter:" + kb.digest(relative)[:24]
+
+
+def chapter_links(body, relative):
+    """Keep original-page labels and join internal references by edition-relative path."""
+    references, local = [], {}
+    for label, bracketed, plain in MARKDOWN_LINK.findall(body):
+        target = unquote((bracketed or plain).split("#", 1)[0])
+        if re.match(r"^(?:[a-zA-Z]:[/\\]|file:)", target):
+            references.append(label)
+        elif not re.match(r"^[a-zA-Z][\w+.-]*:", target):
+            dest = posixpath.normpath(posixpath.join(posixpath.dirname(relative), target))
+            local.setdefault(dest, label)
+    return list(dict.fromkeys(references)), local
+
+
+def numbered_series(learning, editorial):
+    """Use the author's catalogue headings and actual numbered files for each series."""
+    result = {}
+    classification = editorial / "series_domains.json"
+    domain_ranges = read_json(classification) if classification.exists() else {}
+    for directory in sorted(learning.glob("*")):
+        match = re.fullmatch(r"(.+)_(\d{4}_\d{2}_\d{2})", directory.name)
+        if not directory.is_dir() or not match:
+            continue
+        index = next(directory.glob("00_*目录.md"), None)
+        if index is None:
+            continue
+        sections, current = {}, ""
+        for line in index.read_text(encoding="utf-8-sig").splitlines():
+            if line.startswith(("## ", "### ")):
+                current = line.lstrip("# ").strip()
+            for _, wrapped, bare in MARKDOWN_LINK.findall(line):
+                name = unquote(wrapped or bare)
+                if re.fullmatch(r"\d+_[^/\\]+\.md", name):
+                    sections.setdefault(name, current)
+        for path in directory.glob("*.md"):
+            number = re.match(r"^(\d+)_", path.name)
+            if number and int(number[1]):
+                position = int(number[1])
+                result[path] = {"series": match[1], "series_date": match[2].replace("_", "-"),
+                                "number": position, "section": sections.get(path.name, "")}
+                chosen = [domain for first, last, domain in domain_ranges.get(directory.name, [])
+                          if first <= position <= last]
+                if len(chosen) > 1 or chosen and chosen[0] not in kb.DOMAINS:
+                    raise ValueError(f"专题卷所属领域有误：{directory.name}/{path.name}")
+                if chosen:
+                    result[path]["domain"] = chosen[0]
+    return result
+
+
+def compact_calculation(value):
+    """Show tabular records as a table; keep nested calculations exact and grouped."""
+    if isinstance(value, list) and value and all(isinstance(row, dict) for row in value):
+        columns = list(dict.fromkeys(key for row in value for key in row))
+        if len(columns) <= 10 and all(not isinstance(v, (dict, list)) for row in value for v in row.values()):
+            def cell(v):
+                return str(v).replace("|", r"\|").replace("\n", " ")
+            rows = [columns, ["---"] * len(columns), *([row.get(key, "") for key in columns] for row in value)]
+            return "\n".join("| " + " | ".join(cell(v) for v in row) + " |" for row in rows)
+    return "\n".join(["```json", json.dumps(value, ensure_ascii=False, indent=2), "```"])
+
+
+def calculation_entries(learning, editorial, inventory):
+    """Only explicitly reviewed fields from teaching calculations can enter an edition."""
+    catalog = editorial / "calculation_catalog.json"
+    if not catalog.exists():
+        return []
+    entries = []
+    for spec in read_json(catalog):
+        path = (learning / spec["file"]).resolve()
+        if not path.is_relative_to(learning) or path.suffix != ".json":
+            raise ValueError("演算附表须来自研习目录内已核对的 JSON。")
+        document = read_json(path)
+        rel = path.relative_to(learning.parent).as_posix()
+        file_hash = kb.digest(path.read_bytes())
+        ref = {"file": rel, "sha256": file_hash}
+        inventory.append({"path": rel, "sha256": file_hash, "type": "calculation"})
+        children = []
+        for key, heading in spec["fields"].items():
+            value = document[key]
+            groups = [(None, value)]
+            if key in spec.get("split_by_key", []):
+                groups = list(value.items())
+            for subkey, calculation in groups:
+                part = key if subkey is None else f"{key}/{subkey}"
+                title = heading if subkey is None else f"{heading} · {subkey}"
+                eid = "calculation:" + kb.digest(rel + "#" + part)[:24]
+                children.append({"id": eid, "label": title})
+                entries.append({"id": eid, "kind": "专题", "domain": spec["domain"], "title": title,
+                                "body": spec["context"] + "\n\n" + compact_calculation(calculation),
+                                "sources": [spec["title"] + " · " + part], "tags": ["演算附表", spec["title"]],
+                                "provenance": [{**ref, "field": part}], "order": 65})
+        entries.append({"id": chapter_id(rel), "kind": "专题", "domain": spec["domain"], "title": spec["title"],
+                        "body": spec["context"] + "\n\n" + "\n".join("- " + c["label"] for c in children),
+                        "sources": [path.name], "tags": ["演算附表"], "provenance": [ref],
+                        "related": children, "order": 55})
+    return entries
+
+
 def build(source_root, output, publication_date):
     learning = source_root / "data" / "learning"
     if not learning.is_dir() or not (source_root / "src" / "nihaixia_kb").is_dir():
@@ -310,6 +416,10 @@ def build(source_root, output, publication_date):
     # snapshots, receipts, superseded backups and initial uncorrected answers stay local.
     chapter_paths = list(learning.rglob("*.md"))
     editorial = source_root / "data" / "publication" / "editorial"
+    series = numbered_series(learning, editorial)
+    chapter_targets = {}
+    for entry in calculation_entries(learning, editorial, input_inventory):
+        add(entry)
     if editorial.exists():
         chapter_paths.extend(editorial.glob("*.md"))
     for path in sorted(chapter_paths):
@@ -335,22 +445,30 @@ def build(source_root, output, publication_date):
         kind = "疑点与取舍" if re.search(r"冲突|疑点|反馈|取舍矩阵", title) else "专题"
         if "总纲" in title or "体系" in title or "总论" in title:
             kind = "总纲"
-        domain = domain_for(title, body, rel)
+        series_meta = series.get(path, {})
+        domain = series_meta.get("domain") or domain_for(title, body, series_meta.get("section", rel))
         if "editorial" in parts:
             kind, domain = "总纲", "framework"
         source_hash = kb.digest(path.read_bytes())
         input_inventory.append({"path": rel, "sha256": source_hash, "type": "chapter"})
-        add({"id": "chapter:" + kb.digest(rel)[:24], "kind": kind, "domain": domain,
+        cid = chapter_id(rel)
+        refs, targets = chapter_links(body, rel)
+        chapter_targets[cid] = targets
+        add({"id": cid, "kind": kind, **series_meta, "domain": domain,
              "title": title, "body": body, "tags": ["研习者综合解释"],
              "order": 0 if "editorial" in parts else (10 if kind == "总纲" else 50),
              "provenance": [{"file": rel, "sha256": source_hash}],
-             "sources": ["来源定位保留在正文；课程命例与自拟例按原文分别注明。"]})
+             "sources": refs or ["来源定位保留在正文；课程命例与自拟例按原文分别注明。"]})
 
     for path in sorted(learning.rglob("*.json")):
         if not COMPARISON_FILES.fullmatch(path.name) or any(BACKUP_DIR.search(p) for p in path.relative_to(learning).parts[:-1]):
             continue
         document = read_json(path)
-        comparisons = document if isinstance(document, list) else document.get("comparisons", document.get("items", []))
+        comparisons = document if isinstance(document, list) else document.get("comparisons", document.get("items", document.get("cards", [])))
+        if path.name == "root_crossgroup_comparisons.json" and isinstance(document, dict):
+            comparisons = comparisons + document.get("corroborative_exercises", [])
+            if document.get("uncounted_extension"):
+                comparisons.append(document["uncounted_extension"])
         if not isinstance(comparisons, list):
             continue
         rel = path.relative_to(learning).as_posix()
@@ -361,6 +479,7 @@ def build(source_root, output, publication_date):
                 continue
             content = {key: value for key, value in item.items() if key not in TECH_KEYS}
             title = (item.get("question") or item.get("title") or item.get("topic")
+                     or item.get("case_label") or item.get("lesson") or item.get("course")
                      or item.get("comparison") or item.get("conclusion") or f"条件对照 {index + 1}")
             if not isinstance(title, str):
                 title = f"条件对照 {index + 1}"
@@ -384,6 +503,14 @@ def build(source_root, output, publication_date):
             seen[key] = entry
             unique.append(entry)
     entries = sorted(unique, key=lambda e: e["id"])
+    by_file = {p["file"]: e["id"] for e in entries for p in e["provenance"]
+               if e["id"].startswith("chapter:")}
+    for entry in entries:
+        links = [{"id": by_file[path], "label": label}
+                 for path, label in chapter_targets.get(entry["id"], {}).items()
+                 if path in by_file and by_file[path] != entry["id"]]
+        if links:
+            entry["related"] = links
     revision = kb.digest(kb.canonical_json(entries))
     revision_root = output / "data" / "nihaixia" / "releases" / revision
     parts, pending = [], []
@@ -414,6 +541,9 @@ def build(source_root, output, publication_date):
     counts = {"entries": len(entries), "rules": len(rule_hashes), "accepted_notes": len(accepted["notes"]),
               "chapters": sum(e["kind"] in {"专题", "总纲", "疑点与取舍"} for e in entries),
               "comparisons": sum(e["kind"] == "条件对照" for e in entries),
+              "numbered_topics": len(series), "topic_series": len({item["series"] for item in series.values()}),
+              "calculation_files": sum(item["type"] == "calculation" for item in input_inventory),
+              "calculation_sections": sum(e["id"].startswith("calculation:") for e in entries),
               "characters": sum(len(e["body"]) for e in entries), "source_documents": len(input_inventory)}
     manifest = {"schema_version": kb.SCHEMA_VERSION, "title": "倪海厦玄学知识库", "revision": revision,
                 "updated_on": publication_date, "update_mode": "manual_only", "parts": parts, "counts": counts,
@@ -424,6 +554,12 @@ def build(source_root, output, publication_date):
     published_rules = {e["id"]: kb.digest(kb.canonical_json(e["rule"])) for e in entries if e["kind"] == "规则"}
     if published_rules != rule_hashes:
         raise ValueError("正式规则逐条对账失败。")
+    in_print = {e["provenance"][0]["file"] for e in entries if "series" in e}
+    if in_print != {p.relative_to(source_root / "data").as_posix() for p in series}:
+        raise ValueError("编号专题与出版条目未逐篇匹配。")
+    published_ids = {e["id"] for e in entries}
+    if any(link["id"] not in published_ids for e in entries for link in e.get("related", [])):
+        raise ValueError("本版有关联条目未收录。")
     write_text(output / kb.MANIFEST_PATH, kb.canonical_json(manifest))
     write_text(output / "library.json", kb.canonical_json({"manifest": manifest, "entries": entries}))
     write_text(output / "source_inventory.json", json.dumps(input_inventory, ensure_ascii=False, indent=2))

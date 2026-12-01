@@ -1,0 +1,182 @@
+/* A stitched book cover and an uncoated reading surface for the M32 collection. */
+[data-testid="stMain"]:has(.m32-cover),
+[data-testid="stMain"]:has(.m32-mast) {
+    --m32-ink: #183e38;
+    --m32-vermilion: #a54232;
+    --m32-line: #d1d1bd;
+    --m32-serif: "Noto Serif CJK SC", "Songti SC", SimSun, "PMingLiU", Georgia, serif;
+    background: #f7f6ef !important;
+}
+.m32-cover {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-height: 204px;
+    display: flex;
+    align-items: center;
+    padding: 1.8rem clamp(1.25rem, 5vw, 4.75rem);
+    color: #f7f2df;
+    background-color: #193f39;
+    background-image: radial-gradient(ellipse at 78% 20%, #75937d61, transparent 54%),
+        repeating-linear-gradient(0deg, #fff0 0 2px, #ede7ca08 2px 3px);
+    border: 1px solid #294c41;
+}
+.m32-cover::before {
+    content: "";
+    position: absolute;
+    inset: 9px;
+    border: 1px solid #c7c4a544;
+    pointer-events: none;
+}
+.m32-cover-type { position: relative; z-index: 2; max-width: 68%; }
+[data-testid="stMain"] .m32-cover h1 {
+    margin: 0;
+    padding: 0 0 .35em;
+    font: 500 clamp(2.5rem, 5vw, 4.6rem)/1.08 var(--m32-serif);
+    color: #fff8e3;
+    letter-spacing: .13em;
+}
+[data-testid="stMain"] .m32-kicker {
+    margin: 0 0 1rem;
+    color: #d9d9bd;
+    font-family: var(--m32-serif);
+    letter-spacing: .17em;
+}
+[data-testid="stMain"] .m32-cover-meta {
+    margin: 0;
+    color: #e2e7d4;
+    line-height: 1.6;
+    font-size: .94rem;
+}
+.m32-book {
+    position: absolute;
+    top: -1.65rem;
+    right: 8%;
+    width: 9rem;
+    height: 16rem;
+    transform: rotate(12deg);
+    background: repeating-linear-gradient(0deg, #fff0 0 3px, #8fa48b15 3px 4px),
+        repeating-linear-gradient(90deg, #fff0 0 2px, #182e2626 2px 3px), #546b58;
+    box-shadow: 2px 2px 0 #d4c6a3, 4px 3px 0 #6d715d, 6px 4px 0 #d1c6a9,
+        10px 12px 16px #122c2891;
+    border: 1px solid #a0a48a;
+}
+.m32-book i {
+    position: absolute;
+    inset: 0 auto 0 11%;
+    border-right: 2px solid #c6c1a4;
+}
+.m32-book i::before {
+    content: "";
+    position: absolute;
+    top: 2.9rem;
+    right: -2px;
+    width: 1.1rem;
+    height: 2px;
+    background: #d8ceb2;
+    box-shadow: 0 3.1rem #d8ceb2, 0 6.2rem #d8ceb2, 0 9.3rem #d8ceb2;
+}
+.m32-book span {
+    position: absolute;
+    top: 19%;
+    right: 19%;
+    padding: .55rem .3rem 1rem;
+    background: #e5dec2;
+    color: #353e30;
+    border: 3px double #87947a;
+    writing-mode: vertical-rl;
+    font: 600 1.65rem/1.1 var(--m32-serif);
+    letter-spacing: .2em;
+}
+.m32-book b {
+    position: absolute;
+    bottom: 13%;
+    right: 22%;
+    padding: .12rem;
+    border: 1px solid #cc9e84;
+    outline: 2px solid #914635;
+    background: #914635;
+    color: #f7d0b0;
+    font: 600 .7rem/1 var(--m32-serif);
+}
+.m32-mast {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: .65rem 0;
+    border-bottom: 1px solid var(--m32-line);
+    color: #476157;
+    font: 1rem var(--m32-serif);
+}
+.m32-mast span { color: var(--m32-ink); font-size: 1.45rem; font-weight: 600; }
+.st-key-m32_exhibition [role="radiogroup"] { flex-wrap: wrap; gap: .25rem 1.4rem; }
+.st-key-m32_exhibition [role="radiogroup"] label { min-height: 40px; cursor: pointer; }
+.st-key-m32_exhibition [role="radiogroup"] label:has(input:checked) { color: var(--m32-ink); font-weight: 700; }
+.st-key-m32_opening, .st-key-m32_lectern {
+    border: 1px solid var(--m32-line);
+    border-left: 3px solid var(--m32-vermilion);
+    padding: clamp(1rem, 2vw, 2rem);
+    background: #fffef8;
+}
+.st-key-m32_opening [data-testid="stMarkdownContainer"] > p,
+.st-key-m32_lectern [data-testid="stMarkdownContainer"] :is(p, li) {
+    max-width: 72ch;
+    font: 1.1rem/1.85 var(--m32-serif);
+    color: #293c33;
+}
+[data-testid="stMain"] .st-key-m32_exhibition :is(h2, h3) {
+    color: var(--m32-ink);
+    font-family: var(--m32-serif);
+}
+[data-testid="stMain"] .st-key-m32_lectern .m32-lecture-title {
+    padding-top: 0;
+    font-size: clamp(1.45rem, 2.5vw, 2.3rem);
+    line-height: 1.35;
+}
+.st-key-m32_exhibition [data-testid="stButton"] > button,
+.st-key-m32_exhibition [data-testid="stDownloadButton"] > button {
+    background: #fffdf5;
+    border-color: var(--m32-line);
+    color: var(--m32-ink);
+    border-radius: 3px;
+}
+.st-key-m32_exhibition [data-testid="stButton"] > button[kind="primary"],
+.st-key-m32_login [data-testid="stFormSubmitButton"] > button[kind="primary"] {
+    color: #fffcef;
+    background: #23544b;
+    border-color: #23544b;
+    border-radius: 3px;
+}
+.st-key-m32_exhibition [class*="st-key-m32_shelf_"] > button {
+    justify-content: flex-start;
+    border-left: 3px solid #697c63;
+    padding-left: .9rem;
+    min-height: 3rem;
+}
+.st-key-m32_exhibition [class*="st-key-m32_booklink_"] > button {
+    justify-content: flex-start;
+    text-align: left;
+    min-height: 3.3rem;
+    padding: .65rem .75rem .65rem 1.1rem;
+    border-left: 5px double #a95944;
+    background: linear-gradient(90deg, #ded9c6, #fffdf5 .7rem);
+}
+.st-key-m32_exhibition [data-testid="stButton"] > button:not(:disabled):hover,
+.st-key-m32_exhibition [data-testid="stDownloadButton"] > button:hover {
+    background: #e7ecde;
+    border-color: #718d7b;
+    color: #173f35;
+}
+.st-key-m32_exhibition [data-testid="stExpander"] details {
+    border: 1px solid var(--m32-line);
+    background: #fffef8;
+    border-radius: 3px;
+}
+@media (max-width: 640px) {
+    .m32-cover { min-height: 172px; padding: 1.35rem; }
+    .m32-cover-type { max-width: 74%; }
+    .m32-book { right: -2.25rem; transform: rotate(13deg) scale(.78); }
+    [data-testid="stMain"] .m32-cover h1 { font-size: clamp(1.9rem, 8vw, 2.8rem); }
+    [data-testid="stMain"] .m32-cover-meta { font-size: .875rem; }
+    .st-key-m32_exhibition [role="radiogroup"] { gap: 0 .65rem; }
+}

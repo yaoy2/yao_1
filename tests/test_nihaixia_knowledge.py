@@ -166,3 +166,37 @@ def test_missing_or_rotated_password_clears_previous_session(monkeypatch):
     assert not app.exception
     loader.assert_not_called()
     assert "m32_library" not in app.session_state
+
+
+def test_book_shelf_opens_catalogue_filters_numbered_parts_and_returns_from_links(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    from utils import budget_auth
+
+    library, _ = example_library()
+    catalogue = {"id": "book:directory", "title": "示例目录", "kind": "专题", "domain": "framework",
+                 "body": "示例目录正文", "provenance": [{"file": "learning/example/00_目录.md"}]}
+    second = {"id": "book:second", "title": "同名篇", "kind": "专题", "domain": "framework",
+              "body": "第二篇完整判断", "provenance": [{"file": "learning/example/02_page.md"}],
+              "number": 2, "section": "乙节", "series": "示例研读", "series_date": "2026-01-02",
+              "related": [{"id": "rule:a", "label": "演算依据"}]}
+    first = dict(second, id="book:first", body="第一篇完整判断", number=1, section="甲节",
+                 provenance=[{"file": "learning/example/01_page.md"}])
+    library["entries"].extend([second, catalogue, first])
+    library["manifest"]["counts"]["entries"] = len(library["entries"])
+    monkeypatch.setattr(kb, "load_library", lambda **kwargs: library)
+    monkeypatch.setattr(budget_auth, "get_budget_password", lambda *args: "unit-test-password")
+    app = AppTest.from_file(str(ROOT / "pages/31_32_nihaixia_knowledge.py")).run()
+    assert not any("示例研读" in b.label for b in app.button)
+    app.text_input[0].input("unit-test-password")
+    app.button(key="FormSubmitter:m32_login-进入知识库").click().run()
+    next(b for b in app.button if b.label == "示例研读 · 2 篇").click().run()
+    listing = next(s for s in app.selectbox if s.label == "选篇")
+    assert listing.options == ["本辑总目录", "001　同名篇", "002　同名篇"]
+    assert any("示例目录正文" in m.value for m in app.markdown)
+    next(s for s in app.selectbox if s.label == "分节").set_value("乙节").run()
+    assert any("第二篇完整判断" in m.value for m in app.markdown)
+    next(b for b in app.button if b.label.startswith("演算依据")).click().run()
+    assert any("特别关键词" in m.value for m in app.markdown)
+    next(b for b in app.button if b.label == "返回上篇").click().run()
+    assert any("第二篇完整判断" in m.value for m in app.markdown)
+    assert not app.exception
