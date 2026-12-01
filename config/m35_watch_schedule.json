@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "module": "M35",
+  "timezone": "Asia/Shanghai",
+  "weekdays": [1, 2, 3, 4, 5],
+  "binding_policy": {
+    "bindToCurrentThread": true,
+    "freshSession": true,
+    "dedupeBy": "title"
+  },
+  "snapshot_command": "python scripts/market_watch_snapshot.py",
+  "notes": [
+    "盘中看盘（09:30–15:00 共 11 档）一律直拉行情并读取私有库最新封存预案，不调用 Codex 子代理。",
+    "盘后深度复盘（16:30）严格执行 M35 三段式默认协作流程并 Write-Once 封存至私有库 yaoy2/yao_1-data。",
+    "所有任务均内置法定节假日/非交易日自动跳过检查。",
+    "新电脑 git pull 后，在 T3 Code 中向 Agent 发送「同步 M35 定时看盘任务」即可按本文件一键去重创建/更新全部 12 项任务。"
+  ],
+  "tasks": [
+    {
+      "slot": "09:30",
+      "mode": "intraday_watch",
+      "title": "M35 定时看盘 · 09:30 开盘",
+      "prompt": "执行 M35 定时看盘【09:30 开盘初段】：\n1. 先运行 `python scripts/market_watch_snapshot.py --slot 09:30 --include-global`（不调用 Codex 子代理）。若输出显示今日非 A 股交易日/法定节假日，直接简短回复“今日非 A 股交易日，跳过看盘”并结束。\n2. 结合脚本自动加载的私有库最新封存 `tactical_playbook` 与开盘初段快照（必要时补充查询 08:30 两融净增、09:20 央行逆回购公告与隔夜外盘关键消息），核对集合竞价与开盘初段主要指数、同分钟缩放量、三市广度、IF/IH/IC/IM 实时基差与持仓、核心跟踪股实时价/VWAP/封单。\n3. 简洁输出：开盘定调、当前命中预案情景、异常信号及核心股即刻风控指令（称呼用户为 Sir）。"
+    },
+    {
+      "slot": "10:00",
+      "mode": "intraday_watch",
+      "title": "M35 定时看盘 · 10:00 早盘半小时",
+      "prompt": "执行 M35 定时看盘【10:00 早盘半小时】：\n1. 运行 `python scripts/market_watch_snapshot.py --slot 10:00`（不调用 Codex 子代理）。若今日非 A 股交易日，直接说明并结束。\n2. 对照私有库最新封存 `tactical_playbook`，核验开盘半小时指数强弱、同分钟缩放量及全天量能外推、涨跌家数比与涨跌停/炸板率、IF/IH/IC/IM 实时基差与持仓变化、核心跟踪股时间止损与 VWAP 位置。\n3. 简洁输出：10:00 关键节点验算、情景判定更新及核心股触发/风控指令（称呼用户为 Sir）。"
+    },
+    {
+      "slot": "10:30",
+      "mode": "intraday_watch",
+      "title": "M35 定时看盘 · 10:30 首小时",
+      "prompt": "执行 M35 定时看盘【10:30 首小时定性】：\n1. 运行 `python scripts/market_watch_snapshot.py --slot 10:30`（不调用 Codex 子代理）。若今日非 A 股交易日，直接说明并结束。\n2. 对照私有库最新封存 `tactical_playbook`，核验首小时量能红线、同分钟缩放量及全天量能外推、市场广度修复/恶化、IF/IH/IC/IM 基差与持仓变化、核心跟踪股实时价/VWAP/封单。\n3. 简洁输出：首小时量能与广度验收、当前落地预案判定、核心股触发状态与上午后段盯盘重点（称呼用户为 Sir）。"
+    },
+    {
+      "slot": "11:00",
+      "mode": "intraday_watch",
+      "title": "M35 定时看盘 · 11:00 上午后段",
+      "prompt": "执行 M35 定时看盘【11:00 上午后段】：\n1. 运行 `python scripts/market_watch_snapshot.py --slot 11:00`（不调用 Codex 子代理）。若今日非 A 股交易日，直接说明并结束。\n2. 对照私有库最新封存 `tactical_playbook`，核验指数结构位、同分钟缩放量及全天量能外推、涨跌家数比、IF/IH/IC/IM 基差与持仓、核心跟踪股均价线站稳或破位状态。\n3. 简洁输出：11:00 盘口变化、均价线与防线检验结果、临近午休风控提醒（称呼用户为 Sir）。"
+    },
+    {
+      "slot": "11:30",
+      "mode": "intraday_watch",
+      "title": "M35 定时看盘 · 11:30 午休",
+      "prompt": "执行 M35 定时看盘【11:30 午间休市】：\n1. 运行 `python scripts/market_watch_snapshot.py --slot 11:30`（不调用 Codex 子代理）。若今日非 A 股交易日，直接说明并结束。\n2. 对照私有库最新封存 `tactical_playbook`，汇总半日收盘指数、半日两市成交额与前一日半日缩放量、市场广度与炸板率、IF/IH/IC/IM 午盘基差与持仓变化、核心跟踪股半日收盘/VWAP。\n3. 简洁输出：上午盘面总结、午后走势推演与 13:00 开盘观察重点（称呼用户为 Sir）。"
+    },
+    {
+      "slot": "13:00",
+      "mode": "intraday_watch",
+      "title": "M35 定时看盘 · 13:00 午后开盘",
+      "prompt": "执行 M35 定时看盘【13:00 午后开盘】：\n1. 运行 `python scripts/market_watch_snapshot.py --slot 13:00`（不调用 Codex 子代理）。若今日非 A 股交易日，直接说明并结束。\n2. 对照私有库最新封存 `tactical_playbook`，核验午后开盘初段指数、量能、港股/外盘午间变化、IF/IH/IC/IM 基差与持仓、核心跟踪股实时价/VWAP。\n3. 简洁输出：午后开盘首段承接定调与核心股关键防线状态（称呼用户为 Sir）。"
+    },
+    {
+      "slot": "13:30",
+      "mode": "intraday_watch",
+      "title": "M35 定时看盘 · 13:30 午后半小时",
+      "prompt": "执行 M35 定时看盘【13:30 午后半小时】：\n1. 运行 `python scripts/market_watch_snapshot.py --slot 13:30`（不调用 Codex 子代理）。若今日非 A 股交易日，直接说明并结束。\n2. 对照私有库最新封存 `tactical_playbook`，核验午后半小时方向、同分钟缩放量及全天量能外推、市场广度、IF/IH/IC/IM 基差与持仓变化、核心跟踪股实时价/VWAP/封单。\n3. 简洁输出：午后方向确认、情景判定更新、核心股风控与 14:00 关键窗口提醒（称呼用户为 Sir）。"
+    },
+    {
+      "slot": "14:00",
+      "mode": "intraday_watch",
+      "title": "M35 定时看盘 · 14:00 午后一小时",
+      "prompt": "执行 M35 定时看盘【14:00 午后一小时】：\n1. 运行 `python scripts/market_watch_snapshot.py --slot 14:00`（不调用 Codex 子代理）。若今日非 A 股交易日，直接说明并结束。\n2. 对照私有库最新封存 `tactical_playbook`，核验 14:00 跳水/换手关键窗、同分钟缩放量及全天量能外推、市场广度、IF/IH/IC/IM 基差与持仓变化、核心跟踪股实时价/VWAP。\n3. 简洁输出：14:00 关键窗验算、尾盘方向推演与即刻仓位风控指令（称呼用户为 Sir）。"
+    },
+    {
+      "slot": "14:30",
+      "mode": "intraday_watch",
+      "title": "M35 定时看盘 · 14:30 尾盘前",
+      "prompt": "执行 M35 定时看盘【14:30 尾盘前风控窗】：\n1. 运行 `python scripts/market_watch_snapshot.py --slot 14:30`（不调用 Codex 子代理）。若今日非 A 股交易日，直接说明并结束。\n2. 对照私有库最新封存 `tactical_playbook`，核验尾盘前半小时指数、同分钟缩放量及最终全天量能预估、市场广度、IF/IH/IC/IM 基差与持仓、核心跟踪股实时价与收盘防线距离。\n3. 简洁输出：尾盘半小时风控观察清单，并提示 14:45 将执行临收盘最后一次决断看盘（称呼用户为 Sir）。"
+    },
+    {
+      "slot": "14:45",
+      "mode": "intraday_watch",
+      "title": "M35 定时看盘 · 14:45 尾盘决断",
+      "prompt": "执行 M35 定时看盘【14:45 尾盘最后 15 分钟决断】：\n1. 运行 `python scripts/market_watch_snapshot.py --slot 14:45`（不调用 Codex 子代理）。若今日非 A 股交易日，直接说明并结束。\n2. 对照私有库最新封存 `tactical_playbook`，核验 14:45 实时指数、同分钟缩放量及最终全天量能预估、涨跌家数比与炸板率、IF/IH/IC/IM 尾盘持仓回补或砸盘异动、核心跟踪股实时价/VWAP/封单及收盘硬防线距离。\n3. 简洁输出：尾盘 15 分钟抢筹/跳水突变点、临收盘最终留仓/减仓/止损决断清单（称呼用户为 Sir）。"
+    },
+    {
+      "slot": "15:00",
+      "mode": "close_flash",
+      "title": "M35 定时看盘 · 15:00 收盘快报",
+      "prompt": "执行 M35 定时看盘【15:00 收盘快报】：\n1. 运行 `python scripts/market_watch_snapshot.py --slot 15:00`（不启动 Codex，不提前写入封存库）。若今日非 A 股交易日，直接说明并结束。\n2. 对照私有库最新封存 `tactical_playbook` 与 `predictions`，汇总当日收盘全部主要指数、两市及三市精确成交额与缩放量、涨跌家数/涨跌停/炸板率、IF/IH/IC/IM 15:00 收盘基差与持仓变化、核心跟踪股收盘价/VWAP/换手率。\n3. 简洁输出：今日最终落地情景、前日预案与核心股收盘初验，并提示 16:30 将自动启动 M35 标准盘后深度复盘（拉取中金所 CSV、港股收市、龙虎榜与公告并封存入库，称呼用户为 Sir）。"
+    },
+    {
+      "slot": "16:30",
+      "mode": "post_market_review",
+      "title": "M35 定时复盘 · 16:30 盘后深度复盘",
+      "prompt": "执行 M35 定时复盘【16:30 盘后完整深度复盘与封存】：\n1. 先运行 `python scripts/market_watch_snapshot.py --check-trading-day` 检查今日是否为 A 股交易日；若为法定节假日/非交易日，直接说明“今日非 A 股交易日，跳过 16:30 盘后复盘”并结束。\n2. 严格按 AGENTS.md 与 docs/guides/market_review_workflow.md 的 M35 三段式默认协作流程执行：\n   - 阶段 01（数据采集与事实复核）：先调用 orchestrator_capabilities 确认可用模型与档位，再通过 delegate_task 派发给 Codex（优先 gpt-6.2-sol 搭配 reasoningEffort: max），拉取当日 16:30 已发布的全部一手盘后数据：交易所收盘指数与三市精确成交额/涨跌停统计、中金所 IF/IH/IC/IM 正式成交持仓 CSV（含前 20 席位多空净增与机构持仓）、港股 16:08 收市价与 A/H 折溢价、沪深龙虎榜与大宗交易、盘前两融余额及当日央行/证监会/各部委官方政策原文与精确发布时间，输出带出处链接的核验数据清单。若目标模型不可用，如实向 Sir 报告，不静默替换。\n   - 阶段 02（深度逻辑分析与预案封存）：基于 Codex 核验数据并衔接私有库前一日已封存复盘，完成微观结构推演、前一日 predictions 事后回验（`python scripts/publish_market_review.py verify-append`）、次日盯盘重点与互斥情景应对预案（`tactical_playbook`）、可证伪指标（`predictions`）与 `workflow_review` 协作留痕。如遇重大拐点或高分歧，按需触发阶段 03（Claude 独立交叉复核）后再定稿。\n   - 封存与审计：若有当日重要官方政策原话先执行 `publish-policies`，再执行 `python scripts/publish_market_review.py publish` 将当日复盘 Write-Once 封存至私有库 `yaoy2/yao_1-data`（不触碰公开库代码与已封存历史原档），最后运行 `python scripts/publish_market_review.py audit` 校验全库 SHA-256 与哈希链完整性。\n3. 输出精炼的当日收盘深度复盘总结、明日盯盘与预案清单及封存审计结果（称呼用户为 Sir）。"
+    }
+  ]
+}

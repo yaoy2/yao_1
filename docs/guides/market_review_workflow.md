@@ -1,8 +1,32 @@
-# M35 · 市场复盘日志与政策原文库维护说明
+# M35 · 市场复盘日志、定时看盘与政策原文库维护说明
 
-## 1. 默认多模型协作复盘流程（SOP）
+## 1. 交易日自动看盘与盘后复盘节奏（跨机统一标准）
 
-后续每次发起市场复盘，默认严格按以下三段式分工协作执行，不再重复临时约定：
+全部 12 档工作日定时任务的权威清单统一维护在 [`config/m35_watch_schedule.json`](../../config/m35_watch_schedule.json)，配合标准化直拉脚本 [`scripts/market_watch_snapshot.py`](../../scripts/market_watch_snapshot.py) 实现跨机一致行为：
+
+| 时段 | 触发时间点（周一至周五，北京时间） | 执行模式 | 核心动作 |
+| --- | --- | --- | --- |
+| **上午盘中** | `09:30` / `10:00` / `10:30` / `11:00` / `11:30` | **直拉看盘（不调 Codex）** | 运行 `scripts/market_watch_snapshot.py --slot <HH:MM>`，自动跳过非交易日并衔接私有库最新 `tactical_playbook`，输出同分钟缩放量、广度、期指基差/持仓与核心股风控状态。 |
+| **下午盘中** | `13:00` / `13:30` / `14:00` / `14:30` | **直拉看盘（不调 Codex）** | 同上，重点盯 14:00 跳水/换手窗与 14:30 尾盘前防线。 |
+| **尾盘加频** | **`14:45`** | **直拉看盘（不调 Codex）** | 临收盘最后 15 分钟决断窗，盯抢筹/跳水突变与收盘硬防线。 |
+| **收盘快报** | **`15:00`** | **收盘定格（不调 Codex / 不写库）** | 汇总收盘指数、精确成交额、涨跌停/炸板率、期指 15:00 基差与前日预案初验。 |
+| **盘后复盘** | **`16:30`** | **M35 三段式完整复盘与封存** | 等中金所正式 CSV、港股 16:08 收市、龙虎榜、大宗及官方通稿齐备后，按第 2 节标准流程执行并 Write-Once 封存至私有库。 |
+
+### 新电脑 `git pull` 一键复现步骤
+
+T3 Code 的定时任务保存在各机器本地应用状态中，不随 Git 自动激活。在新电脑拉取本仓库后，按以下 3 步即可得到完全相同的看盘与复盘效果：
+
+1. **拉取最新代码**：`git pull`（自动获得 `AGENTS.md`、`config/m35_watch_schedule.json` 与 `scripts/market_watch_snapshot.py`）。
+2. **确认私有库访问**：运行 `gh auth status` 确认已登录可访问 `yaoy2/yao_1-data`（可用 `python scripts/publish_market_review.py audit` 自检）。
+3. **一键同步 12 项定时任务**：在 T3 Code 打开本仓库对话，直接发送：
+   > **`同步 M35 定时看盘任务`**
+   Agent 会自动读取 `config/m35_watch_schedule.json`，先调用 `list_scheduled_tasks` 按 `title` 去重，再调用 `schedule_task` 补齐或更新全部 12 项任务（`bindToCurrentThread: true`、`freshSession: true`，不重复叠加）。
+
+---
+
+## 2. 盘后默认多模型协作复盘流程（SOP · 16:30 触发）
+
+每次在 `16:30` 或由 Sir 显式发起市场深度复盘时，默认严格按以下三段式分工协作执行，不再重复临时约定：
 
 | 阶段 | 默认负责模型 | 核心职责与交付物 |
 | --- | --- | --- |
@@ -14,9 +38,9 @@
 > - 每篇封存复盘在 `payload.workflow_review` 中记录当日各环节实际参与模型、状态与摘要，随原档一起做 SHA-256 锁定。
 > - 若指定模型（如 `gpt 6.2-sol max` 或 Claude）在当前环境不可用，直接向 Sir 如实说明，不静默偷换模型。
 
-## 2. 数据边界与不可篡改设计
+## 3. 数据边界与不可篡改设计
 
-- **公开代码仓库 (`yaoy2/yao_1`)**：只存放页面、校验逻辑、HTML/MD 渲染器与发布脚本，不存放任何真实复盘数据（`.gitignore` 已忽略 `data/market_review/`）。
+- **公开代码仓库 (`yaoy2/yao_1`)**：只存放页面、校验逻辑、看盘快照脚本（`scripts/market_watch_snapshot.py`）、定时任务清单模板（`config/m35_watch_schedule.json`）、HTML/MD 渲染器与发布脚本，不存放任何真实复盘数据或私密持仓（`.gitignore` 已忽略 `data/market_review/`）。
 - **私有数据仓库 (`yaoy2/yao_1-data`)**：存放全部封存复盘与政策原文：
   - `data/market_review/index.json`：轻量复盘日历总索引（日期、标题、定调、标签、SHA-256、前序哈希、回验汇总）。
   - `data/market_review/entries/YYYY-MM-DD.json`：**只写一次（Write-Once）的封存复盘原档**，含次日盯盘重点与应对预案（`tactical_playbook`）、多模型协作留痕（`workflow_review`）、规范化正文的 `content_sha256`、`prev_entry_sha256` 哈希链和北京时间 `sealed_at`。
@@ -24,9 +48,14 @@
   - `data/market_review/policies/index.json`：**官方政策与表态原文倒排索引**，按发布日期/精确时间、发布机构、政策主题、提法关键词与全文支持跨日溯源，每条原话带 `quote_sha256` 防篡改校验。
   - `data/market_review/policies/by_day/YYYY-MM-DD.md`：**按日保存的结构化原文 Markdown**，页面与 CLI 可随时将任意单日或跨日检索结果一键渲染为独立离线时间线 HTML。
 
-## 3. 常用命令（本机自动复用 `gh` 登录）
+## 4. 常用命令（本机自动复用 `gh` 登录）
 
 ```powershell
+# 0) 盘中/收盘直拉实时快照（自动衔接私有库最新预案、自动识别非交易日与主力期指合约）
+python scripts/market_watch_snapshot.py --slot 10:30
+python scripts/market_watch_snapshot.py --slot 09:30 --include-global
+python scripts/market_watch_snapshot.py --check-trading-day
+
 # 1) 封存并上传单日复盘（同一天已存在会直接拒绝覆盖）
 python scripts/publish_market_review.py publish path/to/2026-11-30.json
 
