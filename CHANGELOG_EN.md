@@ -5,6 +5,11 @@
 
 This English change log mirrors the project history maintained in `CHANGELOG_ZH-CN.md`. It keeps the same dated structure and preserves the operational notes that matter for later troubleshooting: what changed, why it changed, what failed or detoured, and how the work was verified.
 
+## 2026-12-01
+
+- M06's council filter list no longer lives in public code. Like the timetable data, it is read from `data/council_members.json` in the private data repository, synced from the college staff data source and updated to current appointments. If the list is unavailable the filter returns nothing; the timetable itself is unaffected.
+- Validation: 18 timetable page and import checks passed, including a new list-source test. The full suite passed 1785 checks; one module-catalog documentation check fails for a pre-existing reason unrelated to this change.
+
 ## 2026-11-02
 
 - M20 now recognizes filenames containing `发票` or `dzfp_`, checks invoice contents locally and uses the existing annual finance invoice folder. It supports PDF/OFD text, Windows image OCR and verified ZIP invoice bundles with an invoice index. Uncertain files, conflicting years and duplicates stay in place. The shared desktop program is version 1.1.0.

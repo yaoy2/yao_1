@@ -55,6 +55,7 @@ data/llm_budget_accounts.json
 data/llm_budget_records.json
 data/schedule_cache.json
 data/schedule_metadata.json
+data/council_members.json
 data/teacher_category_cache.json
 data/todo_items_backup.md
 data/m14_calendar_events.json

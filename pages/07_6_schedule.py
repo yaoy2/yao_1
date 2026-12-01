@@ -22,33 +22,12 @@ SCHEDULE_TERM = "2026-2027-1"
 SCHEDULE_CACHE_PATH = DATA_DIR / "schedule_cache.json"
 CATEGORY_CACHE_PATH = DATA_DIR / "teacher_category_cache.json"
 SCHEDULE_METADATA_PATH = DATA_DIR / "schedule_metadata.json"
+# 院务会名单属于人员数据，存于私有数据仓库，由学院数据源同步，不写在公开代码里。
+COUNCIL_MEMBERS_PATH = DATA_DIR / "council_members.json"
 
 WEEKDAYS = ["星期一", "星期二", "星期三", "星期四", "星期五"]
 PERIODS = list(range(1, 15))
 CATEGORY_ORDER = ["医学信息工程系", "健康服务与管理系", "医学影像技术系", "院内其余老师"]
-COUNCIL_MEMBERS = {
-    "郭洋",
-    "张勇",
-    "杜萌泽",
-    "许文博",
-    "张朵",
-    "姚雨廷",
-    "周雨薇",
-    "庞晨昕",
-    "魏勇",
-    "李娇阳",
-    "高冬",
-    "刘冬雪",
-    "高静",
-    "易文静",
-    "龚雨晴",
-    "智靖雅",
-    "文海洋",
-    "熊亮宇",
-    "魏邦明",
-    "刘宇鹏",
-    "古彬",
-}
 
 
 # ── 缓存读取 ──────────────────────────────────────────────
@@ -64,7 +43,7 @@ def _load_cache(path: Path):
 def fetch_schedule_data(refresh=False):
     """课表数据存于私有数据仓库：本地缺失时下载，点“刷新数据”时重新下载。"""
     try:
-        for path in (SCHEDULE_CACHE_PATH, CATEGORY_CACHE_PATH, SCHEDULE_METADATA_PATH):
+        for path in (SCHEDULE_CACHE_PATH, CATEGORY_CACHE_PATH, SCHEDULE_METADATA_PATH, COUNCIL_MEMBERS_PATH):
             github_backup_sync.ensure_local_file(
                 path, f"data/{path.name}", secrets=st.secrets, environ=os.environ, refresh=refresh)
     except Exception as exc:
@@ -80,11 +59,18 @@ def load_schedule_records() -> list[dict]:
     return [rec for rec in cached if rec.get("term") == SCHEDULE_TERM]
 
 
+def load_council_members() -> set[str]:
+    cached = _load_cache(COUNCIL_MEMBERS_PATH)
+    members = cached.get("members") if isinstance(cached, dict) else None
+    return {str(name) for name in members} if isinstance(members, list) else set()
+
+
 def record_matches_filter(rec: dict, selected_filter: str) -> bool:
     if selected_filter == "全部教师":
         return True
     if selected_filter == "院务会":
-        return any(t in COUNCIL_MEMBERS for t in rec["teachers"])
+        council = load_council_members()
+        return any(t in council for t in rec["teachers"])
     return selected_filter in rec["teachers"]
 
 

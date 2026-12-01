@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def load_schedule_functions():
     path = ROOT / "pages" / "07_6_schedule.py"
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    constants = {"PROJECT_ROOT", "DATA_DIR", "SCHEDULE_TERM", "SCHEDULE_CACHE_PATH", "CATEGORY_CACHE_PATH", "SCHEDULE_METADATA_PATH", "WEEKDAYS", "PERIODS", "CATEGORY_ORDER", "COUNCIL_MEMBERS"}
+    constants = {"PROJECT_ROOT", "DATA_DIR", "SCHEDULE_TERM", "SCHEDULE_CACHE_PATH", "CATEGORY_CACHE_PATH", "SCHEDULE_METADATA_PATH", "WEEKDAYS", "PERIODS", "CATEGORY_ORDER", "COUNCIL_MEMBERS_PATH"}
     nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) or (
         isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id in constants for target in node.targets)
     )]
@@ -62,6 +62,13 @@ class SchedulePageTest(unittest.TestCase):
         self.assertEqual(("熊亮宇", "星期三", 1, 2), (completed[0]["teacher_label"], completed[0]["weekday"], completed[0]["start_period"], completed[0]["end_period"]))
         self.assertIn("最新表未列节次", self.page["_card_html"](completed[0]))
 
+    def test_council_members_come_from_private_data_file(self):
+        members = self.page["load_council_members"]()
+        self.assertIn("郭洋", members)
+        self.assertNotIn("李娇阳", members)
+        self.page["_load_cache"] = lambda path: None
+        self.assertEqual(set(), self.page["load_council_members"]())
+
     def test_old_semester_cache_cannot_reappear(self):
         self.page["_load_cache"] = lambda path: [{"term": "2025-2026-2"}, {"course": "旧课表"}]
         self.assertEqual([], self.page["load_schedule_records"]())
@@ -76,7 +83,7 @@ class SchedulePageTest(unittest.TestCase):
         self.assertTrue(all("高静" in r["teachers"] for day in teacher_grid.values() for items in day.values() for r in items))
         council = [r for r in self.records if self.page["record_matches_filter"](r, "院务会")]
         self.assertTrue(council)
-        self.assertTrue(all(set(r["teachers"]) & self.page["COUNCIL_MEMBERS"] for r in council))
+        self.assertTrue(all(set(r["teachers"]) & self.page["load_council_members"]() for r in council))
 
     def test_grid_keeps_m06_layout_and_separate_week_room_details(self):
         first = dict(self.records[0], teachers=["示例教师"], teacher_label="示例教师", course="同一课程", weekday="星期四", start_period=6, end_period=8, week_text="1-8周", classroom="F3102", class_group="第一班")
