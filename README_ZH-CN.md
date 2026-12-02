@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | **教学成绩复核** | 分开保留小组原始分、个人系数和各层调整，校验输入后导出 Excel 审核工作簿。 | [离线演示](docs/guides/getting-started.md#run-the-offline-grading-demo) · [计算与导出测试](tests/test_grade_workbench.py) |
 | **通知整理与排版** | 从中文通知识别字段，检查排版，用一个浏览器文件导出 HTML。 | [第一份通知](docs/guides/first-notice.md) · [单文件编辑器](assets/email_notice_editor.html) |
-| **持续跟进日常工作** | 记录截止时间与笔记，软归档已完成事项，按配置合并 GitHub 备份。 | [M14 / M10 目录](docs/guides/module-catalog.md) · [冲突与重试测试](tests/test_todo_chat.py) |
+| **持续跟进日常工作** | 记录截止时间与笔记，软归档已完成事项，按配置合并 GitHub 备份；待办和日程可经 iCloud 与 iPhone 提醒事项、日历双向同步。 | [M14 / M10 目录](docs/guides/module-catalog.md) · [iPhone 同步说明](integrations/m14/README.md) · [冲突与重试测试](tests/test_todo_chat.py) |
 
 评分工作台服务于人工复核；结果仍需负责人确认。通知编辑器目前带有特定学院的默认值。涉及账号和远端备份的功能需另行配置。
 

@@ -13,13 +13,17 @@ try:
 except ImportError:
     Application = None
 
-from tests.test_m14_events import FakeGitHub as FakeEventGitHub
-from tests.test_todo_chat import FakeGitHub as FakeTodoGitHub
-from scripts.m14_calendar_sync import resolve_collections
-from utils.m14_caldav import CalDAVCollection, discover_calendar_home, find_collections, read_task, resolve_collection
-from utils.m14_calendar_sync import sync_once
-from utils.m14_events import EventLedger, parse_calendar_event
-from utils.todo_chat import TodoChatService
+try:
+    from tests.test_m14_events import FakeGitHub as FakeEventGitHub
+    from tests.test_todo_chat import FakeGitHub as FakeTodoGitHub
+    from scripts.m14_calendar_sync import resolve_collections
+    from utils.m14_caldav import (CalDAVCollection, discover_calendar_home, find_collections, read_task,
+                                  resolve_collection)
+    from utils.m14_calendar_sync import sync_once
+    from utils.m14_events import EventLedger, parse_calendar_event
+    from utils.todo_chat import TodoChatService
+except ImportError as exc:
+    raise unittest.SkipTest("M14 calendar tests require integrations/m14/requirements.txt") from exc
 
 
 class QuietHandler(WSGIRequestHandler):

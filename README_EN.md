@@ -16,7 +16,7 @@ Maintained by [yaoy2](https://github.com/yaoy2). The repository name remains `ya
 | --- | --- | --- |
 | **Review teaching assessments** | Keep original group scores, individual coefficients, and adjustments separate; validate inputs and export an Excel review workbook. | [Offline demo](docs/guides/getting-started.md#run-the-offline-grading-demo) · [Calculation and export tests](tests/test_grade_workbench.py) |
 | **Prepare a structured notice** | Parse a Chinese notice into fields, review its layout, and export HTML from a single browser file. | [First notice walkthrough](docs/guides/first-notice.md) · [Standalone editor](assets/email_notice_editor.html) |
-| **Track work across sessions** | Capture deadlines and notes, retain completed tasks through soft archiving, and merge configured GitHub backups. | [M14 / M10 in the catalog](docs/guides/module-catalog.md) · [Conflict and retry tests](tests/test_todo_chat.py) |
+| **Track work across sessions** | Capture deadlines and notes, retain completed tasks through soft archiving, and merge configured GitHub backups; todos and events can sync both ways with iPhone Reminders and Calendar through iCloud. | [M14 / M10 in the catalog](docs/guides/module-catalog.md) · [iPhone sync guide](integrations/m14/README.md) · [Conflict and retry tests](tests/test_todo_chat.py) |
 
 The grading workbench supports human review; it does not replace the person approving results. The notice editor still has institution-specific defaults. Account-backed workflows require their own configuration.
 
