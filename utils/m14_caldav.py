@@ -399,6 +399,13 @@ class CalDAVCollection:
         self._request("PUT", url, expected={200, 201, 204}, headers=headers,
                       data=_ical_lines(text).encode("utf-8"))
 
+    def delete(self, item):
+        """Remove an item only if it is still the version we compared; a missing item counts as removed."""
+        if not _strong_etag(item.etag):
+            raise CalDAVError("CalDAV 缺少有效的删除版本。")
+        self._request("DELETE", self._item_url(item.url), expected={200, 204, 404},
+                      headers={"If-Match": item.etag})
+
 
 def _task_date_time(task, key):
     value = task.get(key)

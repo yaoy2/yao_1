@@ -185,9 +185,13 @@ class TodoChatService:
         records, sha = self._read()
         return {todo_db.record_uid(record): record for record in records}, sha
 
-    def apply_calendar_changes(self, expected_sha, updates):
-        """Apply explicitly scheduled items as one conditional write to the M14 ledger."""
-        if not updates:
+    def apply_calendar_changes(self, expected_sha, updates, deletes=()):
+        """Apply phone edits and phone removals as one conditional write to the M14 ledger.
+
+        Removals use the page's soft delete and never touch completed records, so clearing
+        completed reminders on the phone keeps the M14 completion history.
+        """
+        if not updates and not deletes:
             return
         records, sha = self.calendar_snapshot()
         if sha != expected_sha:
@@ -213,4 +217,8 @@ class TodoChatService:
                     db.complete_todo(record_id)
                 elif was_done and not fields["done"]:
                     db.reopen_todo(record_id)
+            for uid in deletes:
+                record = by_uid.get(uid)
+                if record and record["status"] == "pending" and not record["is_archived"]:
+                    db.delete_todo(record["id"])
             self._write(db, sha, "data: sync M14 reminders")

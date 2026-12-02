@@ -137,6 +137,59 @@ class CalendarRoundTripTest(unittest.TestCase):
         self.assertEqual(1, counts["tasks_to_phone"])
         self.assertEqual("发现后同步", read_task(self.tasks.list()[todo["uid"]].text)["content"])
 
+    def phone_delete(self, url):
+        response = self.phone.delete(url, timeout=5)
+        self.assertIn(response.status_code, (200, 204), response.text)
+
+    def test_removals_follow_both_ways_but_keep_completions_and_newer_edits(self):
+        add = lambda text: self.todos.add(text, str(uuid.uuid4()), "2026-12-03", "")["items"][0]
+        removed_on_phone, removed_in_m14, completed, edited = (add(t) for t in ("手机删", "网页删", "完成后清除", "网页改"))
+        meeting = self.ledger.add("手机删的会议", str(uuid.uuid4()), "2026-12-04T14:00", "2026-12-04T15:00")["item"]
+        self.sync()
+        self.sync()
+        phone_items = self.tasks.list()
+
+        self.phone_delete(phone_items[removed_on_phone["uid"]].url)
+        self.phone_delete(self.events.list()[meeting["uid"]].url)
+        _, sha = self.todos.calendar_snapshot()
+        self.todos.apply_calendar_changes(sha, {}, deletes=[removed_in_m14["uid"]])
+        done_text = phone_task(completed["uid"], "完成后清除", "DUE;VALUE=DATE:20261203", done=True)
+        self.phone_put(phone_items[completed["uid"]].url, done_text)
+        self.phone_delete(phone_items[edited["uid"]].url)
+        current = next(i for i in self.todos.list()["items"] if i["uid"] == edited["uid"])
+        self.todos.update(edited["uid"], current["revision"], content="网页改了标题")
+
+        counts = self.sync()
+        self.assertEqual((2, 1, 1), (counts["removed_in_m14"], counts["removed_on_phone"], counts["tasks_to_m14"]))
+        records = self.todos.calendar_snapshot()[0]
+        self.assertEqual("deleted", records[removed_on_phone["uid"]]["status"])
+        self.assertEqual("done", records[completed["uid"]]["status"])
+        self.assertEqual([], self.ledger.list()["items"])
+        self.assertNotIn(removed_in_m14["uid"], self.tasks.list())
+
+        # Clearing the completed reminder on the phone keeps the M14 completion and does not resend it.
+        self.phone_delete(self.tasks.list()[completed["uid"]].url)
+        counts = self.sync()
+        self.assertEqual(0, counts["removed_in_m14"])
+        self.assertEqual("done", self.todos.calendar_snapshot()[0][completed["uid"]]["status"])
+        # The title edited in M14 after the phone removal wins and is sent back to the phone.
+        self.assertEqual(1, counts["tasks_to_phone"])
+        self.assertEqual("网页改了标题", read_task(self.tasks.list()[edited["uid"]].text)["content"])
+        self.assertNotIn(completed["uid"], self.tasks.list())
+        self.assertFalse(any(self.sync().values()))
+
+    def test_sudden_mass_removal_is_held(self):
+        uids = [self.todos.add(f"批量{i}", str(uuid.uuid4()), "", "")["items"][0]["uid"] for i in range(12)]
+        self.sync()
+        self.sync()
+        for item in self.tasks.list().values():
+            self.phone_delete(item.url)
+        counts = sync_once(self.todos, self.ledger, self.tasks, self.events, self.state_path)
+        self.assertEqual(12, counts["held"])
+        self.assertEqual(0, counts["removed_in_m14"])
+        records = self.todos.calendar_snapshot()[0]
+        self.assertTrue(all(records[uid]["status"] == "pending" for uid in uids))
+
     def test_new_items_both_directions_and_no_duplicates(self):
         todo = self.todos.add("电脑新增待办", str(uuid.uuid4()), "2026-12-03", "14:30")["items"][0]
         event = self.ledger.add("电脑新增会议", str(uuid.uuid4()), "2026-12-04T14:00", "2026-12-04T15:00")["item"]
