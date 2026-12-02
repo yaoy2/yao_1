@@ -15,7 +15,8 @@ except ImportError:
 
 from tests.test_m14_events import FakeGitHub as FakeEventGitHub
 from tests.test_todo_chat import FakeGitHub as FakeTodoGitHub
-from utils.m14_caldav import CalDAVCollection, read_task
+from scripts.m14_calendar_sync import resolve_collections
+from utils.m14_caldav import CalDAVCollection, discover_calendar_home, find_collections, read_task, resolve_collection
 from utils.m14_calendar_sync import sync_once
 from utils.m14_events import EventLedger, parse_calendar_event
 from utils.todo_chat import TodoChatService
@@ -108,6 +109,33 @@ class CalendarRoundTripTest(unittest.TestCase):
         self.assertEqual(0, counts["conflicts"], counts)
         self.assertEqual(0, counts["invalid"], counts)
         return counts
+
+    def test_discovered_lists_are_remembered_and_used_for_sync(self):
+        session = requests.Session()
+        session.trust_env = False
+        self.addCleanup(session.close)
+        account = self.origin + "/"
+        state = self.state_path.with_name("discovered.json")
+        tasks, events = resolve_collections(session, account, self.user, self.password, state, "scope-a")
+        self.assertEqual((self.tasks_url, self.events_url), (tasks.url, events.url))
+        self.assertTrue(state.with_name("discovered.collections.json").is_file())
+        with patch("scripts.m14_calendar_sync.discover_calendar_home", side_effect=AssertionError("rediscovered")):
+            again = resolve_collections(session, account, self.user, self.password, state, "scope-a")
+        self.assertEqual((tasks.url, events.url), (again[0].url, again[1].url))
+        with self.assertRaises(ValueError):
+            resolve_collections(session, account, self.user, self.password, state, "scope-b")
+
+        home = discover_calendar_home(session, account, self.user, self.password)
+        created = resolve_collection(session, home, self.user, self.password, "M14 新列表", "VTODO")
+        self.assertEqual([created], find_collections(session, home, self.user, self.password, "M14 新列表", "VTODO"))
+        self.assertEqual(created, resolve_collection(session, home, self.user, self.password, "M14 新列表", "VTODO"))
+
+        todo = self.todos.add("发现后同步", str(uuid.uuid4()), "2026-12-03", "")["items"][0]
+        tasks.verify()
+        events.verify()
+        counts = sync_once(self.todos, self.ledger, tasks, events, state)
+        self.assertEqual(1, counts["tasks_to_phone"])
+        self.assertEqual("发现后同步", read_task(self.tasks.list()[todo["uid"]].text)["content"])
 
     def test_new_items_both_directions_and_no_duplicates(self):
         todo = self.todos.add("电脑新增待办", str(uuid.uuid4()), "2026-12-03", "14:30")["items"][0]

@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 from ipaddress import ip_address
 import re
+import uuid
 from urllib.parse import unquote, urljoin, urlsplit, urlunsplit
 from xml.etree import ElementTree as ET
 from zoneinfo import ZoneInfo
@@ -18,6 +19,9 @@ CALDAV = "urn:ietf:params:xml:ns:caldav"
 TIMEOUT = (5, 20)
 TASK_TZ = ZoneInfo("Asia/Shanghai")
 COMPONENTS = {"VTODO", "VEVENT"}
+# iCloud serves the principal from caldav.icloud.com and the data from pNN-caldav.icloud.com(.cn).
+ICLOUD_DOMAINS = ("icloud.com.cn", "icloud.com")
+REDIRECTS = {301, 302, 303, 307, 308}
 ET.register_namespace("d", DAV)
 ET.register_namespace("c", CALDAV)
 
@@ -127,6 +131,131 @@ def _strong_etag(value):
     return isinstance(value, str) and bool(re.fullmatch(r'"[^\x00-\x20\x7f"]*"', value))
 
 
+def _mkcalendar_body(display_name, component):
+    create = ET.Element(_tag(CALDAV, "mkcalendar"))
+    prop = ET.SubElement(ET.SubElement(create, _tag(DAV, "set")), _tag(DAV, "prop"))
+    ET.SubElement(prop, _tag(DAV, "displayname")).text = display_name
+    supported = ET.SubElement(prop, _tag(CALDAV, "supported-calendar-component-set"))
+    ET.SubElement(supported, _tag(CALDAV, "comp"), name=component)
+    return _xml_body(create)
+
+
+def _host_family(host):
+    host = (host or "").lower().rstrip(".")
+    if any(host == domain or host.endswith("." + domain) for domain in ICLOUD_DOMAINS):
+        return "icloud"
+    return host
+
+
+def _discovery_url(url, family):
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:
+        host = None
+    if (not host or parts.username is not None or parts.query or parts.fragment
+            or not _safe_path(parts.path or "/") or _host_family(host) != family
+            or not (parts.scheme == "https" or (parts.scheme == "http" and _loopback(host)))):
+        raise CalDAVError("CalDAV 账户返回了不可信的地址，已停止。")
+    return urlunsplit((parts.scheme, parts.netloc, parts.path or "/", "", ""))
+
+
+def _propfind(session, url, auth, properties, depth, family):
+    query = ET.Element(_tag(DAV, "propfind"))
+    prop = ET.SubElement(query, _tag(DAV, "prop"))
+    for namespace, name in properties:
+        ET.SubElement(prop, _tag(namespace, name))
+    for _ in range(5):
+        url = _discovery_url(url, family)
+        try:
+            response = session.request(
+                "PROPFIND", url, auth=auth, timeout=TIMEOUT, allow_redirects=False, verify=True,
+                headers={"Depth": depth, "Content-Type": "application/xml"}, data=_xml_body(query),
+            )
+        except requests.RequestException as exc:
+            raise CalDAVError("CalDAV 连接中断，暂时无法读取账户。") from exc
+        if response.status_code in REDIRECTS and response.headers.get("Location"):
+            url = urljoin(url, response.headers["Location"])
+            continue
+        if response.status_code == 401:
+            raise CalDAVError("CalDAV 账户名或 App 专用密码无效（HTTP 401）。")
+        if response.status_code != 207:
+            raise CalDAVError(f"CalDAV 账户读取失败（HTTP {response.status_code}）。")
+        return url, _multistatus(response)
+    raise CalDAVError("CalDAV 账户重定向次数过多。")
+
+
+def _href_property(base, items, namespace, name):
+    for item in items:
+        value = _successful_properties(item).get(_tag(namespace, name))
+        href = value.findtext(_tag(DAV, "href")) if value is not None else None
+        if href:
+            return urljoin(base, href.strip())
+    return None
+
+
+def discover_calendar_home(session, account_url, username, password):
+    """Follow standard CalDAV discovery from the account URL to the calendar home collection."""
+    family = _host_family(urlsplit(account_url).hostname)
+    auth = (username, password)
+    url, items = _propfind(session, account_url, auth, [(DAV, "current-user-principal")], "0", family)
+    principal = _href_property(url, items, DAV, "current-user-principal")
+    if principal is None:
+        raise CalDAVError("CalDAV 账户没有返回用户地址。")
+    url, items = _propfind(session, principal, auth, [(CALDAV, "calendar-home-set")], "0", family)
+    home = _href_property(url, items, CALDAV, "calendar-home-set")
+    if home is None:
+        raise CalDAVError("CalDAV 账户没有返回日历目录。")
+    return _discovery_url(home.rstrip("/") + "/", family)
+
+
+def find_collections(session, home, username, password, display_name, component):
+    """Return calendar collections in the home with this exact name and only this component type."""
+    family = _host_family(urlsplit(home).hostname)
+    home_parts = urlsplit(home)
+    url, items = _propfind(session, home, (username, password), [
+        (DAV, "resourcetype"), (DAV, "displayname"), (CALDAV, "supported-calendar-component-set"),
+    ], "1", family)
+    found = []
+    for item in items:
+        props = _successful_properties(item)
+        types = props.get(_tag(DAV, "resourcetype"))
+        components = props.get(_tag(CALDAV, "supported-calendar-component-set"))
+        name = props.get(_tag(DAV, "displayname"))
+        href = item.findtext(_tag(DAV, "href"), "")
+        if (types is None or types.find(_tag(CALDAV, "calendar")) is None or components is None
+                or name is None or (name.text or "").strip() != display_name
+                or {comp.get("name") for comp in components} != {component}):
+            continue
+        target = urlsplit(_discovery_url(urljoin(url, href), family))
+        path = target.path.rstrip("/") + "/"
+        if _origin(target) != _origin(home_parts) or not path.startswith(home_parts.path) or path == home_parts.path:
+            raise CalDAVError("CalDAV 列表不在账户日历目录内，已停止。")
+        found.append(urlunsplit((home_parts.scheme, home_parts.netloc, path, "", "")))
+    return found
+
+
+def resolve_collection(session, home, username, password, display_name, component):
+    """Find the dedicated list by name, or create it once with MKCALENDAR."""
+    found = find_collections(session, home, username, password, display_name, component)
+    if not found:
+        target = home + str(uuid.uuid4()).upper() + "/"
+        try:
+            response = session.request(
+                "MKCALENDAR", target, auth=(username, password), timeout=TIMEOUT, allow_redirects=False,
+                verify=True, headers={"Content-Type": "application/xml"},
+                data=_mkcalendar_body(display_name, component),
+            )
+        except requests.RequestException as exc:
+            raise CalDAVError("CalDAV 连接中断，列表是否已创建尚未确认。") from exc
+        if response.status_code not in {200, 201}:
+            raise CalDAVError(f"无法创建「{display_name}」（HTTP {response.status_code}）。")
+        found = find_collections(session, home, username, password, display_name, component)
+    if len(found) != 1:
+        raise CalDAVError(f"账户里「{display_name}」不是唯一的一个，请删除或改名多余的列表后再同步。")
+    return found[0]
+
+
 class CalDAVCollection:
     def __init__(self, url, username, password, component, session=None):
         try:
@@ -205,22 +334,22 @@ class CalDAVCollection:
                 return {component.get("name") for component in components}
         raise CalDAVError("无法核对 CalDAV 专用列表类型。")
 
+    def _check_components(self, components):
+        if components != {self.component}:
+            raise CalDAVError("CalDAV 专用列表不存在或类型不匹配，已停止同步。")
+
     def ensure(self, display_name):
         components = self._collection_components()
         if components is None:
-            create = ET.Element(_tag(DAV, "mkcol"))
-            prop = ET.SubElement(ET.SubElement(create, _tag(DAV, "set")), _tag(DAV, "prop"))
-            types = ET.SubElement(prop, _tag(DAV, "resourcetype"))
-            ET.SubElement(types, _tag(DAV, "collection"))
-            ET.SubElement(types, _tag(CALDAV, "calendar"))
-            ET.SubElement(prop, _tag(DAV, "displayname")).text = display_name
-            supported = ET.SubElement(prop, _tag(CALDAV, "supported-calendar-component-set"))
-            ET.SubElement(supported, _tag(CALDAV, "comp"), name=self.component)
-            self._request("MKCOL", self.url, expected={201, 405, 409},
-                          headers={"Content-Type": "application/xml"}, data=_xml_body(create))
+            self._request("MKCALENDAR", self.url, expected={201, 405, 409},
+                          headers={"Content-Type": "application/xml"},
+                          data=_mkcalendar_body(display_name, self.component))
             components = self._collection_components()
-        if components != {self.component}:
-            raise CalDAVError("CalDAV 专用列表不存在或类型不匹配。")
+        self._check_components(components)
+
+    def verify(self):
+        """Confirm the remembered list still exists; never recreate it silently."""
+        self._check_components(self._collection_components())
 
     def list(self):
         query = ET.Element(_tag(CALDAV, "calendar-query"))

@@ -15,7 +15,9 @@ from utils.m14_caldav import (
     CalDAVConflict,
     CalDAVError,
     calendar_uid,
+    discover_calendar_home,
     read_task,
+    resolve_collection,
     write_task,
 )
 
@@ -119,10 +121,17 @@ class CalDAVTests(unittest.TestCase):
         dav.ensure("M14 reminders")
         first, second, third = session.request.call_args_list
         self.assertEqual([first.args[0], second.args[0], third.args[0]],
-                         ["PROPFIND", "MKCOL", "PROPFIND"])
+                         ["PROPFIND", "MKCALENDAR", "PROPFIND"])
         body = ET.fromstring(second.kwargs["data"])
+        self.assertEqual(body.tag, f"{{{CALDAV}}}mkcalendar")
         self.assertEqual(body.findtext(f".//{{{DAV}}}displayname"), "M14 reminders")
         self.assertEqual(body.find(f".//{{{CALDAV}}}comp").get("name"), "VTODO")
+
+    def test_verify_never_recreates_a_missing_collection(self):
+        dav, session = self.make_collection(response(404))
+        with self.assertRaises(CalDAVError):
+            dav.verify()
+        self.assertEqual(session.request.call_count, 1)
 
     def test_list_and_conditional_updates_reuse_phone_resource_path(self):
         listing = multistatus("/owner/m14/phone-generated.ics", {
@@ -213,6 +222,106 @@ class CalDAVTests(unittest.TestCase):
         with self.assertRaises(CalDAVError):
             dav.ensure("M14 reminders")
         self.assertEqual(session.request.call_count, 1)
+
+
+def href_prop(namespace, name, href):
+    value = ET.Element(f"{{{DAV}}}href")
+    value.text = href
+    return {f"{{{namespace}}}{name}": value}
+
+
+def home_listing(*collections):
+    root = ET.Element(f"{{{DAV}}}multistatus")
+    for href, name, components in collections:
+        item = ET.SubElement(root, f"{{{DAV}}}response")
+        ET.SubElement(item, f"{{{DAV}}}href").text = href
+        propstat = ET.SubElement(item, f"{{{DAV}}}propstat")
+        ET.SubElement(propstat, f"{{{DAV}}}status").text = "HTTP/1.1 200 OK"
+        prop = ET.SubElement(propstat, f"{{{DAV}}}prop")
+        types = ET.SubElement(prop, f"{{{DAV}}}resourcetype")
+        ET.SubElement(types, f"{{{DAV}}}collection")
+        if components:
+            ET.SubElement(types, f"{{{CALDAV}}}calendar")
+            supported = ET.SubElement(prop, f"{{{CALDAV}}}supported-calendar-component-set")
+            for component in components:
+                ET.SubElement(supported, f"{{{CALDAV}}}comp", name=component)
+        if name is not None:
+            ET.SubElement(prop, f"{{{DAV}}}displayname").text = name
+    return ET.tostring(root, encoding="unicode")
+
+
+ICLOUD_HOME = "https://p222-caldav.icloud.com.cn:443/1234/calendars/"
+
+
+class DiscoveryTests(unittest.TestCase):
+    def session(self, *replies):
+        session = Mock()
+        session.request.side_effect = replies
+        return session
+
+    def test_icloud_redirect_and_cross_host_home_are_followed(self):
+        redirect = Mock(status_code=301, headers={"Location": "https://p01-caldav.icloud.com/"}, content=b"")
+        principal = response(207, multistatus("/", href_prop(DAV, "current-user-principal", "/1234/principal/")))
+        home = response(207, multistatus("/1234/principal/", href_prop(CALDAV, "calendar-home-set", ICLOUD_HOME)))
+        session = self.session(redirect, principal, home)
+        self.assertEqual(discover_calendar_home(session, "https://caldav.icloud.com/", "me", "app-pw"),
+                         ICLOUD_HOME)
+        urls = [call.args[1] for call in session.request.call_args_list]
+        self.assertEqual(urls, ["https://caldav.icloud.com/", "https://p01-caldav.icloud.com/",
+                                "https://p01-caldav.icloud.com/1234/principal/"])
+        for call in session.request.call_args_list:
+            self.assertFalse(call.kwargs["allow_redirects"])
+            self.assertEqual(call.kwargs["auth"], ("me", "app-pw"))
+
+    def test_credentials_are_not_sent_to_foreign_or_insecure_hosts(self):
+        for target in ("https://collector.example/1234/calendars/", "http://p222-caldav.icloud.com.cn/1234/"):
+            with self.subTest(target=target):
+                principal = response(207, multistatus("/", href_prop(DAV, "current-user-principal", "/1234/p/")))
+                home = response(207, multistatus("/1234/p/", href_prop(CALDAV, "calendar-home-set", target)))
+                session = self.session(principal, home)
+                with self.assertRaises(CalDAVError):
+                    discover_calendar_home(session, "https://caldav.icloud.com/", "me", "app-pw")
+                self.assertEqual(session.request.call_count, 2)
+
+    def test_wrong_password_is_reported_plainly(self):
+        session = self.session(Mock(status_code=401, headers={}, content=b""))
+        with self.assertRaisesRegex(CalDAVError, "401"):
+            discover_calendar_home(session, "https://caldav.icloud.com/", "me", "wrong")
+
+    def test_existing_list_is_found_by_name_and_type(self):
+        listing = home_listing(
+            ("/1234/calendars/", None, None),
+            ("/1234/calendars/A/", "M14 待办", ["VEVENT"]),
+            ("/1234/calendars/B/", "M14 待办", ["VTODO"]),
+            ("/1234/calendars/C/", "Reminders", ["VTODO"]),
+        )
+        session = self.session(response(207, listing))
+        url = resolve_collection(session, ICLOUD_HOME, "me", "pw", "M14 待办", "VTODO")
+        self.assertEqual(url, ICLOUD_HOME + "B/")
+        self.assertEqual(session.request.call_count, 1)
+
+    def test_missing_list_is_created_once_and_duplicates_stop(self):
+        empty = home_listing(("/1234/calendars/", None, None))
+        created = home_listing(("/1234/calendars/NEW/", "M14 日程", ["VEVENT"]))
+        session = self.session(response(207, empty), response(201), response(207, created))
+        self.assertEqual(resolve_collection(session, ICLOUD_HOME, "me", "pw", "M14 日程", "VEVENT"),
+                         ICLOUD_HOME + "NEW/")
+        create = session.request.call_args_list[1]
+        self.assertEqual(create.args[0], "MKCALENDAR")
+        self.assertTrue(create.args[1].startswith(ICLOUD_HOME))
+        self.assertEqual(ET.fromstring(create.kwargs["data"]).find(f".//{{{CALDAV}}}comp").get("name"), "VEVENT")
+
+        twice = home_listing(("/1234/calendars/X/", "M14 日程", ["VEVENT"]),
+                             ("/1234/calendars/Y/", "M14 日程", ["VEVENT"]))
+        session = self.session(response(207, twice))
+        with self.assertRaises(CalDAVError):
+            resolve_collection(session, ICLOUD_HOME, "me", "pw", "M14 日程", "VEVENT")
+        self.assertEqual(session.request.call_count, 1)
+
+    def test_list_outside_the_home_is_rejected(self):
+        listing = home_listing(("/9999/calendars/B/", "M14 待办", ["VTODO"]))
+        with self.assertRaises(CalDAVError):
+            resolve_collection(self.session(response(207, listing)), ICLOUD_HOME, "me", "pw", "M14 待办", "VTODO")
 
 
 if __name__ == "__main__":

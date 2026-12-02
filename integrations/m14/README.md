@@ -1,6 +1,6 @@
 # M14 待办聊天入口
 
-手机/网页 ChatGPT 和本机 Work/Codex 共用 `data/todo_items_backup.md`。新增、日期识别、查询、完成归档继续调用 `utils/todo_db.py`，不创建提醒、日历或通知。
+手机/网页 ChatGPT 和本机 Work/Codex 共用 `data/todo_items_backup.md`。新增、日期识别、查询、完成归档继续调用 `utils/todo_db.py`，聊天入口本身不创建通知；与 iPhone 提醒事项、日历的同步见下文。
 
 ## 换电脑使用
 
@@ -51,6 +51,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/connect_m14_tunnel.p
 6. 在 ChatGPT 支持的自定义 MCP/插件连接界面添加 `https://你的域名/mcp`，选择 OAuth，使用指定 GitHub 账户登录并授权，然后在新对话中启用 M14。手机是否显示该自定义连接取决于账户及客户端支持，需要实际验收；本仓库的代码测试不等于 ChatGPT 端已连接。
 
 官方资料：[ChatGPT 插件](https://learn.chatgpt.com/docs/plugins)、[MCP 接入](https://learn.chatgpt.com/docs/extend/mcp)、[GitHub OAuth Provider](https://gofastmcp.com/v2/integrations/github)。
+
+## iPhone 提醒事项与日历（经 iCloud 同步）
+
+M14 账本 ⇄ 本机同步程序 ⇄ iCloud CalDAV ⇄ iPhone。手机和电脑都只连 iCloud，不需要同一 Wi‑Fi，也不需要证书或 VPN。
+
+- **待办**：iCloud 的 CalDAV 待办列表「M14 待办」。升级后的提醒事项不再读取 iCloud CalDAV，所以 iPhone 需另加一个 CalDAV 账户：设置 → App → 提醒事项 → 提醒事项账户 → 添加账户 → 其他 → 添加 CalDAV 账户。服务器为 iCloud 账户地址（国区可直接用 `https://pNN-caldav.icloud.com.cn/<账户编号>/principal/`），用户名为 Apple 账户登录名，密码为 App 专用密码；只开「提醒事项」，关闭「日历」。
+- **日程**：iCloud 日历「M14 日程」，随 iPhone 自带的 iCloud 日历显示，无需另配。
+- 双向同步内容、截止日期/时间与完成状态；不写入到点通知。重复提醒保留在手机上，不进 M14。手机端删除的条目只解除关联，不删除 M14 记录。
+
+本机配置：
+
+1. 在 Apple 账户页面生成 App 专用密码，保存到 `%LOCALAPPDATA%\M14\icloud\icloud.env`（不进仓库）：`M14_CALDAV_USERNAME`、`M14_CALDAV_PASSWORD`、`M14_CALDAV_STATE_FILE`。
+2. 先手动跑一次：`.venv-m14\Scripts\python.exe scripts/m14_calendar_sync.py --env-file %LOCALAPPDATA%\M14\icloud\icloud.env --once`。首次运行会查找或创建两个列表，并在状态文件旁记下地址。
+3. 注册后台任务（登录 Windows 后自动运行，每 60 秒一轮，日志写入同目录 `sync.log`）：`powershell -ExecutionPolicy Bypass -File scripts/install_m14_icloud_sync.ps1`，移除时加 `-Remove`。
+
+同一时间只在一台电脑上运行。电脑关机时同步暂停，手机上已有的条目不受影响，开机后自动补齐。列表被删除后同步会停止并在日志中报错，不会自动重建。
 
 ## 使用
 

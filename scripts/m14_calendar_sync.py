@@ -17,10 +17,14 @@ import requests
 from dotenv import load_dotenv
 
 from utils import github_backup_sync
-from utils.m14_caldav import CalDAVCollection
-from utils.m14_calendar_sync import sync_once
+from utils.m14_caldav import CalDAVCollection, CalDAVError, discover_calendar_home, resolve_collection
+from utils.m14_calendar_sync import exclusive_sync, save_state, sync_once
 from utils.m14_events import EventLedger
 from utils.todo_chat import local_service
+
+
+DEFAULT_ACCOUNT_URL = "https://caldav.icloud.com/"
+COLLECTIONS = {"tasks": ("M14 待办", "VTODO"), "events": ("M14 日程", "VEVENT")}
 
 
 def principal_url(value):
@@ -56,14 +60,39 @@ def principal_url(value):
 
 
 def caldav_settings(environ):
-    fields = ("M14_CALDAV_URL", "M14_CALDAV_USERNAME", "M14_CALDAV_PASSWORD")
+    fields = ("M14_CALDAV_USERNAME", "M14_CALDAV_PASSWORD")
     missing = [field for field in fields if not environ.get(field)]
     if missing:
         raise ValueError("缺少同步配置：" + ", ".join(missing))
-    url, username, password = (environ[field] for field in fields)
+    username, password = (environ[field] for field in fields)
     if ":" in username or not username.strip():
         raise ValueError("M14_CALDAV_USERNAME 无效。")
-    return principal_url(url), username, password
+    return principal_url(environ.get("M14_CALDAV_URL") or DEFAULT_ACCOUNT_URL), username, password
+
+
+def collections_path(state_path):
+    return state_path.with_name(state_path.stem + ".collections.json")
+
+
+def resolve_collections(session, url, username, password, state_path, scope):
+    """Find or create the two dedicated lists once, then reuse the remembered addresses."""
+    path = collections_path(state_path)
+    with exclusive_sync(state_path):
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            saved = None
+        if saved is None:
+            home = discover_calendar_home(session, url, username, password)
+            saved = {"version": 1, "scope": scope}
+            for key, (name, component) in COLLECTIONS.items():
+                saved[key] = resolve_collection(session, home, username, password, name, component)
+            save_state(path, saved)
+        elif (not isinstance(saved, dict) or saved.get("version") != 1 or saved.get("scope") != scope
+              or not all(isinstance(saved.get(key), str) and saved[key] for key in COLLECTIONS)):
+            raise ValueError("列表记录属于其他账户或格式未知，已停止同步。")
+    return tuple(CalDAVCollection(saved[key], username, password, component, session=session)
+                 for key, (_, component) in COLLECTIONS.items())
 
 
 def main(argv=None):
@@ -72,9 +101,16 @@ def main(argv=None):
     parser.add_argument("--state", type=Path, help="本机持久同步状态文件")
     parser.add_argument("--once", action="store_true", help="同步一次并返回结果")
     parser.add_argument("--interval", type=int, default=60, help="每轮间隔秒数，最低 20，默认 60")
+    parser.add_argument("--log-file", type=Path, help="把结果和错误追加到该文件（后台无窗口运行时使用）")
     args = parser.parse_args(argv)
     if args.interval < 20:
         parser.error("--interval 不能小于 20 秒。")
+    if args.log_file is not None:
+        log_file = args.log_file.expanduser()
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        if log_file.is_file() and log_file.stat().st_size > 1_000_000:
+            os.replace(log_file, log_file.with_name(log_file.name + ".1"))
+        sys.stdout = sys.stderr = open(log_file, "a", encoding="utf-8", buffering=1)
     if args.env_file is not None:
         env_file = args.env_file.expanduser()
         if not env_file.is_file():
@@ -106,20 +142,25 @@ def main(argv=None):
         with requests.Session() as session:
             if url.startswith("http://"):
                 session.trust_env = False
-            tasks_dav = CalDAVCollection(url + "m14-tasks/", username, password, "VTODO", session=session)
-            events_dav = CalDAVCollection(url + "m14-events/", username, password, "VEVENT", session=session)
+            tasks_dav = events_dav = None
             while True:
                 try:
-                    tasks_dav.ensure("M14 待办")
-                    events_dav.ensure("M14 日程")
+                    if tasks_dav is None:
+                        tasks_dav, events_dav = resolve_collections(
+                            session, url, username, password, state_path, scope)
+                    tasks_dav.verify()
+                    events_dav.verify()
                     counts = sync_once(todos, events, tasks_dav, events_dav, state_path, scope=scope)
                 except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
-                    print(f"M14 日历同步未确认完成（{type(exc).__name__}）。", file=sys.stderr, flush=True)
+                    # CalDAV messages are fixed texts without item content; other errors only show their type.
+                    detail = f"：{exc}" if isinstance(exc, CalDAVError) else ""
+                    print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} M14 日历同步未确认完成"
+                          f"（{type(exc).__name__}）{detail}", file=sys.stderr, flush=True)
                     if args.once:
                         return 1
                 else:
                     if args.once or any(counts.values()):
-                        print(json.dumps(counts, sort_keys=True), flush=True)
+                        print(time.strftime("%Y-%m-%d %H:%M:%S"), json.dumps(counts, sort_keys=True), flush=True)
                     if args.once:
                         return 0
                 time.sleep(args.interval)
