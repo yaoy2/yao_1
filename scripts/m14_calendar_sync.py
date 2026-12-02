@@ -15,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import requests
 from dotenv import load_dotenv
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 from utils import github_backup_sync
 from utils.m14_caldav import CalDAVCollection, CalDAVError, discover_calendar_home, resolve_collection
@@ -24,6 +26,7 @@ from utils.todo_chat import local_service
 
 
 DEFAULT_ACCOUNT_URL = "https://caldav.icloud.com/"
+RETRY_AFTER_FAILURE = 120
 COLLECTIONS = {"tasks": ("M14 待办", "VTODO"), "events": ("M14 日程", "VEVENT")}
 
 
@@ -70,6 +73,18 @@ def caldav_settings(environ):
     return principal_url(environ.get("M14_CALDAV_URL") or DEFAULT_ACCOUNT_URL), username, password
 
 
+def caldav_session(url):
+    """Retry read-only requests on dropped connections; writes stay single-shot and conditional."""
+    session = requests.Session()
+    if url.startswith("http://"):
+        session.trust_env = False
+    retry = Retry(total=2, connect=2, read=2, status=0, other=0, backoff_factor=1, raise_on_status=False,
+                  allowed_methods=frozenset({"GET", "HEAD", "OPTIONS", "PROPFIND", "REPORT"}))
+    session.mount("https://", HTTPAdapter(max_retries=retry))
+    session.mount("http://", HTTPAdapter(max_retries=retry))
+    return session
+
+
 def collections_path(state_path):
     return state_path.with_name(state_path.stem + ".collections.json")
 
@@ -100,7 +115,7 @@ def main(argv=None):
     parser.add_argument("--env-file", type=Path, help="读取该配置文件，沿用进程已有的环境变量")
     parser.add_argument("--state", type=Path, help="本机持久同步状态文件")
     parser.add_argument("--once", action="store_true", help="同步一次并返回结果")
-    parser.add_argument("--interval", type=int, default=60, help="每轮间隔秒数，最低 20，默认 60")
+    parser.add_argument("--interval", type=int, default=1800, help="每轮间隔秒数，最低 20，默认 1800（30 分钟）")
     parser.add_argument("--log-file", type=Path, help="把结果和错误追加到该文件（后台无窗口运行时使用）")
     args = parser.parse_args(argv)
     if args.interval < 20:
@@ -139,11 +154,10 @@ def main(argv=None):
                    .encode("utf-8")).hexdigest()
     events = EventLedger(secrets=todos.secrets, environ=todos.environ, session=todos.session)
     try:
-        with requests.Session() as session:
-            if url.startswith("http://"):
-                session.trust_env = False
+        with caldav_session(url) as session:
             tasks_dav = events_dav = None
             while True:
+                delay = args.interval
                 try:
                     if tasks_dav is None:
                         tasks_dav, events_dav = resolve_collections(
@@ -154,16 +168,22 @@ def main(argv=None):
                 except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
                     # CalDAV messages are fixed texts without item content; other errors only show their type.
                     detail = f"：{exc}" if isinstance(exc, CalDAVError) else ""
+                    if exc.__cause__ is not None:
+                        detail += f"（底层：{type(exc.__cause__).__name__}）"
                     print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} M14 日历同步未确认完成"
                           f"（{type(exc).__name__}）{detail}", file=sys.stderr, flush=True)
                     if args.once:
                         return 1
+                    # A dropped round should not wait a full long interval before the next attempt.
+                    delay = min(args.interval, RETRY_AFTER_FAILURE)
                 else:
                     if args.once or any(counts.values()):
                         print(time.strftime("%Y-%m-%d %H:%M:%S"), json.dumps(counts, sort_keys=True), flush=True)
                     if args.once:
                         return 0
-                time.sleep(args.interval)
+                # Do not reuse pooled connections across long idle gaps; start each round fresh.
+                session.close()
+                time.sleep(delay)
     except KeyboardInterrupt:
         return 130
 

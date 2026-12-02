@@ -2,7 +2,7 @@
 # Credentials stay outside Git in the env file: M14_CALDAV_USERNAME and M14_CALDAV_PASSWORD (app-specific).
 param(
     [string]$EnvFile = (Join-Path $env:LOCALAPPDATA 'M14\icloud\icloud.env'),
-    [ValidateRange(20, 3600)][int]$Interval = 60,
+    [ValidateRange(20, 86400)][int]$Interval = 1800,
     [switch]$Remove
 )
 $ErrorActionPreference = 'Stop'

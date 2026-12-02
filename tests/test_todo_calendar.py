@@ -114,5 +114,56 @@ class TodoCalendarTest(unittest.TestCase):
             self.assertIn("17:00", task.get_text())
 
 
+def event(title, start, end=None, **fields):
+    return {"uid": title, "title": title, "start": start, "end": end, "all_day": "T" not in start,
+            "location": "", "notes": "", **fields}
+
+
+class TodoCalendarEventTest(unittest.TestCase):
+    def render(self, events, month=date(2026, 12, 1), records=()):
+        html = render_calendar_html(list(records), month, today=date(2026, 12, 2), events=events)
+        return BeautifulSoup(html, "html.parser")
+
+    def day(self, document, value):
+        return document.select_one(f'.todo-calendar-day[data-date="{value}"]')
+
+    def test_timed_event_shows_time_and_sits_before_tasks(self):
+        document = self.render(
+            [event("手机回传测试", "2026-12-03T11:00:00+08:00", "2026-12-03T12:00:00+08:00",
+                   location="行政楼", notes="<b>带材料</b>")],
+            records=[record("交材料", "2026-12-03")])
+        items = self.day(document, "2026-12-03").select(".todo-calendar-task")
+        self.assertEqual(2, len(items))
+        self.assertIn("todo-calendar-event", items[0]["class"])
+        self.assertEqual("11:00手机回传测试", items[0].summary.get_text())
+        detail = items[0].select_one(".todo-calendar-detail").get_text()
+        self.assertIn("2026-12-03 11:00 — 2026-12-03 12:00", detail)
+        self.assertIn("行政楼", detail)
+        self.assertIn("<b>带材料</b>", detail)
+        self.assertIsNone(items[0].find("b"))
+        self.assertEqual(1, len(document.select(".todo-calendar-event")))
+
+    def test_all_day_end_is_exclusive_and_multi_day_events_continue(self):
+        document = self.render([
+            event("全天会议", "2026-12-04", "2026-12-05"),
+            event("跨天值班", "2026-12-07T22:00:00+08:00", "2026-12-09T00:00:00+08:00"),
+            event("上月开始", "2026-11-30", "2026-12-02"),
+        ])
+        dated = {day["data-date"]: [s.get_text() for s in day.select(".todo-calendar-event summary")]
+                 for day in document.select(".todo-calendar-day[data-date]")}
+        self.assertEqual(["全天全天会议"], dated["2026-12-04"])
+        self.assertEqual([], dated["2026-12-05"])
+        self.assertEqual(["22:00跨天值班"], dated["2026-12-07"])
+        self.assertEqual(["续跨天值班"], dated["2026-12-08"])
+        self.assertEqual([], dated["2026-12-09"])
+        self.assertEqual(["续上月开始"], dated["2026-12-01"])
+        self.assertEqual([], dated["2026-12-02"])
+
+    def test_invalid_or_absent_events_render_nothing(self):
+        for events in ((), None, [event("坏数据", "not-a-date")]):
+            with self.subTest(events=events):
+                self.assertEqual([], self.render(events).select(".todo-calendar-event"))
+
+
 if __name__ == "__main__":
     unittest.main()

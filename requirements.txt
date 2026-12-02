@@ -13,3 +13,5 @@ openpyxl>=3.1.0
 reportlab>=4.0.0
 python-docx>=1.1.0
 pypdf>=4.0.0
+# M14 month calendar reads the iPhone-synced schedule ledger (iCalendar text).
+icalendar>=6.1,<8

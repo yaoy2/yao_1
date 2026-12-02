@@ -64,7 +64,8 @@ M14 账本 ⇄ 本机同步程序 ⇄ iCloud CalDAV ⇄ iPhone。手机和电脑
 
 1. 在 Apple 账户页面生成 App 专用密码，保存到 `%LOCALAPPDATA%\M14\icloud\icloud.env`（不进仓库）：`M14_CALDAV_USERNAME`、`M14_CALDAV_PASSWORD`、`M14_CALDAV_STATE_FILE`。
 2. 先手动跑一次：`.venv-m14\Scripts\python.exe scripts/m14_calendar_sync.py --env-file %LOCALAPPDATA%\M14\icloud\icloud.env --once`。首次运行会查找或创建两个列表，并在状态文件旁记下地址。
-3. 注册后台任务（登录 Windows 后自动运行，每 60 秒一轮，日志写入同目录 `sync.log`）：`powershell -ExecutionPolicy Bypass -File scripts/install_m14_icloud_sync.ps1`，移除时加 `-Remove`。
+3. 注册后台任务（登录 Windows 后自动运行，每 30 分钟一轮，可用 `-Interval 秒数` 调整，日志写入同目录 `sync.log`）：`powershell -ExecutionPolicy Bypass -File scripts/install_m14_icloud_sync.ps1`，移除时加 `-Remove`。需要立刻同步时，另开一次第 2 步的 `--once` 命令即可，与后台任务不冲突（同一时间只有一个能拿到同步锁）。
+4. M14 网页的月历只读显示「M14 日程」（绿色），缓存 5 分钟。
 
 同一时间只在一台电脑上运行。电脑关机时同步暂停，手机上已有的条目不受影响，开机后自动补齐。列表被删除后同步会停止并在日志中报错，不会自动重建。
 

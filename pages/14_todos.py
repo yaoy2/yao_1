@@ -417,9 +417,22 @@ def change_calendar_month(offset):
     st.session_state["todo_calendar_month"] = shift_month(current, offset) if offset else today.replace(day=1)
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def load_month_events(month):
+    """Read-only M14 schedule items for one month; None when the private ledger is unavailable."""
+    try:
+        from utils.m14_events import EventLedger
+        ledger = EventLedger(secrets=st.secrets, environ=os.environ)
+        page = ledger.list(start=month.isoformat(), end=shift_month(month, 1).isoformat(), limit=100)
+    except Exception:
+        return None
+    return page["items"]
+
+
 def render_todo_calendar(records):
     today = todo_db.today()
     month = st.session_state.get("todo_calendar_month", today.replace(day=1))
+    events = load_month_events(month)
     with st.container(border=True):
         with st.container(key="todo-calendar-navigation"):
             previous_year_col, previous_month_col, month_col, next_month_col, next_year_col = st.columns(
@@ -444,8 +457,11 @@ def render_todo_calendar(records):
                 st.button("»", help="下一年", key="todo_calendar_next_year",
                           on_click=change_calendar_month, args=(12,),
                           disabled=month.year == 9999, use_container_width=True)
-        st.caption("按截止日期排列，点击简称展开详情；已完成任务显示中划线。")
-        st.html(render_calendar_html(records, month, today=today))
+        caption = "按截止日期排列，点击简称展开详情；已完成任务显示中划线；绿色为与 iPhone 日历同步的 M14 日程。"
+        if events is None:
+            caption += " 日程暂时无法读取。"
+        st.caption(caption)
+        st.html(render_calendar_html(records, month, today=today, events=events or ()))
 
 
 def prepare_todo_edit(record_id):

@@ -3,8 +3,11 @@
 import calendar
 import re
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from html import escape
+
+
+MAX_EVENT_DAYS = 62
 
 
 CALENDAR_CSS = """
@@ -80,6 +83,11 @@ CALENDAR_CSS = """
 }
 .todo-calendar-content { white-space: pre-wrap; margin-bottom: .35rem; }
 .todo-calendar-meta { color: var(--colors-ink-muted-48, #6e6e73); font-size: .75rem; }
+.todo-calendar .todo-calendar-event > summary {
+    background: var(--colors-success-soft, #e9f6ee);
+    color: var(--colors-success, #1d7a3f);
+}
+.todo-calendar-event-time { font-variant-numeric: tabular-nums; margin-right: .25rem; }
 .todo-calendar-undated { margin-top: .5rem; }
 .todo-calendar-undated > summary { cursor: pointer; color: var(--colors-ink-muted-48, #6e6e73); }
 .todo-calendar-undated-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .35rem; }
@@ -135,8 +143,67 @@ def _task_html(record):
     )
 
 
-def render_calendar_html(records, month, *, today):
-    """Render a calendar without changing records, files, or completion state."""
+def _event_moment(value):
+    """Parse the ledger's local ISO text; return (date, time text or '')."""
+    text = str(value or "")
+    try:
+        if "T" in text:
+            moment = datetime.fromisoformat(text)
+            return moment.date(), moment.strftime("%H:%M")
+        return date.fromisoformat(text), ""
+    except ValueError:
+        return None, ""
+
+
+def _event_days(event):
+    """Days an event covers: date-only ends are exclusive, a timed end at 00:00 ends the day before."""
+    first, start_time = _event_moment(event.get("start"))
+    if first is None:
+        return first, start_time, []
+    last, end_time = _event_moment(event.get("end"))
+    if last is None:
+        last = first
+    elif not start_time or end_time == "00:00":
+        last -= timedelta(days=1)
+    last = min(max(last, first), first + timedelta(days=MAX_EVENT_DAYS - 1))
+    return first, start_time, [first + timedelta(days=offset) for offset in range((last - first).days + 1)]
+
+
+def _event_html(event, day, first, start_time):
+    title = str(event.get("title") or "未命名日程")
+    if day != first:
+        label = "续"
+    else:
+        label = start_time or "全天"
+    start = str(event.get("start") or "").replace("T", " ")[:16]
+    end = str(event.get("end") or "").replace("T", " ")[:16]
+    metadata = [f"时间：{start}" + (f" — {end}" if end else "")]
+    if event.get("location"):
+        metadata.append(f"地点：{event['location']}")
+    metadata.append("来源：M14 日程（与 iPhone 日历同步）")
+    notes = str(event.get("notes") or "")
+    notes_html = f'<div class="todo-calendar-content">{escape(notes)}</div>' if notes else ""
+    meta_html = "".join(f"<div>{escape(value)}</div>" for value in metadata)
+    return (
+        '<details class="todo-calendar-task todo-calendar-event" name="todo-calendar-detail">'
+        f'<summary title="{escape(title, quote=True)}" aria-label="查看日程：{escape(title, quote=True)}">'
+        f'<span class="todo-calendar-event-time">{escape(label)}</span>{escape(calendar_title(title))}</summary>'
+        f'<div class="todo-calendar-detail"><div class="todo-calendar-content">{escape(title)}</div>'
+        f'{notes_html}<div class="todo-calendar-meta">{meta_html}</div></div></details>'
+    )
+
+
+def render_calendar_html(records, month, *, today, events=()):
+    """Render a calendar without changing records, files, or completion state.
+
+    Events are read-only M14 schedule items (title, start, end, location, notes) shown before tasks.
+    """
+    events_by_date = defaultdict(list)
+    for event in events or ():
+        first, start_time, days = _event_days(event)
+        for day in days:
+            if day.year == month.year and day.month == month.month:
+                events_by_date[day].append((day != first or not start_time, start_time, event, first))
     by_date = defaultdict(list)
     undated = []
     for record in records:
@@ -161,6 +228,9 @@ def render_calendar_html(records, month, *, today):
             classes = "todo-calendar-day today" if day_date == today else "todo-calendar-day"
             day_label = f"{day} · 今天" if day_date == today else str(day)
             parts.append(f'<div class="{classes}" data-date="{day_date.isoformat()}"><time class="todo-calendar-date" datetime="{day_date.isoformat()}">{day_label}</time>')
+            day_events = sorted(events_by_date.get(day_date, []), key=lambda item: (not item[0], item[1]))
+            parts.extend(_event_html(event, day_date, first, start_time)
+                         for _, start_time, event, first in day_events)
             day_records = sorted(by_date.get(day_date, []), key=lambda item: (
                 item.get("status") == "done", str(item.get("due_time") or "99:99")
             ))
