@@ -6,6 +6,9 @@ import re
 import subprocess
 from urllib.parse import urlencode, urlsplit
 
+# Background workers (pythonw) have no console; without this flag every gh call flashes a window.
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 
 class GitHubCliSession:
     """Reuse gh's login locally without extracting or persisting its credentials."""
@@ -25,7 +28,7 @@ class GitHubCliSession:
             command += ["--input", "-"]
         result = subprocess.run(command, input=json.dumps(json_body) if json_body is not None else None,
                                 text=True, encoding="utf-8", capture_output=True, timeout=45,
-                                env={**os.environ, "GH_PROMPT_DISABLED": "1"})
+                                env={**os.environ, "GH_PROMPT_DISABLED": "1"}, creationflags=NO_WINDOW)
         output = result.stdout.replace("\r\n", "\n")
         header, _, body = output.partition("\n\n")
         status = re.match(r"HTTP/\S+\s+(\d{3})", header)
