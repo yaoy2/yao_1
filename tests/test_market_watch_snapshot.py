@@ -202,6 +202,86 @@ class TestMarketWatchSnapshotHelpers(unittest.TestCase):
         self.assertNotIn("extracted_a_codes", res)
         self.assertNotIn("extracted_hk_codes", res)
 
+    def test_watchlist_validation_and_spec_parsing(self):
+        from utils import market_review as review
+
+        self.assertEqual(review.normalize_watchlist_code("sh600000"), "600000")
+        self.assertEqual(review.normalize_watchlist_code("sz300001"), "300001")
+        self.assertEqual(review.normalize_watchlist_code("00700.hk"), "00700.HK")
+        with self.assertRaises(ValueError):
+            review.normalize_watchlist_code("INVALID")
+
+        parsed = snap.parse_watchlist_spec("600000:测试标的:核心观察")
+        self.assertEqual(parsed, {"code": "600000", "name": "测试标的", "note": "核心观察"})
+
+        wl = review.validate_watchlist(
+            {
+                "schema_version": 1,
+                "updated_at": "2026-12-02T11:00:00+08:00",
+                "items": [
+                    {"code": "sh600000", "name": "示例A"},
+                    {"code": "600000", "name": "重复应去重"},
+                    {"code": "00700.hk", "name": "示例HK"},
+                ],
+            }
+        )
+        self.assertEqual([it["code"] for it in wl["items"]], ["600000", "00700.HK"])
+
+    def test_load_private_watchlist_and_star_rendering(self):
+        fake_wl = {
+            "ok": True,
+            "watchlist": {
+                "schema_version": 1,
+                "updated_at": "2026-12-02T11:05:00+08:00",
+                "items": [
+                    {"code": "600000", "name": "示例A", "note": "", "added_at": ""},
+                    {"code": "00700.HK", "name": "示例HK", "note": "", "added_at": ""},
+                ],
+            },
+        }
+        with patch.object(snap.cloud, "load_watchlist", return_value=fake_wl):
+            res = snap.load_private_watchlist()
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["a_codes"], ["600000"])
+        self.assertEqual(res["hk_codes"], ["00700"])
+
+        md = snap.render_markdown(
+            {
+                "snapshot_time": "2026-12-02 11:05:00",
+                "slot": "11:00",
+                "today": "2026-12-02",
+                "is_trading_day": True,
+                "futures_month": "2612",
+                "playbook": {"ok": True, "date": "2026-12-01", "target_window": "次日", "focus_summary": "盯量能"},
+                "watchlist": {"ok": True, "a_codes": ["600000"], "hk_codes": []},
+                "turnover": {},
+                "breadth": {"ok": False},
+                "indices": {},
+                "futures": {},
+                "hk": {},
+                "macro": {},
+                "tracked_stocks": {
+                    "600000": {
+                        "name": "示例A",
+                        "last": 10.0,
+                        "pct": 1.25,
+                        "open": 9.9,
+                        "open_pct": 0.2,
+                        "low": 9.8,
+                        "high": 10.1,
+                        "vwap": 9.95,
+                        "amount_yi": 1.2,
+                        "turnover_pct": 0.5,
+                        "bid1_yi": 0.0,
+                        "yod": {"yod_change_pct": 12.3},
+                    }
+                },
+                "global": {},
+            }
+        )
+        self.assertIn("私有自选股 ★", md)
+        self.assertIn("`600000` ★", md)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from utils import market_review as review  # noqa: E402
 from utils import market_review_sync as cloud  # noqa: E402
 
 CST = datetime.timezone(datetime.timedelta(hours=8))
@@ -206,6 +207,50 @@ def load_latest_playbook() -> dict[str, Any]:
         }
     except Exception as exc:
         return {"ok": False, "message": f"读取私有库失败：{exc}"}
+
+
+def load_private_watchlist() -> dict[str, Any]:
+    """Load the mutable personal M35 watchlist from private repo yaoy2/yao_1-data."""
+    try:
+        res = cloud.load_watchlist()
+        if not res.get("ok"):
+            return {"ok": False, "message": res.get("message", "无法读取私有自选股列表")}
+        wl = res.get("watchlist") or {}
+        items = list(wl.get("items") or [])
+        a_codes: list[str] = []
+        hk_codes: list[str] = []
+        by_code: dict[str, dict[str, Any]] = {}
+        for item in items:
+            code = str(item.get("code") or "").strip().upper()
+            if not code:
+                continue
+            by_code[code] = item
+            if code.endswith(".HK") and len(code[:-3]) == 5:
+                hk = code[:-3]
+                if hk not in hk_codes:
+                    hk_codes.append(hk)
+            elif len(code) == 6 and code.isdigit():
+                if code not in a_codes:
+                    a_codes.append(code)
+        return {
+            "ok": True,
+            "updated_at": wl.get("updated_at") or "",
+            "items": items,
+            "by_code": by_code,
+            "a_codes": a_codes,
+            "hk_codes": hk_codes,
+        }
+    except Exception as exc:
+        return {"ok": False, "message": f"读取私有自选股失败：{exc}"}
+
+
+def parse_watchlist_spec(raw: str) -> dict[str, str]:
+    """Parse CLI watchlist token `CODE`, `CODE:NAME`, or `CODE:NAME:NOTE`."""
+    parts = [p.strip() for p in raw.split(":", 2)]
+    code = review.normalize_watchlist_code(parts[0])
+    name = parts[1] if len(parts) > 1 else ""
+    note = parts[2] if len(parts) > 2 else ""
+    return {"code": code, "name": name, "note": note}
 
 
 def fetch_tencent_quotes(session: requests.Session, codes: list[str]) -> dict[str, dict[str, Any]]:
@@ -406,6 +451,7 @@ def collect_snapshot(
     extra_codes: list[str] | None = None,
     futures_month: str | None = None,
     skip_playbook: bool = False,
+    skip_watchlist: bool = False,
     check_only: bool = False,
 ) -> dict[str, Any]:
     now = now_cst()
@@ -430,8 +476,21 @@ def collect_snapshot(
         return result
 
     playbook_info = {"ok": False, "message": "skipped"} if skip_playbook else load_latest_playbook()
+    watchlist_info = (
+        {"ok": False, "message": "skipped"}
+        if (skip_watchlist or skip_playbook)
+        else load_private_watchlist()
+    )
     a_codes = list(playbook_info.get("extracted_a_codes") or [])
     hk_codes = list(playbook_info.get("extracted_hk_codes") or [])
+    watchlist_a_codes = list(watchlist_info.get("a_codes") or [])
+    watchlist_hk_codes = list(watchlist_info.get("hk_codes") or [])
+    for c in watchlist_a_codes:
+        if c not in a_codes:
+            a_codes.append(c)
+    for c in watchlist_hk_codes:
+        if c not in hk_codes:
+            hk_codes.append(c)
     for raw in extra_codes or []:
         tok = raw.strip().upper()
         if tok.endswith(".HK") and len(tok[:-3]) == 5:
@@ -477,6 +536,13 @@ def collect_snapshot(
                 "focus_summary": (playbook_info.get("tactical_playbook") or {}).get("focus_summary"),
                 "scenarios": (playbook_info.get("tactical_playbook") or {}).get("scenarios") or [],
                 "message": playbook_info.get("message") if not playbook_info.get("ok") else "",
+            },
+            "watchlist": {
+                "ok": watchlist_info.get("ok"),
+                "updated_at": watchlist_info.get("updated_at") or "",
+                "a_codes": watchlist_a_codes,
+                "hk_codes": watchlist_hk_codes,
+                "message": watchlist_info.get("message") if not watchlist_info.get("ok") else "",
             },
             "indices": {c: quotes.get(c) for c, _ in INDEX_CODES if c in quotes},
             "turnover": {
@@ -588,8 +654,15 @@ def render_markdown(snap: dict[str, Any]) -> str:
         lines.append("- **跨市场**：" + " · ".join(parts))
 
     stocks = snap.get("tracked_stocks") or {}
+    wl_info = snap.get("watchlist") or {}
+    wl_a_set = set(wl_info.get("a_codes") or [])
     if stocks:
-        lines.append("\n## 四、核心跟踪标的（自动取自最新封存预案）")
+        heading = (
+            "## 四、核心跟踪标的（自动取自最新封存预案 + 私有自选股 ★）"
+            if wl_a_set
+            else "## 四、核心跟踪标的（自动取自最新封存预案）"
+        )
+        lines.append(f"\n{heading}")
         lines.append("| 标的 | 现价(涨跌幅) | 开盘 | 区间 / VWAP | 成交额(同分缩放) | 换手 / 买一封单 |")
         lines.append("| :--- | :---: | :---: | :---: | :---: | :---: |")
         for code, s in stocks.items():
@@ -602,8 +675,9 @@ def render_markdown(snap: dict[str, Any]) -> str:
                 if isinstance(bid1_yi, (int, float)) and not isinstance(bid1_yi, bool) and bid1_yi >= 0.05
                 else "-"
             )
+            star = " ★" if code in wl_a_set else ""
             lines.append(
-                f"| {s.get('name') or code} `{code}` | {_fmt_num(s.get('last'))} ({_fmt_num(s.get('pct'), '+.2f', suffix='%')}) | "
+                f"| {s.get('name') or code} `{code}`{star} | {_fmt_num(s.get('last'))} ({_fmt_num(s.get('pct'), '+.2f', suffix='%')}) | "
                 f"{_fmt_num(s.get('open'))} ({_fmt_num(s.get('open_pct'), '+.2f', suffix='%')}) | "
                 f"{_fmt_num(s.get('low'))}–{_fmt_num(s.get('high'))} / {_fmt_num(s.get('vwap'))} | "
                 f"{_fmt_num(s.get('amount_yi'), suffix='亿')} ({yod_str}) | {_fmt_num(s.get('turnover_pct'), suffix='%')} / {seal_str} |"
@@ -626,9 +700,33 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--extra-codes", nargs="*", default=[], help="Extra 6-digit A-share or 5-digit .HK codes")
     parser.add_argument("--futures-month", default=None, help="Override CFFEX contract YYMM (default: auto front-month)")
     parser.add_argument("--skip-playbook", action="store_true", help="Skip loading latest playbook from private repo")
+    parser.add_argument("--skip-watchlist", action="store_true", help="Skip loading personal watchlist from private repo")
+    parser.add_argument("--watchlist-list", action="store_true", help="Show personal M35 watchlist stored in private repo")
+    parser.add_argument(
+        "--watchlist-add",
+        nargs="+",
+        default=None,
+        help="Add/update tickers in private repo watchlist (format: CODE or CODE:NAME or CODE:NAME:NOTE)",
+    )
+    parser.add_argument(
+        "--watchlist-remove",
+        nargs="+",
+        default=None,
+        help="Remove tickers from private repo watchlist by code",
+    )
     parser.add_argument("--check-trading-day", action="store_true", help="Only check whether today is a trading day")
     parser.add_argument("--json", dest="as_json", action="store_true", help="Print structured JSON instead of Markdown")
     args = parser.parse_args(argv)
+
+    if args.watchlist_add or args.watchlist_remove:
+        add_items = [parse_watchlist_spec(tok) for tok in (args.watchlist_add or [])]
+        res = cloud.update_watchlist(add_items=add_items, remove_codes=args.watchlist_remove or [])
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    if args.watchlist_list:
+        res = cloud.load_watchlist()
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
 
     snap = collect_snapshot(
         slot=args.slot,
@@ -636,6 +734,7 @@ def main(argv: list[str] | None = None) -> int:
         extra_codes=args.extra_codes,
         futures_month=args.futures_month,
         skip_playbook=args.skip_playbook,
+        skip_watchlist=args.skip_watchlist,
         check_only=args.check_trading_day,
     )
     if args.as_json:

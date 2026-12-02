@@ -533,6 +533,96 @@ def load_policy_index(secrets=None, environ=None, session=None):
         return {"ok": False, "message": f"政策原文库暂时未读到：{exc}"}
 
 
+def load_watchlist(secrets=None, environ=None, session=None):
+    """Load the mutable personal M35 watchlist from yaoy2/yao_1-data."""
+    try:
+        transport, headers = _connection(secrets, environ, session)
+        doc, sha = _read_json(transport, headers, review.WATCHLIST_PATH)
+        if doc is None:
+            return {"ok": True, "watchlist": review.empty_watchlist(), "sha": None}
+        return {"ok": True, "watchlist": review.validate_watchlist(doc), "sha": sha}
+    except Exception as exc:
+        return {"ok": False, "message": f"私有自选股列表暂时未读到：{exc}"}
+
+
+def update_watchlist(
+    *,
+    add_items=None,
+    remove_codes=None,
+    secrets=None,
+    environ=None,
+    session=None,
+):
+    """Pull-merge-push the mutable personal M35 watchlist in yaoy2/yao_1-data with CAS protection."""
+    clean_adds = [review.validate_watchlist_item(it) for it in (add_items or [])]
+    clean_removes = {review.normalize_watchlist_code(c) for c in (remove_codes or [])}
+    _require(bool(clean_adds or clean_removes), "请至少指定要新增或移除的自选股。")
+
+    transport, headers = _connection(secrets, environ, session)
+    raw_doc, existing_sha = _read_json(transport, headers, review.WATCHLIST_PATH)
+    current = review.validate_watchlist(raw_doc) if raw_doc is not None else review.empty_watchlist()
+
+    now_iso = review.now_beijing_iso()
+    by_code = {it["code"]: dict(it) for it in current["items"]}
+    order = [it["code"] for it in current["items"]]
+
+    added_codes = []
+    updated_codes = []
+    for item in clean_adds:
+        code = item["code"]
+        if code in by_code:
+            existing = by_code[code]
+            changed = False
+            if item["name"] and item["name"] != existing.get("name"):
+                existing["name"] = item["name"]
+                changed = True
+            if item["note"] and item["note"] != existing.get("note"):
+                existing["note"] = item["note"]
+                changed = True
+            if changed:
+                updated_codes.append(code)
+        else:
+            item["added_at"] = item["added_at"] or now_iso
+            by_code[code] = item
+            order.append(code)
+            added_codes.append(code)
+
+    removed_actual = []
+    if clean_removes:
+        new_order = []
+        for code in order:
+            if code in clean_removes:
+                by_code.pop(code, None)
+                removed_actual.append(code)
+            else:
+                new_order.append(code)
+        order = new_order
+
+    next_doc = review.validate_watchlist(
+        {
+            "schema_version": review.SCHEMA_VERSION,
+            "updated_at": now_iso,
+            "items": [by_code[c] for c in order],
+        }
+    )
+    saved_doc, new_sha = _write_json(
+        transport,
+        headers,
+        review.WATCHLIST_PATH,
+        next_doc,
+        f"data(m35): update private watchlist (+{len(added_codes)}/-{len(removed_actual)})",
+        expected_sha=existing_sha,
+    )
+    return {
+        "ok": True,
+        "added": added_codes,
+        "updated": updated_codes,
+        "removed": removed_actual,
+        "watchlist": saved_doc,
+        "sha": new_sha,
+    }
+
+
 def publish_policies(items, *, scope_note="", secrets=None, environ=None, session=None):
     """Append verbatim policy quotes to policies/index.json and archive per-day Markdown files.
 

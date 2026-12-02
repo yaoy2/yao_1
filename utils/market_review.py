@@ -17,13 +17,17 @@ VERIFICATIONS_DIR = f"{DATA_PREFIX}/verifications"
 POLICIES_DIR = f"{DATA_PREFIX}/policies"
 POLICY_INDEX_PATH = f"{POLICIES_DIR}/index.json"
 POLICY_DAYS_DIR = f"{POLICIES_DIR}/by_day"
+WATCHLIST_PATH = f"{DATA_PREFIX}/watchlist.json"
 MAX_DOCUMENT_BYTES = 1_500_000
 MAX_ENTRIES = 4000
 MAX_POLICIES = 10000
+MAX_WATCHLIST_ITEMS = 200
 
 BJ_TZ = timezone(timedelta(hours=8))
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
+WATCHLIST_A_CODE_RE = re.compile(r"^(?:00[0-3]\d{3}|30[01]\d{3}|60[0135]\d{3}|688\d{3}|689\d{3}|[48]\d{5}|92\d{4})$")
+WATCHLIST_HK_CODE_RE = re.compile(r"^\d{5}\.HK$", re.IGNORECASE)
 
 STANCE_TONES = {"neutral", "bullish", "bearish", "cautious"}
 CHECK_TONES = {"true", "warn", "false"}
@@ -86,6 +90,73 @@ def verification_repo_path(entry_date):
 
 def policy_day_md_path(published_date):
     return f"{POLICY_DAYS_DIR}/{validate_iso_date(published_date)}.md"
+
+
+def normalize_watchlist_code(raw_code):
+    """Normalize a 6-digit A-share or 5-digit .HK ticker for the private watchlist."""
+    if not isinstance(raw_code, str) or not raw_code.strip():
+        raise ValueError("自选股代码不能为空。")
+    token = raw_code.strip().upper()
+    if token.startswith(("SH", "SZ", "BJ")) and len(token) == 8 and token[2:].isdigit():
+        token = token[2:]
+    elif token.startswith("HK") and len(token) == 7 and token[2:].isdigit():
+        token = f"{token[2:]}.HK"
+    if WATCHLIST_A_CODE_RE.fullmatch(token):
+        return token
+    if WATCHLIST_HK_CODE_RE.fullmatch(token):
+        return f"{token[:-3]}.HK"
+    raise ValueError(f"不支持的股票代码格式：{raw_code!r}（仅支持 6 位 A 股代码或 5 位 .HK 港股代码）。")
+
+
+def empty_watchlist():
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "updated_at": "",
+        "items": [],
+    }
+
+
+def validate_watchlist_item(item):
+    if isinstance(item, str):
+        item = {"code": item}
+    if not isinstance(item, dict):
+        raise ValueError("自选股条目必须是对象或代码字符串。")
+    code = normalize_watchlist_code(str(item.get("code", "")))
+    name = _require_str(item.get("name", ""), "股票名称", allow_empty=True, max_len=80).strip()
+    note = _require_str(item.get("note", ""), "备注", allow_empty=True, max_len=500).strip()
+    added_at = _require_str(item.get("added_at", ""), "加入时间", allow_empty=True, max_len=64).strip()
+    return {
+        "code": code,
+        "name": name,
+        "note": note,
+        "added_at": added_at,
+    }
+
+
+def validate_watchlist(document):
+    if not isinstance(document, dict):
+        raise ValueError("自选股文档必须是 JSON 对象。")
+    if document.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError(f"不支持的自选股 schema_version：{document.get('schema_version')!r}")
+    raw_items = document.get("items")
+    if not isinstance(raw_items, list):
+        raise ValueError("自选股 items 必须是列表。")
+    if len(raw_items) > MAX_WATCHLIST_ITEMS:
+        raise ValueError(f"自选股数量超出上限（{MAX_WATCHLIST_ITEMS}）。")
+    deduped = []
+    seen = set()
+    for raw in raw_items:
+        clean = validate_watchlist_item(raw)
+        if clean["code"] in seen:
+            continue
+        seen.add(clean["code"])
+        deduped.append(clean)
+    updated_at = _require_str(document.get("updated_at", ""), "更新时间", allow_empty=True, max_len=64).strip()
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "updated_at": updated_at,
+        "items": deduped,
+    }
 
 
 def _validate_http_url(value, label, *, allow_empty=True):
