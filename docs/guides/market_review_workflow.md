@@ -37,6 +37,7 @@ T3 Code 的定时任务保存在各机器本地应用状态中，不随 Git 自�
 > **协作纪律**：
 > - 每篇封存复盘在 `payload.workflow_review` 中记录当日各环节实际参与模型、状态与摘要，随原档一起做 SHA-256 锁定。
 > - 若指定模型（如 `gpt 6.2-sol max` 或 Claude）在当前环境不可用，直接向 Sir 如实说明，不静默偷换模型。
+> - 盘中研判与 `tactical_playbook` 制定统一遵循 [`docs/guides/m35_trading_framework.md`](m35_trading_framework.md)（按标的流动性/ATR14% 分层风控、辨析威科夫弹簧等易误判形态，且止损必配假破位纠错接回条件）。
 
 ## 3. 数据边界与不可篡改设计
 

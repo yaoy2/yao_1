@@ -282,6 +282,34 @@ class TestMarketWatchSnapshotHelpers(unittest.TestCase):
         self.assertIn("私有自选股 ★", md)
         self.assertIn("`600000` ★", md)
 
+    def test_kline_profile_and_stock_archetype_classification(self):
+        # Construct 16 synthetic daily bars with ~12% daily range and -40% drawdown from 60D high
+        klines = [["2026-10-01", "50.0", "50.0", "52.0", "48.0", "10000"]]
+        price = 32.0
+        for day in range(2, 17):
+            hi = round(price * 1.06, 2)
+            lo = round(price * 0.94, 2)
+            klines.append([f"2026-11-{day:02d}", str(price), str(price), str(hi), str(lo), "20000"])
+        prof = snap.compute_kline_profile(klines, last_price=31.2)
+        self.assertEqual(prof["high60"], 52.0)
+        self.assertEqual(prof["drawdown60_pct"], -40.0)
+        self.assertGreaterEqual(prof["atr14_pct"], 11.0)
+
+        thin_tag = snap.classify_stock_archetype({"float_mcap_yi": 75.0, "bid5_wan": 50.0, "ask5_wan": 80.0}, prof)
+        self.assertEqual(thin_tag, "D·高波薄盘")
+
+        inst_tag = snap.classify_stock_archetype(
+            {"float_mcap_yi": 2000.0, "bid5_wan": 1500.0, "ask5_wan": 1600.0},
+            {"atr14_pct": 4.2},
+        )
+        self.assertEqual(inst_tag, "A·机构大票")
+
+        def_tag = snap.classify_stock_archetype(
+            {"float_mcap_yi": 5000.0, "bid5_wan": 3000.0, "ask5_wan": 2800.0},
+            {"atr14_pct": 2.1},
+        )
+        self.assertEqual(def_tag, "E·低波权重")
+
 
 if __name__ == "__main__":
     unittest.main()

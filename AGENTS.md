@@ -11,6 +11,7 @@
   2. **深度逻辑分析与预案封存（Antigravity · `neon Extra`）**：基于 Codex 核验后的干净一手数据，由 `neon Extra` 负责微观结构推演、前一日预测事后回验（`verify-append`）、逻辑链校验、次日/短期盯盘重点与互斥情景应对预案制定、后市分窗口判断及可证伪指标设计，并写入 `workflow_review` 协作记录后封存至私有数据仓库 `yaoy2/yao_1-data`（Write-Once 不可篡改）。
   3. **独立交叉复核（Claude · `cross check`，按需或重大拐点触发）**：当 Sir 发起或遇到高分歧/关键节点时，引入 Claude 对核心逻辑假设、反方风险与盲区做独立 Cross-Check，将关键异议及采纳/回应结论同步记入当日封存档案。
 - **跨机定时任务一键同步**：上述全部 12 档定时任务（11 档看盘/收盘快报 + 1 档 `16:30` 盘后复盘）的声明式清单统一维护在 `config/m35_watch_schedule.json`（公开库，不含私密持仓或个股硬编码）。在任意新电脑 `git pull` 后，只需确保 `gh` 已登录 `yaoy2/yao_1-data`，在 T3 Code 对话中发送「同步 M35 定时看盘任务」，Agent 即自动读取该清单、先调 `list_scheduled_tasks` 按标题去重、再通过 `schedule_task` 补齐或更新全部 12 项任务（默认 `bindToCurrentThread: true`、`freshSession: true`），获得完全一致的看盘与复盘效果。
+- **多流派个股分类与风控闭环**：盘中看盘与盘后预案统一遵循 [M35 多流派个股分类与高概率走势研判框架](docs/guides/m35_trading_framework.md)——先按 `ATR14%`、60 日回撤位置与五档盘口深度识别标的基因（A 机构趋势大票 / B 高弹中盘 / C 情绪连板 / D 高波薄盘控盘股 / E 低波防御），严禁用 A 类窄止损套 D 类高波薄盘票；凡给出减仓/止损位，必须同步配「假破位/反包纠错接回条件」形成双边闭环。
 - **数据边界与防篡改**：`data/market_review/` 全部只存私有库 `yaoy2/yao_1-data`，严禁提交到公开库 `yaoy2/yao_1`；历史已封存复盘原档与政策原话禁止修改覆盖，事后回验仅追加至独立 `verifications/` 文件。详细规范与发布命令见 [M35 市场复盘日志维护说明](docs/guides/market_review_workflow.md)。
 
 ## M28 每日新闻暂停状态

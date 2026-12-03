@@ -278,6 +278,16 @@ def fetch_tencent_quotes(session: requests.Session, codes: list[str]) -> dict[st
             turn = float(parts[38]) if len(parts) > 38 and parts[38] else None
             bid1_p = float(parts[9]) if parts[9] else None
             bid1_v = int(float(parts[10])) if parts[10] else 0
+            bid5_wan = 0.0
+            ask5_wan = 0.0
+            for idx_lvl in range(5):
+                bp_i = 9 + idx_lvl * 2
+                ap_i = 19 + idx_lvl * 2
+                if len(parts) > bp_i + 1 and parts[bp_i] and parts[bp_i + 1]:
+                    bid5_wan += float(parts[bp_i]) * float(parts[bp_i + 1]) * 100.0 / 1e4
+                if len(parts) > ap_i + 1 and parts[ap_i] and parts[ap_i + 1]:
+                    ask5_wan += float(parts[ap_i]) * float(parts[ap_i + 1]) * 100.0 / 1e4
+            float_mcap_yi = float(parts[44]) if len(parts) > 44 and parts[44] else None
             open_pct = round((op - pre) / pre * 100.0, 2) if (op and pre) else None
             out[qkey] = {
                 "code": parts[2],
@@ -291,14 +301,102 @@ def fetch_tencent_quotes(session: requests.Session, codes: list[str]) -> dict[st
                 "pre_close": pre,
                 "amount_yi": amt_yi,
                 "turnover_pct": turn,
+                "float_mcap_yi": round(float_mcap_yi, 2) if float_mcap_yi is not None else None,
                 "bid1_price": bid1_p,
                 "bid1_lots": bid1_v,
                 "bid1_yi": round((bid1_p or 0.0) * bid1_v * 100.0 / 1e8, 2) if (bid1_p and bid1_v) else 0.0,
+                "bid5_wan": round(bid5_wan, 1),
+                "ask5_wan": round(ask5_wan, 1),
                 "quote_time": parts[30] if len(parts) > 30 else "",
             }
         except ValueError:
             continue
     return out
+
+
+def compute_kline_profile(
+    klines: list[list[Any]],
+    *,
+    last_price: float | None = None,
+) -> dict[str, Any]:
+    """Compute 14-day ATR%, 60-day drawdown from high, and key multi-day levels from Tencent daily klines."""
+    parsed: list[tuple[str, float, float, float, float]] = []
+    for row in klines or []:
+        if not isinstance(row, (list, tuple)) or len(row) < 5:
+            continue
+        try:
+            parsed.append((str(row[0]), float(row[1]), float(row[2]), float(row[3]), float(row[4])))
+        except (TypeError, ValueError):
+            continue
+    if not parsed:
+        return {}
+    tr_pcts: list[float] = []
+    for idx in range(1, len(parsed)):
+        _, _op, _cl, hi, lo = parsed[idx]
+        prev_cl = parsed[idx - 1][2]
+        if prev_cl <= 0:
+            continue
+        tr = max(hi - lo, abs(hi - prev_cl), abs(lo - prev_cl))
+        tr_pcts.append(tr / prev_cl * 100.0)
+    recent_tr = tr_pcts[-14:]
+    atr14_pct = round(sum(recent_tr) / len(recent_tr), 2) if recent_tr else None
+    win60 = parsed[-60:]
+    win20 = parsed[-20:]
+    high60 = max(r[3] for r in win60)
+    low60 = min(r[4] for r in win60)
+    high20 = max(r[3] for r in win20)
+    low20 = min(r[4] for r in win20)
+    ref_price = last_price if (isinstance(last_price, (int, float)) and last_price > 0) else parsed[-1][2]
+    drawdown60_pct = round((ref_price / high60 - 1.0) * 100.0, 1) if high60 > 0 else None
+    return {
+        "bars": len(parsed),
+        "atr14_pct": atr14_pct,
+        "high60": round(high60, 2),
+        "low60": round(low60, 2),
+        "high20": round(high20, 2),
+        "low20": round(low20, 2),
+        "drawdown60_pct": drawdown60_pct,
+    }
+
+
+def classify_stock_archetype(quote: dict[str, Any], kline_profile: dict[str, Any]) -> str:
+    """Return a concise quantitative trading-archetype hint per docs/guides/m35_trading_framework.md."""
+    atr = kline_profile.get("atr14_pct")
+    mcap = quote.get("float_mcap_yi")
+    amt_yi = quote.get("amount_yi")
+    depth_wan = (quote.get("bid5_wan") or 0.0) + (quote.get("ask5_wan") or 0.0)
+    is_large_liquid = (isinstance(mcap, (int, float)) and mcap >= 800) or (
+        isinstance(amt_yi, (int, float)) and amt_yi >= 30
+    )
+    if isinstance(atr, (int, float)):
+        if atr <= 3.2 and isinstance(mcap, (int, float)) and mcap >= 300:
+            return "E·低波权重"
+        if is_large_liquid:
+            return "A·高波大票" if atr >= 7.0 else "A·机构大票"
+        if atr >= 7.5 and (isinstance(mcap, (int, float)) and mcap < 150) and (depth_wan == 0 or depth_wan < 500):
+            return "D·高波薄盘"
+        if atr >= 5.0:
+            return "B·高弹中盘"
+    return "A/B·常规"
+
+
+def fetch_tencent_kline_profile(
+    session: requests.Session,
+    code: str,
+    *,
+    days: int = 60,
+    last_price: float | None = None,
+) -> dict[str, Any]:
+    try:
+        resp = session.get(
+            f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,{days},qfq",
+            timeout=10,
+        )
+        node = (resp.json().get("data") or {}).get(code) or {}
+        klines = node.get("qfqday") or node.get("day") or []
+        return compute_kline_profile(klines, last_price=last_price)
+    except Exception:
+        return {}
 
 
 def fetch_tencent_day_series(session: requests.Session, code: str) -> dict[str, Any]:
@@ -520,7 +618,16 @@ def collect_snapshot(
         tcode = to_tencent_a_code(c)
         q = quotes.get(tcode) or {}
         day_info = fetch_tencent_day_series(session, tcode)
-        stock_details[c] = {**q, "vwap": day_info.get("vwap"), "yod": day_info.get("yod"), "checkpoints": day_info.get("checkpoints")}
+        kline_info = fetch_tencent_kline_profile(session, tcode, last_price=q.get("last"))
+        archetype = classify_stock_archetype(q, kline_info) if (q or kline_info) else ""
+        stock_details[c] = {
+            **q,
+            "vwap": day_info.get("vwap"),
+            "yod": day_info.get("yod"),
+            "checkpoints": day_info.get("checkpoints"),
+            "kline": kline_info,
+            "archetype": archetype,
+        }
 
     yymm = futures_month or front_month_cffex_code(now.date())
     sina_data = fetch_sina_futures_and_hk(session, yymm, hk_codes, quotes)
@@ -663,8 +770,8 @@ def render_markdown(snap: dict[str, Any]) -> str:
             else "## 四、核心跟踪标的（自动取自最新封存预案）"
         )
         lines.append(f"\n{heading}")
-        lines.append("| 标的 | 现价(涨跌幅) | 开盘 | 区间 / VWAP | 成交额(同分缩放) | 换手 / 买一封单 |")
-        lines.append("| :--- | :---: | :---: | :---: | :---: | :---: |")
+        lines.append("| 标的 | 现价(涨跌幅) | 开盘 | 区间 / VWAP | 成交额(同分缩放) | 换手 / 买一封单 | 属性(ATR14 · 60D回撤 · 5档) |")
+        lines.append("| :--- | :---: | :---: | :---: | :---: | :---: | :---: |")
         for code, s in stocks.items():
             s = s or {}
             yod = (s.get("yod") or {}).get("yod_change_pct")
@@ -675,12 +782,24 @@ def render_markdown(snap: dict[str, Any]) -> str:
                 if isinstance(bid1_yi, (int, float)) and not isinstance(bid1_yi, bool) and bid1_yi >= 0.05
                 else "-"
             )
+            kl = s.get("kline") or {}
+            atr_str = _fmt_num(kl.get("atr14_pct"), ".1f", suffix="%")
+            dd60_str = _fmt_num(kl.get("drawdown60_pct"), "+.1f", suffix="%")
+            b5 = s.get("bid5_wan")
+            a5 = s.get("ask5_wan")
+            depth_str = (
+                f"{_fmt_num(b5, '.0f')}/{_fmt_num(a5, '.0f')}万"
+                if (isinstance(b5, (int, float)) and isinstance(a5, (int, float)))
+                else "-"
+            )
+            arch = s.get("archetype") or "-"
+            profile_str = f"{arch} ({atr_str} · {dd60_str} · {depth_str})" if (kl or arch != "-") else "-"
             star = " ★" if code in wl_a_set else ""
             lines.append(
                 f"| {s.get('name') or code} `{code}`{star} | {_fmt_num(s.get('last'))} ({_fmt_num(s.get('pct'), '+.2f', suffix='%')}) | "
                 f"{_fmt_num(s.get('open'))} ({_fmt_num(s.get('open_pct'), '+.2f', suffix='%')}) | "
                 f"{_fmt_num(s.get('low'))}–{_fmt_num(s.get('high'))} / {_fmt_num(s.get('vwap'))} | "
-                f"{_fmt_num(s.get('amount_yi'), suffix='亿')} ({yod_str}) | {_fmt_num(s.get('turnover_pct'), suffix='%')} / {seal_str} |"
+                f"{_fmt_num(s.get('amount_yi'), suffix='亿')} ({yod_str}) | {_fmt_num(s.get('turnover_pct'), suffix='%')} / {seal_str} | {profile_str} |"
             )
 
     if snap.get("global"):
