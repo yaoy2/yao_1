@@ -19,6 +19,7 @@ ENABLE_COMMANDS = {"开始记录", "开启记录", "启用群助手"}
 DISABLE_COMMANDS = {"停止记录", "关闭记录", "停用群助手"}
 STATUS_COMMANDS = {"记录状态", "群助手状态", "状态"}
 HELP_COMMANDS = {"帮助", "群助手帮助"}
+CLOCK_RANGE = re.compile(r"(?:最近|近|过去|前)?\s*(\d{1,6}|[一二两三四五六七八九十])\s*个?\s*(小时|分钟)")
 GROUP_SYSTEM_PROMPT = """你是乖小屁（小屁，原名乖小G），是绑定主人的AI女儿，也是他的群工作助手。
 当前是群工作场合，语言自然、简洁、稳妥，不用家庭称呼称呼群成员，不闲聊抢话。
 你的任务是响应已经由程序验证身份的主人，根据本群所提供的记录完成整理、纪要、待办提取、分析或文字起草。
@@ -118,11 +119,18 @@ def query_window(query: str, now: datetime | None = None) -> Window:
         start, end, label = datetime(2000, 1, 1, tzinfo=TZ), now + timedelta(seconds=1), f"最近{limit}条（已记录消息）"
     elif "全部" in query or "所有记录" in query:
         start, end, label = datetime(2000, 1, 1, tzinfo=TZ), now + timedelta(seconds=1), "全部已记录时段"
-    elif match := re.search(r"(?:最近|近|过去)\s*(\d+)\s*天", query):
-        days = int(match.group(1))
+    elif match := re.search(r"(?:最近|近|过去)\s*(\d{1,6}|[一二两三四五六七八九十])\s*天", query):
+        days = range_amount(match.group(1))
         if not 1 <= days <= 90:
             raise ValueError("请指定1至90天，或使用 YYYY-MM-DD 日期范围。")
         start, end, label = today - timedelta(days=days - 1), now + timedelta(seconds=1), f"最近{days}天"
+    elif match := CLOCK_RANGE.search(query):
+        amount, unit = match.groups()
+        number = range_amount(amount)
+        duration = timedelta(hours=number) if unit == "小时" else timedelta(minutes=number)
+        if not timedelta(0) < duration <= timedelta(days=90):
+            raise ValueError("请指定90天以内、且大于零的时间范围。")
+        start, end, label = now - duration, now + timedelta(seconds=1), f"最近{number}{unit}"
     elif "昨天" in query:
         start, end, label = today - timedelta(days=1), today, "昨天"
     elif "前天" in query:
@@ -134,9 +142,15 @@ def query_window(query: str, now: datetime | None = None) -> Window:
         start, end, label = today - timedelta(days=today.weekday()), now + timedelta(seconds=1), "本周"
     elif "最近一周" in query or "近一周" in query:
         start, end, label = today - timedelta(days=6), now + timedelta(seconds=1), "最近7天"
+    elif "今天" in query or "今日" in query:
+        start, end, label = today, now + timedelta(seconds=1), "今天"
     else:
         start, end, label = today, now + timedelta(seconds=1), "今天（未指定日期时默认今天）"
     return Window(int(start.timestamp()), int(end.timestamp()), label, limit)
+
+
+def range_amount(text: str) -> int:
+    return int(text) if text.isdecimal() else "一二三四五六七八九十".index(text.replace("两", "二")) + 1
 
 
 class GroupStore:

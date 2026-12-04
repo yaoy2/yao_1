@@ -1,8 +1,8 @@
 name: cyber_g_assistant
 display_name: 小屁群助手
-desc: 由主人按群启停记录与整理；本机明确指定的学习群支持成员主动询问考研政治。
+desc: 由主人按群整理消息，指定学习群可以按需整理及联网答疑。
 author: Codex
-version: 1.1.0
+version: 1.2.0
 repo: https://github.com/yaoy2/yao_1
 support_platforms:
   - aiocqhttp

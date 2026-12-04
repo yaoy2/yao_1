@@ -107,14 +107,14 @@ def configure(root: Path) -> dict:
     if target.exists():
         shutil.copytree(target, backup / PLUGIN_DIRECTORY)
     target.mkdir(parents=True, exist_ok=True)
-    for name in ("__init__.py", "engine.py", "main.py", "metadata.yaml"):
+    for name in ("__init__.py", "engine.py", "main.py", "study.py", "metadata.yaml"):
         shutil.copy2(SOURCE / "group_assistant" / name, target / name)
     os.environ["ASTRBOT_ROOT"] = str(root / "state")
     sys.path.insert(0, str(root / "app/AstrBot-4.29.3"))
     result = asyncio.run(apply_database_config(root, receipt))
     receipt.update({"group_assistant_profile_id": result["profile_id"],
                     "group_assistant_owner_only": True, "daughter_persona_enabled": True,
-                    "group_assistant_version": "1.1.0"})
+                    "group_assistant_version": "1.2.0"})
     receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     result["backup"] = str(backup)
     return result

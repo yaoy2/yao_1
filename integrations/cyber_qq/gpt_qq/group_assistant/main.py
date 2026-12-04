@@ -17,6 +17,7 @@ from .engine import (
     STATUS_COMMANDS, POLITICS_TUTOR_PROMPT, GroupStore, analysis_prompt, command_text, message_text,
     query_window, valid_id,
 )
+from .study import StudyAssistant
 
 _active = None
 
@@ -35,7 +36,8 @@ def read_message(event) -> dict:
     return {"group_id": valid_id(event.get_group_id()), "sender_id": valid_id(event.get_sender_id()),
             "message_id": str(raw.get("message_id", "")), "time": int(raw.get("time") or time.time()),
             "name": str(sender.get("card") or sender.get("nickname") or event.get_sender_id()),
-            "content": message_text(segments), "query": query, "addressed": mentioned or prefixed}
+            "content": message_text(segments), "query": query, "addressed": mentioned or prefixed,
+            "mentioned": mentioned, "has_image": any(p.get("type") == "image" for p in segments)}
 
 
 class GroupScope(filter.CustomFilter):
@@ -48,6 +50,13 @@ class GroupScope(filter.CustomFilter):
             return False
         try:
             data = read_message(event)
+            if data["group_id"] in _active.study_groups:
+                if not data["mentioned"] or not (data["query"] or data["has_image"]):
+                    event.stop_event()
+                    return False
+                event.set_extra("cyber_g_message", data)
+                event.message_obj.message = [p for p in event.get_messages() if p.type in {"Plain", "At", "Image"}]
+                return True
             owner_request = data["sender_id"] == _active.owner and data["addressed"]
             tutor_request = data["group_id"] in _active.tutor_groups and data["addressed"]
             if not _active.store.enabled(data["group_id"]) and not owner_request and not tutor_request:
@@ -67,7 +76,7 @@ class GroupScope(filter.CustomFilter):
             return False
 
 
-@register("cyber_g_assistant", "Codex", "主人群记录整理，指定学习群考研政治答疑", "1.1.0")
+@register("cyber_g_assistant", "Codex", "主人群消息整理与指定学习群联网答疑", "1.2.0")
 class CyberGAssistant(Star):
     def __init__(self, context: Context):
         super().__init__(context)
@@ -85,6 +94,11 @@ class CyberGAssistant(Star):
         if not isinstance(tutor_groups, list):
             raise ValueError("politics_tutor_groups must be a list of group IDs")
         self.tutor_groups = {valid_id(group) for group in tutor_groups}
+        study_groups = roles.get("study_groups", [])
+        if not isinstance(study_groups, list):
+            raise ValueError("study_groups must be a list of group IDs")
+        self.study_groups = {valid_id(group) for group in study_groups}
+        self.study = StudyAssistant(context)
         self.tutor_sent: dict[str, None] = {}
         self.locks: dict[str, asyncio.Lock] = {}
         global _active
@@ -100,6 +114,15 @@ class CyberGAssistant(Star):
         group = data["group_id"]
         owner_request = data["sender_id"] == self.owner and data["addressed"]
         query = data["query"]
+        if group in self.study_groups:
+            if not data["mentioned"]:
+                return
+            if query in ENABLE_COMMANDS | DISABLE_COMMANDS:
+                if owner_request:
+                    await event.send(event.plain_result("本群采用按需整理。需要整理时 @ 我并告诉我时间范围。"))
+                return
+            await self.study.handle(event, data, owner=owner_request)
+            return
         if group in self.tutor_groups and data["addressed"]:
             if query in STATUS_COMMANDS | HELP_COMMANDS:
                 await event.send(event.plain_result(

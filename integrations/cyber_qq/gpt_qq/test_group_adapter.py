@@ -205,6 +205,55 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(plugin.terminate)
         self.assertEqual(plugin.tutor_groups, {"10000001"})
 
+    async def test_study_group_responds_only_to_addressed_questions(self):
+        self.plugin.study_groups = {"10000001"}
+        unaddressed = self.event("小屁，请讲讲实践与认识", at=False)
+        bare = self.event(" ", mid="2")
+        await self.deliver(unaddressed)
+        await self.deliver(bare)
+        self.context.llm_generate.assert_not_awaited()
+        self.context.llm_generate.return_value.completion_text = '{"mode":"ignore"}'
+        note = self.event("我晚点回来", sender="99999999", mid="3")
+        await self.deliver(note)
+        note.send.assert_not_awaited()
+        self.context.llm_generate.return_value.completion_text = '{"mode":"search","text":"实践与认识的关系是什么？"}'
+        question = self.event("实践与认识的关系是什么？", sender="99999999", mid="4")
+        with patch("integrations.cyber_qq.gpt_qq.group_assistant.study.search_answer",
+                   new_callable=AsyncMock, return_value="带来源的答案") as search:
+            await self.deliver(question)
+            await self.deliver(question)
+        search.assert_awaited_once_with(self.context, "实践与认识的关系是什么？")
+        question.send.assert_awaited_once()
+        self.assertFalse(self.plugin.store.enabled("10000001"))
+
+    async def test_study_summary_asks_range_and_uses_only_allowed_history(self):
+        self.plugin.study_groups = {"10000001"}
+        other = self.event("整理今天", sender="99999999", mid="1")
+        owner = self.event("整理", mid="2")
+        await self.deliver(other)
+        await self.deliver(owner)
+        owner.send.assert_awaited_once()
+        self.context.llm_generate.assert_not_awaited()
+        followup = self.event("最近两小时", mid="3")
+        before = int(time.time()) - 20
+        followup.bot = SimpleNamespace(call_action=AsyncMock(return_value={"messages": [
+            {"group_id": "10000001", "message_id": "42", "time": before, "user_id": "99999999",
+             "sender": {"nickname": "同学"}, "message": [{"type": "text", "data": {"text": "星期五交资料"}},
+                 {"type": "image", "data": {"url": "https://example.invalid/private"}}]},
+            {"group_id": "10000002", "message_id": "43", "time": before,
+             "message": [{"type": "text", "data": {"text": "其他群资料"}}]},
+        ]}))
+        await self.deliver(followup)
+        self.assertEqual(followup.bot.call_action.await_args.args, ("get_group_msg_history",))
+        self.assertEqual(followup.bot.call_action.await_args.kwargs["group_id"], "10000001")
+        self.assertTrue(followup.bot.call_action.await_args.kwargs["disable_get_url"])
+        prompt = self.context.llm_generate.await_args.kwargs["prompt"]
+        self.assertIn("星期五交资料", prompt)
+        self.assertNotIn("其他群资料", prompt)
+        self.assertNotIn("example.invalid", prompt)
+        self.assertFalse(self.plugin.store.enabled("10000001"))
+        followup.send.assert_awaited_once()
+
     async def test_real_waking_stage_activates_plain_group_records(self):
         from astrbot.core.pipeline.waking_check.stage import WakingCheckStage
         from astrbot.core.star.session_plugin_manager import SessionPluginManager
