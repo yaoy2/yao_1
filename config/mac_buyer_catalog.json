@@ -1,0 +1,2131 @@
+{
+  "schema_version": 1,
+  "verified_at": "2026-12-06",
+  "lineup_notes": "2026-12-06 核对 apple.com / apple.com.cn。在售：Mac mini（M6、M5 Pro，2026-08-25 发布）；MacBook Pro 经典模具（14″ M6，14/16″ M5 Pro / M5 Max）；MacBook Pro PROLED 新模具（14/16″ M5 Pro / M5 Max，2026-10-28 发布，与经典模具并行销售）；Mac Studio（M5 Max、M5 Ultra）。M4 代 Mac mini / MacBook Pro / Mac Studio 与 14″ M5 已停售新机，仅有官翻或渠道库存。苹果把 M5 Pro / Max / Ultra 的大核称为「超级核心」。官网价取自 apple.com.cn 选配接口并与整机配置价交叉核对；停售机型不提供官网新机价。",
+  "unverified": [
+    "MacBook Pro 14″ M4 Max 没有可信的噪音、降频实测。",
+    "Mac mini M5 Pro 没有 dB(A) 噪音实测，只有 Fstoppers 主观描述。",
+    "14″ M6、14″ M5 Max 经典模具的 PWM 频率未查到；16″ PROLED 未单独测频闪。",
+    "M5 Ultra 36 核、M3 Ultra 32 核的 CPU 核心构成苹果页面未写明。",
+    "Mac Studio M3 Ultra 现支持页只列 96GB / 256GB，发布时的 512GB 选项未复核。",
+    "M5 Pro / M5 Max / M5 Ultra / M6 的 Geekbench 6 分数是上传结果中位数，不是官方榜单均值（官方榜单已换成 GB7）。",
+    "M5 Max 的 GB6 样本混合了 Mac Studio 与 MacBook Pro。",
+    "苹果官方功耗表只列每个机型的一种配置；部分 Mac Studio 配置没有官方功耗。"
+  ],
+  "variants": [
+    {
+      "id": "mini-m4-10-10",
+      "product": "Mac mini",
+      "screen_in": null,
+      "chassis": "2024 款机身",
+      "release": "2024-10-29",
+      "sold_new": false,
+      "chip": "M4",
+      "cpu_cores": 10,
+      "cpu_split": "4P+6E",
+      "gpu_cores": 10,
+      "memory_options": [
+        16,
+        24,
+        32
+      ],
+      "bandwidth_gbs": 120,
+      "ssd_options": [
+        256,
+        512,
+        1024,
+        2048
+      ],
+      "display": null,
+      "weight_kg": 0.67,
+      "ports": "Front: 2x USB-C (USB 3, 10Gb/s), 3.5mm jack. Back: 3x Thunderbolt 4, HDMI, Gigabit Ethernet (10GbE option). Wi-Fi 6E, BT 5.3. 155W max continuous, internal PSU",
+      "external_displays": "Up to 3: 2x 6K@60Hz TB + 1x 5K@60Hz TB or 4K@60Hz HDMI; or 2 displays: 1x 5K@60Hz TB + 1x 8K@60Hz/4K@240Hz",
+      "battery": null,
+      "gb6_single": 3788,
+      "gb6_multi": 14727,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": 4,
+      "power_max_w": 65,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/121555",
+        "https://www.apple.com/newsroom/2024/10/apples-new-mac-mini-is-more-mighty-more-mini-and-built-for-apple-intelligence/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/",
+        "https://support.apple.com/en-us/103253"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Discontinued: replaced by Mac mini M6/M5 Pro (announced 2026-08-25). Not sold new on apple.com.cn."
+    },
+    {
+      "id": "mini-m4pro-12-16",
+      "product": "Mac mini",
+      "screen_in": null,
+      "chassis": "2024 款机身",
+      "release": "2024-10-29",
+      "sold_new": false,
+      "chip": "M4 Pro",
+      "cpu_cores": 12,
+      "cpu_split": "8P+4E",
+      "gpu_cores": 16,
+      "memory_options": [
+        24,
+        48,
+        64
+      ],
+      "bandwidth_gbs": 273,
+      "ssd_options": [
+        512,
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "display": null,
+      "weight_kg": 0.73,
+      "ports": "Front: 2x USB-C (USB 3, 10Gb/s), 3.5mm jack. Back: 3x Thunderbolt 5, HDMI, Gigabit Ethernet (10GbE option). Wi-Fi 6E, BT 5.3. 155W max continuous, internal PSU",
+      "external_displays": "Up to 3x 6K@60Hz over TB or HDMI; or 1x 6K@60Hz TB + 1x 8K@60Hz/4K@240Hz",
+      "battery": null,
+      "gb6_single": 3829,
+      "gb6_multi": 20317,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": 5,
+      "power_max_w": 140,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/121555",
+        "https://www.apple.com/newsroom/2024/10/apples-new-mac-mini-is-more-mighty-more-mini-and-built-for-apple-intelligence/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/",
+        "https://support.apple.com/en-us/103253"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Standard config 24GB/512GB. Support page lists M4 Pro memory 24GB configurable to 48/64GB at chip level (no core-variant restriction). Discontinued; Apple CN certified refurbished 24GB/512GB seen at RMB 10,599.",
+      "thermal_adj": -2,
+      "thermal_note": "；Notebookcheck：满载最高 46.1 dB(A)，风扇不停转"
+    },
+    {
+      "id": "mini-m4pro-14-20",
+      "product": "Mac mini",
+      "screen_in": null,
+      "chassis": "2024 款机身",
+      "release": "2024-10-29",
+      "sold_new": false,
+      "chip": "M4 Pro",
+      "cpu_cores": 14,
+      "cpu_split": "10P+4E",
+      "gpu_cores": 20,
+      "memory_options": [
+        24,
+        48,
+        64
+      ],
+      "bandwidth_gbs": 273,
+      "ssd_options": [
+        512,
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "display": null,
+      "weight_kg": 0.73,
+      "ports": "Front: 2x USB-C (USB 3, 10Gb/s), 3.5mm jack. Back: 3x Thunderbolt 5, HDMI, Gigabit Ethernet (10GbE option). Wi-Fi 6E, BT 5.3. 155W max continuous, internal PSU",
+      "external_displays": "Up to 3x 6K@60Hz over TB or HDMI; or 1x 6K@60Hz TB + 1x 8K@60Hz/4K@240Hz",
+      "battery": null,
+      "gb6_single": 3821,
+      "gb6_multi": 22434,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": 5,
+      "power_max_w": 140,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/121555",
+        "https://www.apple.com/newsroom/2024/10/apples-new-mac-mini-is-more-mighty-more-mini-and-built-for-apple-intelligence/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/",
+        "https://support.apple.com/en-us/103253"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "CTO chip upgrade over the 24GB/512GB standard model. 24GB with 14C/20G confirmed by Apple CN certified-refurbished listings (G1JV5CH/A 24GB/1TB, G1JVGCH/A 24GB/2TB). Discontinued.",
+      "thermal_adj": -2,
+      "thermal_note": "；Notebookcheck：满载最高 46.1 dB(A)，风扇不停转"
+    },
+    {
+      "id": "mini-m6-12-12",
+      "product": "Mac mini",
+      "screen_in": null,
+      "chassis": "2024 款机身",
+      "release": "2026-08-25",
+      "sold_new": true,
+      "chip": "M6",
+      "cpu_cores": 12,
+      "cpu_split": "2 super + 4 performance + 6 efficiency",
+      "gpu_cores": 12,
+      "memory_options": [
+        16,
+        24,
+        32
+      ],
+      "bandwidth_gbs": 153,
+      "ssd_options": [
+        256,
+        512,
+        1024,
+        2048
+      ],
+      "display": null,
+      "weight_kg": 0.67,
+      "ports": "Front: 2x USB-C (USB 3, 10Gb/s), 3.5mm jack. Back: 3x Thunderbolt 4, HDMI, 2.5Gb Ethernet (10GbE option), no genlock. Apple N1: Wi-Fi 7, BT 6, Thread. 155W max continuous, internal PSU",
+      "external_displays": "Up to 3: 2x 6K@60Hz or 4K@165Hz + 1x 5K@60Hz TB or 4K@60Hz HDMI; or 1x 8K@60Hz/5K@120Hz/4K@240Hz + 1x 5K@60Hz; DP 1.4",
+      "battery": null,
+      "gb6_single": 4620,
+      "gb6_multi": 20936,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=198，2026-12-06 统计；官方榜单未收录该芯片）",
+      "power_idle_w": 4,
+      "power_max_w": 70,
+      "cn_price": {
+        "base_price": 6999,
+        "base_memory_gb": 16,
+        "base_ssd_gb": 256,
+        "memory_add": {
+          "16": 0,
+          "24": 1500,
+          "32": 3000
+        },
+        "ssd_add": {
+          "256": 0,
+          "512": 1500,
+          "1024": 3750,
+          "2048": 7500
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/mac-mini",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/mac-mini/specs/",
+        "https://www.apple.com/newsroom/2026/08/apple-unveils-a-more-powerful-mac-mini-featuring-the-all-new-m6-and-m5-pro/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M6",
+        "https://support.apple.com/en-us/103253"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Bandwidth 153GB/s with 16GB; 170GB/s with 24GB or 32GB. Chip not configurable. Standard models: 16/256, 16/512, 24/512.",
+      "thermal_adj": 2,
+      "thermal_note": "；Notebookcheck：满载最高 41.7 dB(A)，R15 循环约保持峰值 99%"
+    },
+    {
+      "id": "mini-m5pro-15-16",
+      "product": "Mac mini",
+      "screen_in": null,
+      "chassis": "2024 款机身",
+      "release": "2026-08-25",
+      "sold_new": true,
+      "chip": "M5 Pro",
+      "cpu_cores": 15,
+      "cpu_split": "5 super + 10 performance (no efficiency cores)",
+      "gpu_cores": 16,
+      "memory_options": [
+        24,
+        48,
+        64
+      ],
+      "bandwidth_gbs": 307,
+      "ssd_options": [
+        512,
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "display": null,
+      "weight_kg": 0.73,
+      "ports": "Front: 2x USB-C (USB 3, 10Gb/s), 3.5mm jack. Back: 3x Thunderbolt 5 (120Gb/s), HDMI, 2.5Gb Ethernet (10GbE option), genlock. Apple N1: Wi-Fi 7, BT 6, Thread. 155W max continuous, internal PSU",
+      "external_displays": "Up to 3x 6K@60Hz or 4K@165Hz; or 1x 8K@60Hz/5K@120Hz/4K@240Hz + 1x 5K@120Hz/4K@200Hz; up to 3 over a single TB port; DP 2.1",
+      "battery": null,
+      "gb6_single": 4264,
+      "gb6_multi": 26442,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=104，2026-12-06 统计；官方榜单未收录该芯片）",
+      "power_idle_w": 6,
+      "power_max_w": 145,
+      "cn_price": {
+        "base_price": 12999,
+        "base_memory_gb": 24,
+        "base_ssd_gb": 512,
+        "memory_add": {
+          "24": 0,
+          "48": 4500,
+          "64": 7500
+        },
+        "ssd_add": {
+          "512": 0,
+          "1024": 2250,
+          "2048": 6000,
+          "4096": 13500,
+          "8192": 28500
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/mac-mini",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/mac-mini/specs/",
+        "https://www.apple.com/newsroom/2026/08/apple-unveils-a-more-powerful-mac-mini-featuring-the-all-new-m6-and-m5-pro/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Pro",
+        "https://support.apple.com/en-us/103253"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Standard model 24GB/512GB. 48GB/64GB valid on this 15C/16G variant on Mac mini per apple.com AND apple.com.cn store configurators (compatibleOptions 24/48/64, no chip upgrade required) - unlike MacBook Pro, where 15C/16G is limited to 24/48GB. No 32GB/36GB option.",
+      "thermal_adj": 0,
+      "thermal_note": "；Fstoppers：连续 12 轮编码漂移 3.5%、听不到风扇（无 dB 实测）"
+    },
+    {
+      "id": "mini-m5pro-18-20",
+      "product": "Mac mini",
+      "screen_in": null,
+      "chassis": "2024 款机身",
+      "release": "2026-08-25",
+      "sold_new": true,
+      "chip": "M5 Pro",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance (no efficiency cores)",
+      "gpu_cores": 20,
+      "memory_options": [
+        24,
+        48,
+        64
+      ],
+      "bandwidth_gbs": 307,
+      "ssd_options": [
+        512,
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "display": null,
+      "weight_kg": 0.73,
+      "ports": "Front: 2x USB-C (USB 3, 10Gb/s), 3.5mm jack. Back: 3x Thunderbolt 5 (120Gb/s), HDMI, 2.5Gb Ethernet (10GbE option), genlock. Apple N1: Wi-Fi 7, BT 6, Thread. 155W max continuous, internal PSU",
+      "external_displays": "Up to 3x 6K@60Hz or 4K@165Hz; or 1x 8K@60Hz/5K@120Hz/4K@240Hz + 1x 5K@120Hz/4K@200Hz; up to 3 over a single TB port; DP 2.1",
+      "battery": null,
+      "gb6_single": 4246,
+      "gb6_multi": 28687,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=190，2026-12-06 统计；官方榜单未收录该芯片）",
+      "power_idle_w": 6,
+      "power_max_w": 145,
+      "cn_price": {
+        "base_price": 14499,
+        "base_memory_gb": 24,
+        "base_ssd_gb": 512,
+        "memory_add": {
+          "24": 0,
+          "48": 4500,
+          "64": 7500
+        },
+        "ssd_add": {
+          "512": 0,
+          "1024": 2250,
+          "2048": 6000,
+          "4096": 13500,
+          "8192": 28500
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/mac-mini",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/mac-mini/specs/",
+        "https://www.apple.com/newsroom/2026/08/apple-unveils-a-more-powerful-mac-mini-featuring-the-all-new-m6-and-m5-pro/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Pro",
+        "https://support.apple.com/en-us/103253"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "CTO-only chip (no standard model; CN store has a forward-deploy SKU MHQU4CH/A = 64GB/1TB). Mac mini spec page does not state bandwidth for the 18C chip; 307GB/s per press release (\"M5 Pro supports up to 64GB ... 307GB/s\") and MBP spec page for 18C/20G. CPU split from MBP spec page.",
+      "thermal_adj": 0,
+      "thermal_note": "；Fstoppers：连续 12 轮编码漂移 3.5%、听不到风扇（无 dB 实测）"
+    },
+    {
+      "id": "mbp-14-classic-m4-10-10",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2024-10-30",
+      "sold_new": false,
+      "chip": "M4",
+      "cpu_cores": 10,
+      "cpu_split": "4P+6E",
+      "gpu_cores": 10,
+      "memory_options": [
+        16,
+        24,
+        32
+      ],
+      "bandwidth_gbs": 120,
+      "ssd_options": [
+        512,
+        1024,
+        2048
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 14.2″ 3024×1964，最高 120Hz",
+      "weight_kg": 1.55,
+      "ports": "Left/right: 3x Thunderbolt 4 (USB-C, 40Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Wi-Fi 6E, BT 5.3",
+      "external_displays": "Up to 2 external: 2x 6K@60Hz over TB, or 1x 6K@60Hz TB + 1x 4K@144Hz HDMI; HDMI up to 8K@60Hz or 4K@240Hz",
+      "battery": "Up to 24h video streaming / 16h wireless web; 72.4Wh",
+      "gb6_single": 3755,
+      "gb6_multi": 14963,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/121552",
+        "https://www.apple.com/newsroom/2024/10/new-macbook-pro-features-m4-family-of-chips-and-apple-intelligence/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Discontinued (M4 Pro/Max replaced by M5 Pro/Max 2026-03-03; M4 replaced by M5 2025-10-15). Not sold new on apple.com.cn."
+    },
+    {
+      "id": "mbp-14-classic-m4pro-12-16",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2024-10-30",
+      "sold_new": false,
+      "chip": "M4 Pro",
+      "cpu_cores": 12,
+      "cpu_split": "8P+4E",
+      "gpu_cores": 16,
+      "memory_options": [
+        24,
+        48
+      ],
+      "bandwidth_gbs": 273,
+      "ssd_options": [
+        512,
+        1024,
+        2048,
+        4096
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 14.2″ 3024×1964，最高 120Hz",
+      "weight_kg": 1.6,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Wi-Fi 6E, BT 5.3",
+      "external_displays": "Up to 2 external: 2x 6K@60Hz over TB, or 1x 6K@60Hz TB + 1x 4K@144Hz HDMI; HDMI up to 8K@60Hz or 4K@240Hz",
+      "battery": "Up to 22h video / 14h web; 72.4Wh",
+      "gb6_single": 3854,
+      "gb6_multi": 20323,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/121553",
+        "https://www.apple.com/newsroom/2024/10/new-macbook-pro-features-m4-family-of-chips-and-apple-intelligence/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Discontinued (M4 Pro/Max replaced by M5 Pro/Max 2026-03-03; M4 replaced by M5 2025-10-15). Not sold new on apple.com.cn. Support page: M4 Pro memory 24GB or 48GB (both core variants); storage 512GB-4TB listed at chip level."
+    },
+    {
+      "id": "mbp-14-classic-m4pro-14-20",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2024-10-30",
+      "sold_new": false,
+      "chip": "M4 Pro",
+      "cpu_cores": 14,
+      "cpu_split": "10P+4E",
+      "gpu_cores": 20,
+      "memory_options": [
+        24,
+        48
+      ],
+      "bandwidth_gbs": 273,
+      "ssd_options": [
+        512,
+        1024,
+        2048,
+        4096
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 14.2″ 3024×1964，最高 120Hz",
+      "weight_kg": 1.6,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Wi-Fi 6E, BT 5.3",
+      "external_displays": "Up to 2 external: 2x 6K@60Hz over TB, or 1x 6K@60Hz TB + 1x 4K@144Hz HDMI; HDMI up to 8K@60Hz or 4K@240Hz",
+      "battery": "Up to 22h video / 14h web; 72.4Wh",
+      "gb6_single": 3852,
+      "gb6_multi": 22459,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/121553",
+        "https://www.apple.com/newsroom/2024/10/new-macbook-pro-features-m4-family-of-chips-and-apple-intelligence/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Discontinued (M4 Pro/Max replaced by M5 Pro/Max 2026-03-03; M4 replaced by M5 2025-10-15). Not sold new on apple.com.cn. Support page: M4 Pro memory 24GB or 48GB (both core variants); storage 512GB-4TB listed at chip level."
+    },
+    {
+      "id": "mbp-14-classic-m4max-14-32",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2024-10-30",
+      "sold_new": false,
+      "chip": "M4 Max",
+      "cpu_cores": 14,
+      "cpu_split": "10P+4E",
+      "gpu_cores": 32,
+      "memory_options": [
+        36
+      ],
+      "bandwidth_gbs": 410,
+      "ssd_options": [
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 14.2″ 3024×1964，最高 120Hz",
+      "weight_kg": 1.62,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Wi-Fi 6E, BT 5.3",
+      "external_displays": "Up to 4 external: 3x 6K@60Hz TB + 1x 4K@144Hz HDMI (or 2x 6K TB + 1x 8K@60Hz/4K@240Hz HDMI)",
+      "battery": "Up to 18h video / 13h web; 72.4Wh",
+      "gb6_single": 3870,
+      "gb6_multi": 23108,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/121553",
+        "https://www.apple.com/newsroom/2024/10/new-macbook-pro-features-m4-family-of-chips-and-apple-intelligence/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Discontinued (M4 Pro/Max replaced by M5 Pro/Max 2026-03-03; M4 replaced by M5 2025-10-15). Not sold new on apple.com.cn. 14C/32G is 36GB-only; base SSD 1TB.",
+      "thermal_adj": 0,
+      "thermal_note": "；未找到可信噪音 / 降频实测"
+    },
+    {
+      "id": "mbp-14-classic-m4max-16-40",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2024-10-30",
+      "sold_new": false,
+      "chip": "M4 Max",
+      "cpu_cores": 16,
+      "cpu_split": "12P+4E",
+      "gpu_cores": 40,
+      "memory_options": [
+        48,
+        64,
+        128
+      ],
+      "bandwidth_gbs": 546,
+      "ssd_options": [
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 14.2″ 3024×1964，最高 120Hz",
+      "weight_kg": 1.62,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Wi-Fi 6E, BT 5.3",
+      "external_displays": "Up to 4 external: 3x 6K@60Hz TB + 1x 4K@144Hz HDMI (or 2x 6K TB + 1x 8K@60Hz/4K@240Hz HDMI)",
+      "battery": "Up to 18h video / 13h web; 72.4Wh",
+      "gb6_single": 3885,
+      "gb6_multi": 25678,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/121553",
+        "https://www.apple.com/newsroom/2024/10/new-macbook-pro-features-m4-family-of-chips-and-apple-intelligence/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Discontinued (M4 Pro/Max replaced by M5 Pro/Max 2026-03-03; M4 replaced by M5 2025-10-15). Not sold new on apple.com.cn. 16C/40G: 48/64/128GB.",
+      "thermal_adj": 0,
+      "thermal_note": "；未找到可信噪音 / 降频实测"
+    },
+    {
+      "id": "mbp-16-classic-m4pro-14-20",
+      "product": "MacBook Pro",
+      "screen_in": 16,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2024-10-30",
+      "sold_new": false,
+      "chip": "M4 Pro",
+      "cpu_cores": 14,
+      "cpu_split": "10P+4E",
+      "gpu_cores": 20,
+      "memory_options": [
+        24,
+        48
+      ],
+      "bandwidth_gbs": 273,
+      "ssd_options": [
+        512,
+        1024,
+        2048,
+        4096
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 16.2″ 3456×2234，最高 120Hz",
+      "weight_kg": 2.14,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Wi-Fi 6E, BT 5.3",
+      "external_displays": "Up to 2 external: 2x 6K@60Hz over TB, or 1x 6K@60Hz TB + 1x 4K@144Hz HDMI; HDMI up to 8K@60Hz or 4K@240Hz",
+      "battery": "Up to 24h video / 17h web; 100Wh (99.6Wh rated)",
+      "gb6_single": 3879,
+      "gb6_multi": 22538,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/121554",
+        "https://www.apple.com/newsroom/2024/10/new-macbook-pro-features-m4-family-of-chips-and-apple-intelligence/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Discontinued (M4 Pro/Max replaced by M5 Pro/Max 2026-03-03; M4 replaced by M5 2025-10-15). Not sold new on apple.com.cn. Support page: M4 Pro memory 24GB or 48GB (both core variants); storage 512GB-4TB listed at chip level."
+    },
+    {
+      "id": "mbp-16-classic-m4max-14-32",
+      "product": "MacBook Pro",
+      "screen_in": 16,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2024-10-30",
+      "sold_new": false,
+      "chip": "M4 Max",
+      "cpu_cores": 14,
+      "cpu_split": "10P+4E",
+      "gpu_cores": 32,
+      "memory_options": [
+        36
+      ],
+      "bandwidth_gbs": 410,
+      "ssd_options": [
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 16.2″ 3456×2234，最高 120Hz",
+      "weight_kg": 2.15,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Wi-Fi 6E, BT 5.3",
+      "external_displays": "Up to 4 external: 3x 6K@60Hz TB + 1x 4K@144Hz HDMI (or 2x 6K TB + 1x 8K@60Hz/4K@240Hz HDMI)",
+      "battery": "Up to 21h video / 14h web; 100Wh",
+      "gb6_single": 3870,
+      "gb6_multi": 23108,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）；16 英寸无单独数据，取同芯片 14 英寸值",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/121554",
+        "https://www.apple.com/newsroom/2024/10/new-macbook-pro-features-m4-family-of-chips-and-apple-intelligence/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Discontinued (M4 Pro/Max replaced by M5 Pro/Max 2026-03-03; M4 replaced by M5 2025-10-15). Not sold new on apple.com.cn. 14C/32G is 36GB-only; base SSD 1TB.",
+      "thermal_adj": 0,
+      "thermal_note": "；Notebookcheck：CPU 30 分钟满载不降，自动模式约 42 dB(A)"
+    },
+    {
+      "id": "mbp-16-classic-m4max-16-40",
+      "product": "MacBook Pro",
+      "screen_in": 16,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2024-10-30",
+      "sold_new": false,
+      "chip": "M4 Max",
+      "cpu_cores": 16,
+      "cpu_split": "12P+4E",
+      "gpu_cores": 40,
+      "memory_options": [
+        48,
+        64,
+        128
+      ],
+      "bandwidth_gbs": 546,
+      "ssd_options": [
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 16.2″ 3456×2234，最高 120Hz",
+      "weight_kg": 2.15,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Wi-Fi 6E, BT 5.3",
+      "external_displays": "Up to 4 external: 3x 6K@60Hz TB + 1x 4K@144Hz HDMI (or 2x 6K TB + 1x 8K@60Hz/4K@240Hz HDMI)",
+      "battery": "Up to 21h video / 14h web; 100Wh",
+      "gb6_single": 3917,
+      "gb6_multi": 25751,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/121554",
+        "https://www.apple.com/newsroom/2024/10/new-macbook-pro-features-m4-family-of-chips-and-apple-intelligence/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Discontinued (M4 Pro/Max replaced by M5 Pro/Max 2026-03-03; M4 replaced by M5 2025-10-15). Not sold new on apple.com.cn. 16C/40G: 48/64/128GB.",
+      "thermal_adj": 0,
+      "thermal_note": "；Notebookcheck：CPU 30 分钟满载不降，自动模式约 42 dB(A)"
+    },
+    {
+      "id": "mbp-14-classic-m5-10-10",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2025-10-15",
+      "sold_new": false,
+      "chip": "M5",
+      "cpu_cores": 10,
+      "cpu_split": "4 super + 6 efficiency (Apple now labels the former performance cores \"super cores\")",
+      "gpu_cores": 10,
+      "memory_options": [
+        16,
+        24,
+        32
+      ],
+      "bandwidth_gbs": 153,
+      "ssd_options": [
+        512,
+        1024,
+        2048,
+        4096
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 14.2″ 3024×1964，最高 120Hz",
+      "weight_kg": 1.55,
+      "ports": "3x Thunderbolt 4 (USB-C, 40Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Wi-Fi 6E, BT 5.3",
+      "external_displays": "Up to 2 external: 2x 6K@60Hz or 4K@144Hz, or 1x 8K@60Hz / 5K@120Hz / 4K@240Hz; DP 1.4",
+      "battery": "Up to 24h video / 16h web; 72.4Wh",
+      "gb6_single": 4223,
+      "gb6_multi": 17472,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/125405",
+        "https://www.apple.com/newsroom/2025/10/apple-unveils-new-14-inch-macbook-pro-powered-by-the-m5-chip/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Became 1TB-standard on 2026-03-03 (press release). Replaced by 14\" M6 (announced 2026-10-27); not on apple.com.cn store now."
+    },
+    {
+      "id": "mbp-14-classic-m5pro-15-16",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2026-03-03",
+      "sold_new": true,
+      "chip": "M5 Pro",
+      "cpu_cores": 15,
+      "cpu_split": "5 super + 10 performance (no efficiency cores)",
+      "gpu_cores": 16,
+      "memory_options": [
+        24,
+        48
+      ],
+      "bandwidth_gbs": 307,
+      "ssd_options": [
+        1024,
+        2048,
+        4096
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 14.2″ 3024×1964，最高 120Hz",
+      "weight_kg": 1.6,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 3 external: 3x 6K@60Hz or 4K@144Hz, or 1x 8K@60Hz/5K@120Hz/4K@240Hz + 1x 5K@120Hz/4K@200Hz; DP 2.1",
+      "battery": "Up to 22h video / 14h web; 72.4Wh",
+      "gb6_single": 4264,
+      "gb6_multi": 26442,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=104，2026-12-06 统计；官方榜单未收录该芯片）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 19999,
+        "base_memory_gb": 24,
+        "base_ssd_gb": 1024,
+        "memory_add": {
+          "24": 0,
+          "48": 4500
+        },
+        "ssd_add": {
+          "1024": 0,
+          "2048": 3750,
+          "4096": 11250
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/specs/",
+        "https://www.apple.com/newsroom/2026/03/apple-introduces-macbook-pro-with-all-new-m5-pro-and-m5-max/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Pro"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Same external dimensions as 2021-2025 MacBook Pro (Liquid Retina XDR line). 15C/16G limited to 24GB or 48GB (spec page + CN store). 64GB requires 18C/20G."
+    },
+    {
+      "id": "mbp-14-classic-m5pro-18-20",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2026-03-03",
+      "sold_new": true,
+      "chip": "M5 Pro",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 20,
+      "memory_options": [
+        24,
+        48,
+        64
+      ],
+      "bandwidth_gbs": 307,
+      "ssd_options": [
+        1024,
+        2048,
+        4096
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 14.2″ 3024×1964，最高 120Hz",
+      "weight_kg": 1.6,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 3 external: 3x 6K@60Hz or 4K@144Hz, or 1x 8K@60Hz/5K@120Hz/4K@240Hz + 1x 5K@120Hz/4K@200Hz; DP 2.1",
+      "battery": "Up to 22h video / 14h web; 72.4Wh",
+      "gb6_single": 4246,
+      "gb6_multi": 28687,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=190，2026-12-06 统计；官方榜单未收录该芯片）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 22249,
+        "base_memory_gb": 24,
+        "base_ssd_gb": 1024,
+        "memory_add": {
+          "24": 0,
+          "48": 4500,
+          "64": 7500
+        },
+        "ssd_add": {
+          "1024": 0,
+          "2048": 3750,
+          "4096": 11250
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/specs/",
+        "https://www.apple.com/newsroom/2026/03/apple-introduces-macbook-pro-with-all-new-m5-pro-and-m5-max/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Pro"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Same external dimensions as 2021-2025 MacBook Pro (Liquid Retina XDR line)."
+    },
+    {
+      "id": "mbp-14-classic-m5max-18-32",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2026-03-03",
+      "sold_new": true,
+      "chip": "M5 Max",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 32,
+      "memory_options": [
+        36
+      ],
+      "bandwidth_gbs": 460,
+      "ssd_options": [
+        2048,
+        4096,
+        8192
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 14.2″ 3024×1964，最高 120Hz",
+      "weight_kg": 1.62,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 4 external: 4x 6K@60Hz or 4K@144Hz, or 2x 8K@60Hz/5K@120Hz/4K@240Hz; DP 2.1",
+      "battery": "Up to 20h video / 13h web; 72.4Wh",
+      "gb6_single": 4273,
+      "gb6_multi": 29581,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=292，2026-12-06 统计；官方榜单未收录该芯片）；混合 Mac Studio 与 MacBook Pro",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 33999,
+        "base_memory_gb": 36,
+        "base_ssd_gb": 2048,
+        "memory_add": {
+          "36": 0
+        },
+        "ssd_add": {
+          "2048": 0,
+          "4096": 7500,
+          "8192": 22500
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/specs/",
+        "https://www.apple.com/newsroom/2026/03/apple-introduces-macbook-pro-with-all-new-m5-pro-and-m5-max/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Max"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Same external dimensions as 2021-2025 MacBook Pro (Liquid Retina XDR line). 32-core GPU variant is 36GB-only.",
+      "thermal_adj": 0,
+      "thermal_note": "；Notebookcheck：30 分钟循环性能掉 24%，高性能模式 53.2 dB(A)"
+    },
+    {
+      "id": "mbp-14-classic-m5max-18-40",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2026-03-03",
+      "sold_new": true,
+      "chip": "M5 Max",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 40,
+      "memory_options": [
+        48,
+        64,
+        128
+      ],
+      "bandwidth_gbs": 614,
+      "ssd_options": [
+        2048,
+        4096,
+        8192
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 14.2″ 3024×1964，最高 120Hz",
+      "weight_kg": 1.62,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 4 external: 4x 6K@60Hz or 4K@144Hz, or 2x 8K@60Hz/5K@120Hz/4K@240Hz; DP 2.1",
+      "battery": "Up to 20h video / 13h web; 72.4Wh",
+      "gb6_single": 4273,
+      "gb6_multi": 29581,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=292，2026-12-06 统计；官方榜单未收录该芯片）；混合 Mac Studio 与 MacBook Pro",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 38499,
+        "base_memory_gb": 48,
+        "base_ssd_gb": 2048,
+        "memory_add": {
+          "48": 0,
+          "64": 3000,
+          "128": 15000
+        },
+        "ssd_add": {
+          "2048": 0,
+          "4096": 7500,
+          "8192": 22500
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/specs/",
+        "https://www.apple.com/newsroom/2026/03/apple-introduces-macbook-pro-with-all-new-m5-pro-and-m5-max/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Max"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Same external dimensions as 2021-2025 MacBook Pro (Liquid Retina XDR line).",
+      "thermal_adj": 0,
+      "thermal_note": "；Notebookcheck：30 分钟循环性能掉 24%，高性能模式 53.2 dB(A)"
+    },
+    {
+      "id": "mbp-16-classic-m5pro-18-20",
+      "product": "MacBook Pro",
+      "screen_in": 16,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2026-03-03",
+      "sold_new": true,
+      "chip": "M5 Pro",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 20,
+      "memory_options": [
+        24,
+        48,
+        64
+      ],
+      "bandwidth_gbs": 307,
+      "ssd_options": [
+        1024,
+        2048,
+        4096
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 16.2″ 3456×2234，最高 120Hz",
+      "weight_kg": 2.14,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 3 external: 3x 6K@60Hz or 4K@144Hz, or 1x 8K@60Hz/5K@120Hz/4K@240Hz + 1x 5K@120Hz/4K@200Hz; DP 2.1",
+      "battery": "Up to 24h video / 17h web; 100Wh (99.6Wh rated)",
+      "gb6_single": 4246,
+      "gb6_multi": 28687,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=190，2026-12-06 统计；官方榜单未收录该芯片）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 24999,
+        "base_memory_gb": 24,
+        "base_ssd_gb": 1024,
+        "memory_add": {
+          "24": 0,
+          "48": 4500,
+          "64": 7500
+        },
+        "ssd_add": {
+          "1024": 0,
+          "2048": 3750,
+          "4096": 11250
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/specs/",
+        "https://www.apple.com/newsroom/2026/03/apple-introduces-macbook-pro-with-all-new-m5-pro-and-m5-max/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Pro"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Same external dimensions as 2021-2025 MacBook Pro (Liquid Retina XDR line). 16\" has no 15C/16G option."
+    },
+    {
+      "id": "mbp-16-classic-m5max-18-32",
+      "product": "MacBook Pro",
+      "screen_in": 16,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2026-03-03",
+      "sold_new": true,
+      "chip": "M5 Max",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 32,
+      "memory_options": [
+        36
+      ],
+      "bandwidth_gbs": 460,
+      "ssd_options": [
+        2048,
+        4096,
+        8192
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 16.2″ 3456×2234，最高 120Hz",
+      "weight_kg": 2.15,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 4 external: 4x 6K@60Hz or 4K@144Hz, or 2x 8K@60Hz/5K@120Hz/4K@240Hz; DP 2.1",
+      "battery": "Up to 22h video / 16h web; 100Wh",
+      "gb6_single": 4273,
+      "gb6_multi": 29581,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=292，2026-12-06 统计；官方榜单未收录该芯片）；混合 Mac Studio 与 MacBook Pro",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 35999,
+        "base_memory_gb": 36,
+        "base_ssd_gb": 2048,
+        "memory_add": {
+          "36": 0
+        },
+        "ssd_add": {
+          "2048": 0,
+          "4096": 7500,
+          "8192": 22500
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/specs/",
+        "https://www.apple.com/newsroom/2026/03/apple-introduces-macbook-pro-with-all-new-m5-pro-and-m5-max/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Max"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Same external dimensions as 2021-2025 MacBook Pro (Liquid Retina XDR line). 36GB-only."
+    },
+    {
+      "id": "mbp-16-classic-m5max-18-40",
+      "product": "MacBook Pro",
+      "screen_in": 16,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2026-03-03",
+      "sold_new": true,
+      "chip": "M5 Max",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 40,
+      "memory_options": [
+        48,
+        64,
+        128
+      ],
+      "bandwidth_gbs": 614,
+      "ssd_options": [
+        2048,
+        4096,
+        8192
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 16.2″ 3456×2234，最高 120Hz",
+      "weight_kg": 2.15,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 4 external: 4x 6K@60Hz or 4K@144Hz, or 2x 8K@60Hz/5K@120Hz/4K@240Hz; DP 2.1",
+      "battery": "Up to 22h video / 16h web; 100Wh",
+      "gb6_single": 4273,
+      "gb6_multi": 29581,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=292，2026-12-06 统计；官方榜单未收录该芯片）；混合 Mac Studio 与 MacBook Pro",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 40999,
+        "base_memory_gb": 48,
+        "base_ssd_gb": 2048,
+        "memory_add": {
+          "48": 0,
+          "64": 3000,
+          "128": 15000
+        },
+        "ssd_add": {
+          "2048": 0,
+          "4096": 7500,
+          "8192": 22500
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/specs/",
+        "https://www.apple.com/newsroom/2026/03/apple-introduces-macbook-pro-with-all-new-m5-pro-and-m5-max/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Max"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Same external dimensions as 2021-2025 MacBook Pro (Liquid Retina XDR line)."
+    },
+    {
+      "id": "mbp-14-classic-m6-12-12",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "经典模具（Liquid Retina XDR）",
+      "release": "2026-10-27",
+      "sold_new": true,
+      "chip": "M6",
+      "cpu_cores": 12,
+      "cpu_split": "2 super + 4 performance + 6 efficiency",
+      "gpu_cores": 12,
+      "memory_options": [
+        16,
+        24,
+        32
+      ],
+      "bandwidth_gbs": 153,
+      "ssd_options": [
+        1024,
+        2048,
+        4096
+      ],
+      "display": "Liquid Retina XDR（mini-LED） 14.2″ 3024×1964，最高 120Hz",
+      "weight_kg": 1.55,
+      "ports": "3x Thunderbolt 4 (USB-C, 40Gb/s), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 2 external: 2x 6K@60Hz or 4K@165Hz, or 1x 8K@60Hz / 5K@120Hz / 4K@240Hz; DP 1.4",
+      "battery": "Up to 24h video / 16h web; 72.4Wh",
+      "gb6_single": 4620,
+      "gb6_multi": 20936,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=198，2026-12-06 统计；官方榜单未收录该芯片）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 15999,
+        "base_memory_gb": 16,
+        "base_ssd_gb": 1024,
+        "memory_add": {
+          "16": 0,
+          "24": 1500,
+          "32": 3000
+        },
+        "ssd_add": {
+          "1024": 0,
+          "2048": 3750,
+          "4096": 11250
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/specs/",
+        "https://www.apple.com/newsroom/2026/10/apple-introduces-the-new-14-inch-macbook-pro-with-m6/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M6"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Same external dimensions as 2021-2025 MacBook Pro (Liquid Retina XDR line). Bandwidth 153GB/s at 16GB, 170GB/s at 24/32GB. Dual 16-core Neural Engine. Single fan per Notebookcheck.",
+      "thermal_adj": -3,
+      "thermal_note": "；单风扇，Notebookcheck 满载 49 dB(A)"
+    },
+    {
+      "id": "mbp-14-proled-m5pro-15-16",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "PROLED 新模具（OLED）",
+      "release": "2026-10-28",
+      "sold_new": true,
+      "chip": "M5 Pro",
+      "cpu_cores": 15,
+      "cpu_split": "5 super + 10 performance",
+      "gpu_cores": 16,
+      "memory_options": [
+        24,
+        48
+      ],
+      "bandwidth_gbs": 307,
+      "ssd_options": [
+        1024,
+        2048,
+        4096
+      ],
+      "display": "PROLED XDR（串联 OLED，可触控） 14.2″ 3024×1986，最高 120Hz",
+      "weight_kg": 1.38,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s, genlock), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 3 external: 3x 6K@60Hz or 4K@165Hz, or 1x 8K@60Hz/5K@120Hz/4K@240Hz + 1x 5K@120Hz/4K@200Hz; DP 2.1",
+      "battery": "Up to 22h video / 14h web; 72.6Wh",
+      "gb6_single": 4264,
+      "gb6_multi": 26442,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=104，2026-12-06 统计；官方榜单未收录该芯片）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 22999,
+        "base_memory_gb": 24,
+        "base_ssd_gb": 1024,
+        "memory_add": {
+          "24": 0,
+          "48": 4500
+        },
+        "ssd_add": {
+          "1024": 0,
+          "2048": 3750,
+          "4096": 11250
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/proled-xdr-display/specs/",
+        "https://www.apple.com/newsroom/2026/10/apple-unveils-groundbreaking-macbook-pro-with-proled-xdr-display/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Pro"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Sold alongside (not replacing) the Liquid Retina XDR MacBook Pro. Apple: \"thinner and significantly lighter\", touch built into panel, Dynamic Island, new hinge. 15C/16G limited to 24/48GB.",
+      "thermal_adj": -3,
+      "thermal_note": "；Notebookcheck：新模具更吵（自动 44.6 vs 约 41 dB(A)），R15 循环约峰值 92.5%",
+      "experience_adj": 0,
+      "experience_note": "新模具更轻更薄、OLED 画质与亮度更好、可触控；但亮度 ≤99% 时 240Hz PWM 频闪（Notebookcheck 实测），长时间看文档对频闪敏感者不友好"
+    },
+    {
+      "id": "mbp-14-proled-m5pro-18-20",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "PROLED 新模具（OLED）",
+      "release": "2026-10-28",
+      "sold_new": true,
+      "chip": "M5 Pro",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 20,
+      "memory_options": [
+        24,
+        48,
+        64
+      ],
+      "bandwidth_gbs": 307,
+      "ssd_options": [
+        1024,
+        2048,
+        4096
+      ],
+      "display": "PROLED XDR（串联 OLED，可触控） 14.2″ 3024×1986，最高 120Hz",
+      "weight_kg": 1.38,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s, genlock), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 3 external: 3x 6K@60Hz or 4K@165Hz, or 1x 8K@60Hz/5K@120Hz/4K@240Hz + 1x 5K@120Hz/4K@200Hz; DP 2.1",
+      "battery": "Up to 22h video / 14h web; 72.6Wh",
+      "gb6_single": 4246,
+      "gb6_multi": 28687,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=190，2026-12-06 统计；官方榜单未收录该芯片）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 25499,
+        "base_memory_gb": 24,
+        "base_ssd_gb": 1024,
+        "memory_add": {
+          "24": 0,
+          "48": 4500,
+          "64": 7500
+        },
+        "ssd_add": {
+          "1024": 0,
+          "2048": 3750,
+          "4096": 11250
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/proled-xdr-display/specs/",
+        "https://www.apple.com/newsroom/2026/10/apple-unveils-groundbreaking-macbook-pro-with-proled-xdr-display/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Pro"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Sold alongside (not replacing) the Liquid Retina XDR MacBook Pro. Apple: \"thinner and significantly lighter\", touch built into panel, Dynamic Island, new hinge.",
+      "thermal_adj": -3,
+      "thermal_note": "；Notebookcheck：新模具更吵（自动 44.6 vs 约 41 dB(A)），R15 循环约峰值 92.5%",
+      "experience_adj": 0,
+      "experience_note": "新模具更轻更薄、OLED 画质与亮度更好、可触控；但亮度 ≤99% 时 240Hz PWM 频闪（Notebookcheck 实测），长时间看文档对频闪敏感者不友好"
+    },
+    {
+      "id": "mbp-14-proled-m5max-18-32",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "PROLED 新模具（OLED）",
+      "release": "2026-10-28",
+      "sold_new": true,
+      "chip": "M5 Max",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 32,
+      "memory_options": [
+        36
+      ],
+      "bandwidth_gbs": 460,
+      "ssd_options": [
+        2048,
+        4096,
+        8192,
+        16384
+      ],
+      "display": "PROLED XDR（串联 OLED，可触控） 14.2″ 3024×1986，最高 120Hz",
+      "weight_kg": 1.4,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s, genlock), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 4 external: 4x 6K@60Hz or 4K@165Hz, or 2x 8K@60Hz/5K@120Hz/4K@240Hz; DP 2.1",
+      "battery": "Up to 20h video / 13h web; 72.6Wh",
+      "gb6_single": 4273,
+      "gb6_multi": 29581,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=292，2026-12-06 统计；官方榜单未收录该芯片）；混合 Mac Studio 与 MacBook Pro",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 36999,
+        "base_memory_gb": 36,
+        "base_ssd_gb": 2048,
+        "memory_add": {
+          "36": 0
+        },
+        "ssd_add": {
+          "2048": 0,
+          "4096": 7500,
+          "8192": 22500,
+          "16384": 52500
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/proled-xdr-display/specs/",
+        "https://www.apple.com/newsroom/2026/10/apple-unveils-groundbreaking-macbook-pro-with-proled-xdr-display/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Max"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Sold alongside (not replacing) the Liquid Retina XDR MacBook Pro. Apple: \"thinner and significantly lighter\", touch built into panel, Dynamic Island, new hinge. 36GB-only.",
+      "thermal_adj": 0,
+      "thermal_note": "；同模具 M5 Pro 实测更吵，M5 Max 未单独实测",
+      "experience_adj": 0,
+      "experience_note": "新模具更轻更薄、OLED 画质与亮度更好、可触控；但亮度 ≤99% 时 240Hz PWM 频闪（Notebookcheck 实测），长时间看文档对频闪敏感者不友好"
+    },
+    {
+      "id": "mbp-14-proled-m5max-18-40",
+      "product": "MacBook Pro",
+      "screen_in": 14,
+      "chassis": "PROLED 新模具（OLED）",
+      "release": "2026-10-28",
+      "sold_new": true,
+      "chip": "M5 Max",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 40,
+      "memory_options": [
+        48,
+        64,
+        128
+      ],
+      "bandwidth_gbs": 614,
+      "ssd_options": [
+        2048,
+        4096,
+        8192,
+        16384
+      ],
+      "display": "PROLED XDR（串联 OLED，可触控） 14.2″ 3024×1986，最高 120Hz",
+      "weight_kg": 1.4,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s, genlock), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 4 external: 4x 6K@60Hz or 4K@165Hz, or 2x 8K@60Hz/5K@120Hz/4K@240Hz; DP 2.1",
+      "battery": "Up to 20h video / 13h web; 72.6Wh",
+      "gb6_single": 4273,
+      "gb6_multi": 29581,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=292，2026-12-06 统计；官方榜单未收录该芯片）；混合 Mac Studio 与 MacBook Pro",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 41499,
+        "base_memory_gb": 48,
+        "base_ssd_gb": 2048,
+        "memory_add": {
+          "48": 0,
+          "64": 3000,
+          "128": 15000
+        },
+        "ssd_add": {
+          "2048": 0,
+          "4096": 7500,
+          "8192": 22500,
+          "16384": 52500
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/proled-xdr-display/specs/",
+        "https://www.apple.com/newsroom/2026/10/apple-unveils-groundbreaking-macbook-pro-with-proled-xdr-display/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Max"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Sold alongside (not replacing) the Liquid Retina XDR MacBook Pro. Apple: \"thinner and significantly lighter\", touch built into panel, Dynamic Island, new hinge.",
+      "thermal_adj": 0,
+      "thermal_note": "；同模具 M5 Pro 实测更吵，M5 Max 未单独实测",
+      "experience_adj": 0,
+      "experience_note": "新模具更轻更薄、OLED 画质与亮度更好、可触控；但亮度 ≤99% 时 240Hz PWM 频闪（Notebookcheck 实测），长时间看文档对频闪敏感者不友好"
+    },
+    {
+      "id": "mbp-16-proled-m5pro-18-20",
+      "product": "MacBook Pro",
+      "screen_in": 16,
+      "chassis": "PROLED 新模具（OLED）",
+      "release": "2026-10-28",
+      "sold_new": true,
+      "chip": "M5 Pro",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 20,
+      "memory_options": [
+        24,
+        48,
+        64
+      ],
+      "bandwidth_gbs": 307,
+      "ssd_options": [
+        1024,
+        2048,
+        4096
+      ],
+      "display": "PROLED XDR（串联 OLED，可触控） 16.3″ 3472×2266，最高 120Hz",
+      "weight_kg": 1.82,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s, genlock), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 3 external: 3x 6K@60Hz or 4K@165Hz, or 1x 8K@60Hz/5K@120Hz/4K@240Hz + 1x 5K@120Hz/4K@200Hz; DP 2.1",
+      "battery": "Up to 24h video / 17h web; 100Wh (99.6Wh rated)",
+      "gb6_single": 4246,
+      "gb6_multi": 28687,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=190，2026-12-06 统计；官方榜单未收录该芯片）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 27999,
+        "base_memory_gb": 24,
+        "base_ssd_gb": 1024,
+        "memory_add": {
+          "24": 0,
+          "48": 4500,
+          "64": 7500
+        },
+        "ssd_add": {
+          "1024": 0,
+          "2048": 3750,
+          "4096": 11250
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/proled-xdr-display/specs/",
+        "https://www.apple.com/newsroom/2026/10/apple-unveils-groundbreaking-macbook-pro-with-proled-xdr-display/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Pro"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Sold alongside (not replacing) the Liquid Retina XDR MacBook Pro. Apple: \"thinner and significantly lighter\", touch built into panel, Dynamic Island, new hinge.",
+      "experience_adj": 0,
+      "experience_note": "新模具更轻更薄、OLED 画质与亮度更好、可触控；但亮度 ≤99% 时 240Hz PWM 频闪（Notebookcheck 实测），长时间看文档对频闪敏感者不友好"
+    },
+    {
+      "id": "mbp-16-proled-m5max-18-32",
+      "product": "MacBook Pro",
+      "screen_in": 16,
+      "chassis": "PROLED 新模具（OLED）",
+      "release": "2026-10-28",
+      "sold_new": true,
+      "chip": "M5 Max",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 32,
+      "memory_options": [
+        36
+      ],
+      "bandwidth_gbs": 460,
+      "ssd_options": [
+        2048,
+        4096,
+        8192,
+        16384
+      ],
+      "display": "PROLED XDR（串联 OLED，可触控） 16.3″ 3472×2266，最高 120Hz",
+      "weight_kg": 1.84,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s, genlock), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 4 external: 4x 6K@60Hz or 4K@165Hz, or 2x 8K@60Hz/5K@120Hz/4K@240Hz; DP 2.1",
+      "battery": "Up to 22h video / 16h web; 100Wh",
+      "gb6_single": 4273,
+      "gb6_multi": 29581,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=292，2026-12-06 统计；官方榜单未收录该芯片）；混合 Mac Studio 与 MacBook Pro",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 38999,
+        "base_memory_gb": 36,
+        "base_ssd_gb": 2048,
+        "memory_add": {
+          "36": 0
+        },
+        "ssd_add": {
+          "2048": 0,
+          "4096": 7500,
+          "8192": 22500,
+          "16384": 52500
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/proled-xdr-display/specs/",
+        "https://www.apple.com/newsroom/2026/10/apple-unveils-groundbreaking-macbook-pro-with-proled-xdr-display/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Max"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Sold alongside (not replacing) the Liquid Retina XDR MacBook Pro. Apple: \"thinner and significantly lighter\", touch built into panel, Dynamic Island, new hinge. 36GB-only.",
+      "experience_adj": 0,
+      "experience_note": "新模具更轻更薄、OLED 画质与亮度更好、可触控；但亮度 ≤99% 时 240Hz PWM 频闪（Notebookcheck 实测），长时间看文档对频闪敏感者不友好"
+    },
+    {
+      "id": "mbp-16-proled-m5max-18-40",
+      "product": "MacBook Pro",
+      "screen_in": 16,
+      "chassis": "PROLED 新模具（OLED）",
+      "release": "2026-10-28",
+      "sold_new": true,
+      "chip": "M5 Max",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 40,
+      "memory_options": [
+        48,
+        64,
+        128
+      ],
+      "bandwidth_gbs": 614,
+      "ssd_options": [
+        2048,
+        4096,
+        8192,
+        16384
+      ],
+      "display": "PROLED XDR（串联 OLED，可触控） 16.3″ 3472×2266，最高 120Hz",
+      "weight_kg": 1.84,
+      "ports": "3x Thunderbolt 5 (USB-C, 120Gb/s, genlock), HDMI, SDXC, MagSafe 3, 3.5mm jack; Apple N1: Wi-Fi 7, BT 6, Thread",
+      "external_displays": "Up to 4 external: 4x 6K@60Hz or 4K@165Hz, or 2x 8K@60Hz/5K@120Hz/4K@240Hz; DP 2.1",
+      "battery": "Up to 22h video / 16h web; 100Wh",
+      "gb6_single": 4273,
+      "gb6_multi": 29581,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=292，2026-12-06 统计；官方榜单未收录该芯片）；混合 Mac Studio 与 MacBook Pro",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 43999,
+        "base_memory_gb": 48,
+        "base_ssd_gb": 2048,
+        "memory_add": {
+          "48": 0,
+          "64": 3000,
+          "128": 15000
+        },
+        "ssd_add": {
+          "2048": 0,
+          "4096": 7500,
+          "8192": 22500,
+          "16384": 52500
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/macbook-pro",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/macbook-pro/proled-xdr-display/specs/",
+        "https://www.apple.com/newsroom/2026/10/apple-unveils-groundbreaking-macbook-pro-with-proled-xdr-display/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Max"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Sold alongside (not replacing) the Liquid Retina XDR MacBook Pro. Apple: \"thinner and significantly lighter\", touch built into panel, Dynamic Island, new hinge.",
+      "experience_adj": 0,
+      "experience_note": "新模具更轻更薄、OLED 画质与亮度更好、可触控；但亮度 ≤99% 时 240Hz PWM 频闪（Notebookcheck 实测），长时间看文档对频闪敏感者不友好"
+    },
+    {
+      "id": "studio-m4max-14-32",
+      "product": "Mac Studio",
+      "screen_in": null,
+      "chassis": "Mac Studio 机身",
+      "release": "2025-03-05",
+      "sold_new": false,
+      "chip": "M4 Max",
+      "cpu_cores": 14,
+      "cpu_split": "10P+4E",
+      "gpu_cores": 32,
+      "memory_options": [
+        36
+      ],
+      "bandwidth_gbs": 410,
+      "ssd_options": [
+        512,
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "display": null,
+      "weight_kg": 2.74,
+      "ports": "Back: 4x Thunderbolt 5, 2x USB-A (5Gb/s), HDMI 2.1, 10Gb Ethernet, 3.5mm jack. Front: 2x USB-C (10Gb/s), SDXC (UHS-II). Wi-Fi 6E, BT 5.3. 480W max continuous",
+      "external_displays": "Up to 5: 4x 6K@60Hz TB + 1x 4K@144Hz HDMI",
+      "battery": null,
+      "gb6_single": 4018,
+      "gb6_multi": 23620,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": 6,
+      "power_max_w": 145,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/122211",
+        "https://www.apple.com/newsroom/2025/03/apple-unveils-new-mac-studio-the-most-powerful-mac-ever/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/",
+        "https://support.apple.com/en-us/102027"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Discontinued (replaced 2026-08-25). 48/64/128GB require 16C/40G."
+    },
+    {
+      "id": "studio-m4max-16-40",
+      "product": "Mac Studio",
+      "screen_in": null,
+      "chassis": "Mac Studio 机身",
+      "release": "2025-03-05",
+      "sold_new": false,
+      "chip": "M4 Max",
+      "cpu_cores": 16,
+      "cpu_split": "12P+4E",
+      "gpu_cores": 40,
+      "memory_options": [
+        48,
+        64,
+        128
+      ],
+      "bandwidth_gbs": 546,
+      "ssd_options": [
+        512,
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "display": null,
+      "weight_kg": 2.74,
+      "ports": "Back: 4x Thunderbolt 5, 2x USB-A (5Gb/s), HDMI 2.1, 10Gb Ethernet, 3.5mm jack. Front: 2x USB-C (10Gb/s), SDXC (UHS-II). Wi-Fi 6E, BT 5.3. 480W max continuous",
+      "external_displays": "Up to 5: 4x 6K@60Hz TB + 1x 4K@144Hz HDMI",
+      "battery": null,
+      "gb6_single": 4033,
+      "gb6_multi": 26222,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/122211",
+        "https://www.apple.com/newsroom/2025/03/apple-unveils-new-mac-studio-the-most-powerful-mac-ever/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "CPU split taken from MacBook Pro M4 Max support page (Studio page names only the core counts). Discontinued."
+    },
+    {
+      "id": "studio-m3ultra-28-60",
+      "product": "Mac Studio",
+      "screen_in": null,
+      "chassis": "Mac Studio 机身",
+      "release": "2025-03-05",
+      "sold_new": false,
+      "chip": "M3 Ultra",
+      "cpu_cores": 28,
+      "cpu_split": "20P+8E",
+      "gpu_cores": 60,
+      "memory_options": [
+        96,
+        256
+      ],
+      "bandwidth_gbs": 819,
+      "ssd_options": [
+        1024,
+        2048,
+        4096,
+        8192,
+        16384
+      ],
+      "display": null,
+      "weight_kg": 3.64,
+      "ports": "Back: 4x Thunderbolt 5, 2x USB-A (5Gb/s), HDMI 2.1, 10Gb Ethernet, 3.5mm jack. Front: 2x Thunderbolt 5, SDXC (UHS-II). Wi-Fi 6E, BT 5.3. 480W max continuous",
+      "external_displays": "Up to 8x 6K@60Hz or 4K@144Hz; or 4x 8K@60Hz/4K@240Hz",
+      "battery": null,
+      "gb6_single": 3213,
+      "gb6_multi": 26647,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/122211",
+        "https://www.apple.com/newsroom/2025/03/apple-unveils-new-mac-studio-the-most-powerful-mac-ever/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Current support page lists 96GB configurable to 256GB only; a 512GB option at launch was NOT re-verified. Discontinued."
+    },
+    {
+      "id": "studio-m3ultra-32-80",
+      "product": "Mac Studio",
+      "screen_in": null,
+      "chassis": "Mac Studio 机身",
+      "release": "2025-03-05",
+      "sold_new": false,
+      "chip": "M3 Ultra",
+      "cpu_cores": 32,
+      "cpu_split": null,
+      "gpu_cores": 80,
+      "memory_options": [
+        96,
+        256
+      ],
+      "bandwidth_gbs": 819,
+      "ssd_options": [
+        1024,
+        2048,
+        4096,
+        8192,
+        16384
+      ],
+      "display": null,
+      "weight_kg": 3.64,
+      "ports": "Back: 4x Thunderbolt 5, 2x USB-A (5Gb/s), HDMI 2.1, 10Gb Ethernet, 3.5mm jack. Front: 2x Thunderbolt 5, SDXC (UHS-II). Wi-Fi 6E, BT 5.3. 480W max continuous",
+      "external_displays": "Up to 8x 6K@60Hz or 4K@144Hz; or 4x 8K@60Hz/4K@240Hz",
+      "battery": null,
+      "gb6_single": 3202,
+      "gb6_multi": 27844,
+      "gb6_source": "Geekbench 6 官方 Mac 榜单均值（2026-07-08 存档，GB7 上线前最后一版）",
+      "power_idle_w": 9,
+      "power_max_w": 270,
+      "cn_price": null,
+      "sources": [
+        "https://support.apple.com/en-us/122211",
+        "https://www.apple.com/newsroom/2025/03/apple-unveils-new-mac-studio-the-most-powerful-mac-ever/",
+        "https://web.archive.org/web/20260708145243/https://browser.geekbench.com/mac-benchmarks/",
+        "https://support.apple.com/en-us/102027"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "CPU P/E split not stated on the fetched Apple page (null). Memory per current support page (96/256); launch-time 512GB not re-verified. Discontinued."
+    },
+    {
+      "id": "studio-m5max-18-32",
+      "product": "Mac Studio",
+      "screen_in": null,
+      "chassis": "Mac Studio 机身",
+      "release": "2026-08-25",
+      "sold_new": true,
+      "chip": "M5 Max",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 32,
+      "memory_options": [
+        36
+      ],
+      "bandwidth_gbs": 460,
+      "ssd_options": [
+        512,
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "display": null,
+      "weight_kg": 2.7,
+      "ports": "Back: 4x Thunderbolt 5 (genlock), 2x USB-A (5Gb/s), HDMI 2.1, 10Gb Ethernet, 3.5mm jack. Front: 2x USB-C (10Gb/s), SDXC (UHS-II). Apple N1: Wi-Fi 7, BT 6, Thread. 480W max continuous",
+      "external_displays": "Up to 5: 4x 6K@60Hz or 4K@165Hz + 1x 5K@60Hz HDMI; or 2x 8K@60Hz/5K@120Hz/4K@240Hz + 1x 5K@60Hz HDMI",
+      "battery": null,
+      "gb6_single": 4273,
+      "gb6_multi": 29581,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=292，2026-12-06 统计；官方榜单未收录该芯片）；混合 Mac Studio 与 MacBook Pro",
+      "power_idle_w": 7,
+      "power_max_w": 200,
+      "cn_price": {
+        "base_price": 19999,
+        "base_memory_gb": 36,
+        "base_ssd_gb": 512,
+        "memory_add": {
+          "36": 0
+        },
+        "ssd_add": {
+          "512": 0,
+          "1024": 2250,
+          "2048": 6000,
+          "4096": 13500,
+          "8192": 28500
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/mac-studio",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/mac-studio/specs/",
+        "https://www.apple.com/newsroom/2026/08/apple-introduces-new-mac-studio-with-m5-max-and-m5-ultra/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Max",
+        "https://support.apple.com/en-us/102027"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Standard model 36GB/512GB. 48/64/128GB require the 40-core GPU variant (CN store marks them as chip upgrades)."
+    },
+    {
+      "id": "studio-m5max-18-40",
+      "product": "Mac Studio",
+      "screen_in": null,
+      "chassis": "Mac Studio 机身",
+      "release": "2026-08-25",
+      "sold_new": true,
+      "chip": "M5 Max",
+      "cpu_cores": 18,
+      "cpu_split": "6 super + 12 performance",
+      "gpu_cores": 40,
+      "memory_options": [
+        48,
+        64,
+        128
+      ],
+      "bandwidth_gbs": 614,
+      "ssd_options": [
+        512,
+        1024,
+        2048,
+        4096,
+        8192
+      ],
+      "display": null,
+      "weight_kg": 2.7,
+      "ports": "Back: 4x Thunderbolt 5 (genlock), 2x USB-A (5Gb/s), HDMI 2.1, 10Gb Ethernet, 3.5mm jack. Front: 2x USB-C (10Gb/s), SDXC (UHS-II). Apple N1: Wi-Fi 7, BT 6, Thread. 480W max continuous",
+      "external_displays": "Up to 5: 4x 6K@60Hz or 4K@165Hz + 1x 5K@60Hz HDMI; or 2x 8K@60Hz/5K@120Hz/4K@240Hz + 1x 5K@60Hz HDMI",
+      "battery": null,
+      "gb6_single": 4273,
+      "gb6_multi": 29581,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=292，2026-12-06 统计；官方榜单未收录该芯片）；混合 Mac Studio 与 MacBook Pro",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 24499,
+        "base_memory_gb": 48,
+        "base_ssd_gb": 512,
+        "memory_add": {
+          "48": 0,
+          "64": 3000,
+          "128": 15000
+        },
+        "ssd_add": {
+          "512": 0,
+          "1024": 2250,
+          "2048": 6000,
+          "4096": 13500,
+          "8192": 28500
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/mac-studio",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/mac-studio/specs/",
+        "https://www.apple.com/newsroom/2026/08/apple-introduces-new-mac-studio-with-m5-max-and-m5-ultra/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Max"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "CTO chip."
+    },
+    {
+      "id": "studio-m5ultra-30-64",
+      "product": "Mac Studio",
+      "screen_in": null,
+      "chassis": "Mac Studio 机身",
+      "release": "2026-08-25",
+      "sold_new": true,
+      "chip": "M5 Ultra",
+      "cpu_cores": 30,
+      "cpu_split": "10 super + 20 performance",
+      "gpu_cores": 64,
+      "memory_options": [
+        96,
+        256
+      ],
+      "bandwidth_gbs": 1200,
+      "ssd_options": [
+        1024,
+        2048,
+        4096,
+        8192,
+        16384
+      ],
+      "display": null,
+      "weight_kg": 3.6,
+      "ports": "Back: 4x Thunderbolt 5 (genlock), 2x USB-A (5Gb/s), HDMI 2.1, 10Gb Ethernet, 3.5mm jack. Front: 2x Thunderbolt 5, SDXC (UHS-II). Apple N1: Wi-Fi 7, BT 6, Thread. 480W max continuous",
+      "external_displays": "Up to 8x 6K@60Hz or 4K@165Hz; or up to 4x 8K@60Hz/5K@120Hz/4K@240Hz",
+      "battery": null,
+      "gb6_single": 4278,
+      "gb6_multi": 36111,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=34，2026-12-06 统计；官方榜单未收录该芯片）",
+      "power_idle_w": null,
+      "power_max_w": null,
+      "cn_price": {
+        "base_price": 46999,
+        "base_memory_gb": 96,
+        "base_ssd_gb": 1024,
+        "memory_add": {
+          "96": 0,
+          "256": 30000
+        },
+        "ssd_add": {
+          "1024": 0,
+          "2048": 3750,
+          "4096": 11250,
+          "8192": 26250,
+          "16384": 56250
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/mac-studio",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/mac-studio/specs/",
+        "https://www.apple.com/newsroom/2026/08/apple-introduces-new-mac-studio-with-m5-max-and-m5-ultra/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Ultra"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "Apple states \"1.2TB/s\" bandwidth (recorded as 1200). 512GB requires 36C/80G (CN store)."
+    },
+    {
+      "id": "studio-m5ultra-36-80",
+      "product": "Mac Studio",
+      "screen_in": null,
+      "chassis": "Mac Studio 机身",
+      "release": "2026-08-25",
+      "sold_new": true,
+      "chip": "M5 Ultra",
+      "cpu_cores": 36,
+      "cpu_split": null,
+      "gpu_cores": 80,
+      "memory_options": [
+        96,
+        256,
+        512
+      ],
+      "bandwidth_gbs": 1200,
+      "ssd_options": [
+        1024,
+        2048,
+        4096,
+        8192,
+        16384
+      ],
+      "display": null,
+      "weight_kg": 3.6,
+      "ports": "Back: 4x Thunderbolt 5 (genlock), 2x USB-A (5Gb/s), HDMI 2.1, 10Gb Ethernet, 3.5mm jack. Front: 2x Thunderbolt 5, SDXC (UHS-II). Apple N1: Wi-Fi 7, BT 6, Thread. 480W max continuous",
+      "external_displays": "Up to 8x 6K@60Hz or 4K@165Hz; or up to 4x 8K@60Hz/5K@120Hz/4K@240Hz",
+      "battery": null,
+      "gb6_single": 4315,
+      "gb6_multi": 38142,
+      "gb6_source": "Geekbench 6 上传结果中位数（仅 macOS，n=49，2026-12-06 统计；官方榜单未收录该芯片）",
+      "power_idle_w": 9,
+      "power_max_w": 385,
+      "cn_price": {
+        "base_price": 56749,
+        "base_memory_gb": 96,
+        "base_ssd_gb": 1024,
+        "memory_add": {
+          "96": 0,
+          "256": 30000,
+          "512": 116250
+        },
+        "ssd_add": {
+          "1024": 0,
+          "2048": 3750,
+          "4096": 11250,
+          "8192": 26250,
+          "16384": 56250
+        },
+        "source": "https://www.apple.com.cn/shop/buy-mac/mac-studio",
+        "verified_at": "2026-12-06"
+      },
+      "sources": [
+        "https://www.apple.com/mac-studio/specs/",
+        "https://www.apple.com/newsroom/2026/08/apple-introduces-new-mac-studio-with-m5-max-and-m5-ultra/",
+        "https://browser.geekbench.com/v6/cpu/search?q=Apple+M5+Ultra",
+        "https://support.apple.com/en-us/102027"
+      ],
+      "verified_at": "2026-12-06",
+      "notes": "CPU split not stated on Apple page (null). 512GB config shipped \"late October\" 2026 per press release."
+    }
+  ],
+  "third_party": [
+    {
+      "product": "MacBook Pro 14/16 经典模具（M4、M5 代）",
+      "metric": "屏幕频闪",
+      "value": "14,880Hz 高频 PWM，各亮度恒定",
+      "condition": "示波器实测（M4 Pro 14/16、M5 Max 16 评测机）",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/Apple-MacBook-Pro-14-2024-review-The-M4-Pro-and-matte-display-are-massive-upgrades.914597.0.html"
+    },
+    {
+      "product": "MacBook Pro 14 PROLED 新模具",
+      "metric": "屏幕频闪",
+      "value": "亮度 ≤99% 时 240Hz PWM，调制幅度 56%；100% 亮度无频闪",
+      "condition": "M5 Pro 18C/20G 64GB，亮面 OLED",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/Amazing-OLED-panel-Apple-MacBook-Pro-14-PROLED-XDR-Review.1438048.0.html"
+    },
+    {
+      "product": "MacBook Pro 14 M6（经典模具）",
+      "metric": "屏幕频闪",
+      "value": "评测列为缺点「持续 PWM 频闪」，未给出频率",
+      "condition": "M6 12C/12G",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/Apple-MacBook-Pro-14-M6-Review-No-OLED-but-the-best-single-core-performance.1458776.0.html"
+    },
+    {
+      "product": "MacBook Pro 16 M4 Max",
+      "metric": "风扇噪音",
+      "value": "待机 24.1 dB(A)；自动模式最高约 42.2 dB(A)；高性能模式 54.7 dB(A)",
+      "condition": "16C/40G 48GB 1TB，麦克风距 15cm",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/Apple-MacBook-Pro-16-M4-Max-review-The-M4-Max-is-one-of-the-fastest-mobile-processors.929593.0.html"
+    },
+    {
+      "product": "MacBook Pro 16 M4 Max",
+      "metric": "持续性能",
+      "value": "Cinebench 2024 多核 30 分钟循环性能不降；CPU+GPU 同时满载封顶约 56W",
+      "condition": "自动 / 高性能模式",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/Apple-MacBook-Pro-16-M4-Max-review-The-M4-Max-is-one-of-the-fastest-mobile-processors.929593.0.html"
+    },
+    {
+      "product": "MacBook Pro 14 M4 Max",
+      "metric": "风扇噪音 / 持续性能",
+      "value": "未找到可信实测",
+      "condition": "—",
+      "source": "Notebookcheck（仅汇总外部评测）",
+      "url": "https://www.notebookcheck.net/Apple-MacBook-Pro-14-2024-M4-Max.919983.0.html"
+    },
+    {
+      "product": "MacBook Pro 14 M5 Max（经典模具）",
+      "metric": "持续性能",
+      "value": "Cinebench 2024 多核 30 分钟循环掉 24%；高性能模式 53.2 dB(A)",
+      "condition": "18C/40G 128GB，高性能模式",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/M5-Max-with-inconsistent-performance-and-throttling-issues-Apple-MacBook-Pro-14-Review.1246064.0.html"
+    },
+    {
+      "product": "MacBook Pro 16 M5 Max（经典模具）",
+      "metric": "风扇噪音",
+      "value": "自动 40.9 dB(A)，高性能 53.9 dB(A)；CPU 功耗稳定在约 70W",
+      "condition": "18C/40G 48GB 2TB",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/Apple-s-fastest-laptop-starts-to-show-its-age-Apple-MacBook-Pro-16-2026-M5-Max-Review.1250821.0.html"
+    },
+    {
+      "product": "MacBook Pro 14 PROLED M5 Pro",
+      "metric": "风扇噪音",
+      "value": "自动模式 44.6 dB(A)（经典模具约 41）；高性能 55.5 dB(A)",
+      "condition": "18C/20G 64GB，麦克风距 15cm",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/Amazing-OLED-panel-Apple-MacBook-Pro-14-PROLED-XDR-Review.1438048.0.html"
+    },
+    {
+      "product": "MacBook Pro 14 PROLED M5 Pro",
+      "metric": "持续性能",
+      "value": "Cinebench R15 多核循环平均为峰值 92.5%，有降频",
+      "condition": "75W PL2 / 42W PL1",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/Amazing-OLED-panel-Apple-MacBook-Pro-14-PROLED-XDR-Review.1438048.0.html"
+    },
+    {
+      "product": "MacBook Pro 14 M6（单风扇）",
+      "metric": "风扇噪音",
+      "value": "满载最高 49 dB(A)，比双风扇 M5 Pro 吵",
+      "condition": "M6 12C/12G",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/Apple-MacBook-Pro-14-M6-Review-No-OLED-but-the-best-single-core-performance.1458776.0.html"
+    },
+    {
+      "product": "MacBook Pro 14 M4 Pro",
+      "metric": "持续性能",
+      "value": "14 核 R15 循环平均为峰值 94.2%；12 核约掉 11%",
+      "condition": "自动模式（12 核为高性能模式）",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/Apple-MacBook-Pro-14-2024-M4-Pro-base-SKU-laptop-review-Who-needs-the-M4-Pro.932642.0.html"
+    },
+    {
+      "product": "Mac mini M4 Pro",
+      "metric": "风扇噪音",
+      "value": "待机即环境噪音 25.1 dB(A)；满载最高 46.1 dB(A)；风扇不停转",
+      "condition": "12C/16G 64GB 2TB",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/Apple-Mac-Mini-M4-Pro-review-The-compact-and-frugal-desktop-PC-with-top-performance-and-expensive-upgrades.946883.0.html"
+    },
+    {
+      "product": "Mac mini M4 Pro",
+      "metric": "整机功耗",
+      "value": "实测待机约 2.6W，满载最高 70.1W",
+      "condition": "12C/16G 64GB 2TB",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/Apple-Mac-Mini-M4-Pro-review-The-compact-and-frugal-desktop-PC-with-top-performance-and-expensive-upgrades.946883.0.html"
+    },
+    {
+      "product": "Mac mini M6",
+      "metric": "风扇噪音 / 持续性能",
+      "value": "待机 24.8 dB(A)，满载最高 41.7 dB(A)；R15 循环约保持峰值 99%（图表标题为推断）",
+      "condition": "M6 24GB 512GB",
+      "source": "Notebookcheck",
+      "url": "https://www.notebookcheck.net/Compact-powerhouse-with-the-2-nm-M6-SoC-Apple-Mac-mini-2026-Review.1401148.0.html"
+    },
+    {
+      "product": "Mac mini M5 Pro",
+      "metric": "持续性能 / 噪音",
+      "value": "连续 12 轮 x265 编码耗时漂移 3.5%，全程听不到风扇；无 dB 实测",
+      "condition": "18C/20G 48GB 1TB；评测者测试，非实验室测量",
+      "source": "Fstoppers",
+      "url": "https://fstoppers.com/gear/mac-mini-m5-pro-review-fast-silent-desktop-photo-and-video-work-904700"
+    }
+  ]
+}

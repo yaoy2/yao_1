@@ -16,6 +16,17 @@ from utils.home_theme import apply_home_theme
 
 TOOLS = [
     {
+        "title": "Mac 购机决策台",
+        "desc": "记录各渠道 Mac 报价，按云端 AI 与重度办公的真实需求评分排名，算清内存、硬盘、芯片升级值不值和要不要等价。",
+        "tag": "报价记录 · 需求评分 · 升级分析",
+        "created": "2026_12_06",
+        "page": "pages/36_37_mac_buyer.py",
+        "code": "M37",
+        "icon": "💻",
+        "accent": "cyan",
+        "section": "个人",
+    },
+    {
         "title": "本地文档查找",
         "desc": "用记得的事情或大意查找 GoogleDrive 文件，凭正文片段、页码和原件路径核对结果。查看本机查询与索引更新用法。",
         "tag": "自然语言 · 正文检索",
