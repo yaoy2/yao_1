@@ -677,9 +677,10 @@ def _scoring_notes(settings):
 
 
 def main():
-    st.set_page_config(page_title="M37 · Mac 购机决策台", page_icon="💻", layout="wide")
+    title = "MAC跟踪"
+    st.set_page_config(page_title=title, page_icon="💻", layout="wide")
     render_home_link()
-    st.title("M37 · Mac 购机决策台")
+    st.title(title)
     st.caption("按云端 AI + 重度办公的真实需求，给每台候选 Mac 打分，并告诉你加钱升级值不值、要不要等价格。评分是确定性规则，不调用任何 AI。")
     state = st.session_state
     if "m37_document" not in state:

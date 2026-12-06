@@ -16,7 +16,7 @@ from utils.home_theme import apply_home_theme
 
 TOOLS = [
     {
-        "title": "Mac 购机决策台",
+        "title": "MAC跟踪",
         "desc": "记录各渠道 Mac 报价，按云端 AI 与重度办公的真实需求评分排名，算清内存、硬盘、芯片升级值不值和要不要等价。",
         "tag": "报价记录 · 需求评分 · 升级分析",
         "created": "2026_12_06",
