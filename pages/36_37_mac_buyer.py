@@ -9,13 +9,14 @@ import streamlit as st
 from utils import mac_buyer as mac
 from utils import mac_buyer_engine as engine
 from utils import mac_buyer_sync as cloud
+from utils.mac_buyer_showcase import render_showcase
 from utils.ui_theme import render_home_link
 
 
 SEED_MESSAGE = "已载入 7 条初始报价（渠道、商品状态、模具、报价时刻未知），下次保存时一并写入私有库。"
 PRICE_KEY = "m37_price"
 PICK_TITLES = ("综合最优", "最低成本达标", "Mac mini 首选", "MacBook Pro 首选")
-TAB_NAMES = ("记报价", "推荐排名", "升级值不值", "价格走势", "内存估算", "报价管理", "规格与评分说明")
+TAB_NAMES = ("报价展示", "记报价", "升级值不值", "价格走势", "内存估算", "报价管理", "规格与评分说明")
 STORAGE_OPTIONS = (256, 512, 1024, 2048, 4096, 8192)
 TEXT_LABELS = {"warranty": "保修", "shop": "店铺", "url": "商品链接", "terms": "优惠条件", "note": "备注"}
 QUOTE_LABELS = {
@@ -44,6 +45,8 @@ def _apply_cloud(result):
 
 def persist(new_document, message, retry=None):
     state = st.session_state
+    if state["m37_seed_pending"]:
+        new_document = mac.stamp_seed_import(new_document)
     result = cloud.save_document(new_document, state["m37_sha"], secrets=st.secrets)
     if result.get("conflict"):
         latest = cloud.load_document(secrets=st.secrets)
@@ -57,12 +60,14 @@ def persist(new_document, message, retry=None):
                     del state[key]
             state["m37_entry_error"] = "其他设备刚更新了报价账本，已重新读取最新数据，请重新操作。"
             return False
-        document, _ = mac.ensure_seed(latest["document"])
+        document, seeded = mac.ensure_seed(latest["document"])
         try:
             new_document = retry(document)
         except ValueError as error:
             state["m37_entry_error"] = str(error)
             return False
+        if seeded:
+            new_document = mac.stamp_seed_import(new_document)
         result = cloud.save_document(new_document, latest["sha"], secrets=st.secrets)
     if not result["ok"]:
         state["m37_entry_error"] = result["message"]
@@ -124,23 +129,6 @@ def _settings():
 
 def _beijing_label(stamp):
     return mac.parse_time(stamp).astimezone(mac.BEIJING).strftime("%Y-%m-%d %H:%M")
-
-
-def _top(document, rank_result, sim):
-    count = len(rank_result["ranked"]) + len(rank_result["excluded"])
-    picks = engine.picks(rank_result["ranked"], sim)
-    cards = [(title, picks[title]) for title in PICK_TITLES if title in picks]
-    if cards:
-        for column, (title, entry) in zip(st.columns(len(cards)), cards):
-            with column.container(border=True):
-                st.markdown(f"**{title}**")
-                st.write(entry["label"])
-                st.write(f"¥{entry['price']:,} · 综合 {entry['score']['overall']:.1f} 分")
-                st.caption(engine.buy_signal(entry))
-    else:
-        st.info("还没有符合条件的候选。先在「记报价」录入价格，或放宽筛选条件。")
-    st.caption(f"已记录 {count} 个配置"
-               f" · {len(document['quotes'])} 条报价 · 最近更新 {_beijing_label(document['updated_at'])}")
 
 
 def _core_label(cores):
@@ -348,8 +336,7 @@ def _why(entry, ranked, sim, settings):
     st.markdown(f"**下手建议：** {result['signal']}")
 
 
-def _ranking_tab(rank_result, sim, settings):
-    ranked = rank_result["ranked"]
+def _ranking_details(ranked, sim, settings):
     if ranked:
         scores = ("综合分", "适用度", "内存", "CPU", "体验", "SSD", "常驻", "价格分")
         _table(list(_ranking_rows(ranked)),
@@ -372,12 +359,20 @@ def _ranking_tab(rank_result, sim, settings):
                                                 alt.Tooltip(f"{dimension}:Q", format=".1f")],
             )
             column.altair_chart(chart, width="stretch")
-    with st.expander("未进入排名的配置"):
-        excluded = rank_result["excluded"]
-        if excluded:
-            _table([{"配置": item["label"], "原因": item["excluded"]} for item in excluded])
-        else:
-            st.caption("没有被筛除的配置。")
+
+
+def _showcase_tab(document, rank_result, sim, settings, seed_pending):
+    ranked = rank_result["ranked"]
+    count = len(ranked) + len(rank_result["excluded"])
+    if not count:
+        st.info("还没有报价。请在「记报价」录入第一条。")
+        return
+    st.caption(f"{count} 个配置 · {len(document['quotes'])} 条报价")
+    picks = engine.picks(ranked, sim)
+    st.html(render_showcase(rank_result, {title: picks[title] for title in PICK_TITLES if title in picks}, seed_pending))
+    if ranked:
+        with st.expander("评分明细与推荐理由"):
+            _ranking_details(ranked, sim, settings)
 
 
 def _upgrade_tab(rank_result, settings):
@@ -482,12 +477,12 @@ def _sim_tab(sim):
     st.caption("以上是估算，不是实机测试。macOS 会压缩内存、回收缓存，实际『已用内存』读数会与此不同。买机后可以对照活动监视器的内存压力和交换用量，回来调整这些参数。")
 
 
-def _quote_rows(quotes):
+def _quote_rows(quotes, seed_pending=False):
     sources = {"seed": "初始报价", "manual": "手动记录", "import": "导入"}
     for quote in quotes:
         yield {
             **{label: quote[field] for field, label in QUOTE_LABELS.items()},
-            "报价时间": mac.quote_time_label(quote), "记录时间": _beijing_label(quote["created_at"]),
+            "报价时间": mac.quote_time_label(quote), "记录时间": mac.recorded_time_label(quote, seed_pending),
             "更新时间": _beijing_label(quote["updated_at"]), "记录来源": sources[quote["source"]],
         }
 
@@ -513,8 +508,8 @@ def _excel_export(frame):
     return target.getvalue()
 
 
-def _quote_exports(document):
-    frame = pd.DataFrame(_quote_rows(document["quotes"]), columns=QUOTE_LABELS.values())
+def _quote_exports(document, seed_pending):
+    frame = pd.DataFrame(_quote_rows(document["quotes"], seed_pending), columns=QUOTE_LABELS.values())
     csv = frame.apply(lambda column: column.map(_csv_field)).to_csv(index=False).encode("utf-8-sig")
     name = f"M37_Mac报价_{mac.parse_time(mac.now()):%Y_%m_%d}"
     downloads = (
@@ -587,7 +582,7 @@ def _edit_form(quote, catalog):
     st.button("删除报价", disabled=not remove, key=prefix + "delete", on_click=_delete_quote, args=(quote_id,))
 
 
-def _management_tab(document, catalog):
+def _management_tab(document, catalog, seed_pending):
     groups = mac.group_quotes(document, catalog)
     if groups:
         options = [None, *sorted(groups, key=mac.config_label)]
@@ -595,7 +590,7 @@ def _management_tab(document, catalog):
         key = st.selectbox("按配置筛选", options, format_func=lambda key: "全部配置" if key is None else mac.config_label(key),
                            key="m37_manage_filter")
         quotes = sorted(document["quotes"] if key is None else groups[key], key=mac.quote_time, reverse=True)
-        _table(list(_quote_rows(quotes)), QUOTE_LABELS.values())
+        _table(list(_quote_rows(quotes, seed_pending)), QUOTE_LABELS.values())
         by_id = {quote["id"]: quote for quote in quotes}
         _choice("m37_manage_quote", list(by_id))
         selected = st.selectbox("选择报价", list(by_id), format_func=lambda qid: _quote_label(by_id[qid]),
@@ -604,7 +599,7 @@ def _management_tab(document, catalog):
             _edit_form(by_id[selected], catalog)
     else:
         st.info("还没有报价记录。")
-    _quote_exports(document)
+    _quote_exports(document, seed_pending)
 
 
 def _catalog_tab(catalog):
@@ -714,14 +709,12 @@ def main():
     sim = engine.simulate({name: state.get(f"m37_sim_{name}", default)
                            for name, default in engine.SIM_DEFAULTS.items()})
     rank_result = engine.rank(document, catalog, settings, sim, at)
-    _top(document, rank_result, sim)
-
-    entry, ranking, upgrade, history, memory, management, specs = st.tabs(TAB_NAMES)
+    showcase, entry, upgrade, history, memory, management, specs = st.tabs(TAB_NAMES)
+    with showcase:
+        _showcase_tab(document, rank_result, sim, settings, state["m37_seed_pending"])
     with entry:
         _quick_entry(catalog, settings, sim)
         _custom_entry(catalog, settings, sim)
-    with ranking:
-        _ranking_tab(rank_result, sim, settings)
     with upgrade:
         _upgrade_tab(rank_result, settings)
     with history:
@@ -729,7 +722,7 @@ def main():
     with memory:
         _sim_tab(sim)
     with management:
-        _management_tab(document, catalog)
+        _management_tab(document, catalog, state["m37_seed_pending"])
     with specs:
         _catalog_tab(catalog)
         _scoring_notes(settings)

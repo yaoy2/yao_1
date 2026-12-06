@@ -201,6 +201,18 @@ def ensure_seed(document=None, at=None):
     return _commit(document, document["quotes"] + seeded, stamp, seed_imported=True), True
 
 
+def stamp_seed_import(document, at=None):
+    """Replace placeholder creation times when the initial quotes are first saved."""
+    stamp = at or now()
+    quotes = deepcopy(document["quotes"])
+    for quote in quotes:
+        if quote["source"] == "seed" and quote["created_at"] == SEED_AT:
+            quote["created_at"] = stamp
+            if parse_time(quote["updated_at"]) < parse_time(stamp):
+                quote["updated_at"] = stamp
+    return validate_document({**document, "quotes": quotes})
+
+
 def check_transition(before, after):
     """Saves must move forward from the copy the page loaded."""
     validate_document(after)
@@ -518,13 +530,21 @@ def official_price(catalog, key):
 # ---------------------------------------------------------------- statistics
 
 def quote_time(quote):
-    return parse_time(quote["quoted_at"] or quote["created_at"])
+    fallback = SEED_AT if quote["source"] == "seed" else quote["created_at"]
+    return parse_time(quote["quoted_at"] or fallback)
 
 
 def quote_time_label(quote):
     moment = quote_time(quote).astimezone(BEIJING)
     if quote["quoted_at"] is None:
         return f"{moment:%Y-%m-%d}（时刻未知）"
+    return f"{moment:%Y-%m-%d %H:%M}"
+
+
+def recorded_time_label(quote, seed_pending=False):
+    if quote["source"] == "seed" and quote["created_at"] == SEED_AT:
+        return "待入库" if seed_pending else "时间未知"
+    moment = parse_time(quote["created_at"]).astimezone(BEIJING)
     return f"{moment:%Y-%m-%d %H:%M}"
 
 

@@ -280,7 +280,8 @@ def build_candidates(document, catalog, settings, at):
         candidates.append({
             "key": key, "label": mac.config_label(key), "product": key.product, "screen_in": key.screen_in,
             "chip": key.chip, "tier": mac.chip_tier(key.chip), "generation": mac.chip_generation(key.chip),
-            "memory_gb": key.memory_gb, "ssd_gb": key.ssd_gb, "stats": stats, "price": stats["price"],
+            "memory_gb": key.memory_gb, "ssd_gb": key.ssd_gb, "quotes": quotes,
+            "stats": stats, "price": stats["price"],
             "status": status, "reasons": reasons, "variant": variant, "estimated_cores": estimated,
             "chassis_inferred": raw.chassis != key.chassis, "verify_notes": verify_notes,
             "official_price": mac.official_price(catalog, key),
