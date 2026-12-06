@@ -199,7 +199,8 @@ def test_seed_fields_and_resolved_history_use_original_quotes():
     assert imported and not repeated and result == again and again["seed_imported"]
     assert len(again["quotes"]) == 7
     for quote in again["quotes"]:
-        assert all(quote[name] == "未知" for name in ("channel", "condition", "region", "warranty"))
+        assert all(quote[name] == "未知" for name in ("channel", "region", "warranty"))
+        assert quote["condition"] == "全新"
         assert quote["quoted_at"] is None and quote["chassis"] is None and quote["source"] == "seed"
         assert mac.quote_time_label(quote) == "2026-12-06（时刻未知）"
     starter, *middle, mbp14, mbp16 = again["quotes"]

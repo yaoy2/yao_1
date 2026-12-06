@@ -20,7 +20,8 @@ PRODUCTS = ("Mac mini", "MacBook Pro", "Mac Studio")
 MAIN_CHANNELS = ("拼多多", "京东")
 OTHER_CHANNELS = ("苹果官网", "天猫/淘宝", "闲鱼", "线下门店", "其他")
 CHANNELS = MAIN_CHANNELS + OTHER_CHANNELS + ("未知",)
-CONDITIONS = ("全新", "官翻", "二手", "未知")
+DEFAULT_CONDITION = "全新"
+CONDITIONS = (DEFAULT_CONDITION, "官翻", "二手", "未知")
 REGIONS = ("国行", "海外版", "未知")
 SOURCES = ("manual", "seed", "import")
 TEXT_FIELDS = ("warranty", "shop", "url", "terms", "note")
@@ -35,8 +36,7 @@ MIN_PRICE, MAX_PRICE = 1_000, 300_000
 MAX_TEXT = 2_000
 CHIP_PATTERN = r"M\d+( Pro| Max| Ultra)?"
 
-# Seven quotes the user supplied before the tool existed. Channel, condition,
-# warranty and quote time were not given, so they stay "未知" instead of guessed.
+# Seven quotes the user supplied before the tool existed.
 SEED_AT = "2026-12-06T00:00:00+08:00"
 SEED_NOTE = "初始报价（2026-12-06 记录，具体时刻未知）"
 SEED_QUOTES = (
@@ -152,8 +152,9 @@ def _clean_fields(fields):
 
 def new_quote(fields, at=None, source="manual"):
     stamp = at or now()
+    condition = "未知" if source == "import" else DEFAULT_CONDITION
     quote = {"id": uuid.uuid4().hex, "screen_in": None, "chassis": None, "cpu_cores": None, "gpu_cores": None,
-             "channel": "未知", "condition": "未知", "region": "未知",
+             "channel": "未知", "condition": condition, "region": "未知",
              "quoted_at": stamp, "created_at": stamp, "updated_at": stamp, "source": source}
     quote.update({field: "" for field in TEXT_FIELDS})
     quote.update(_clean_fields(fields))

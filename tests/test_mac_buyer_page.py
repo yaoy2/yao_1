@@ -172,13 +172,17 @@ def test_two_submissions_for_the_same_config_append_twice(monkeypatch, catalog):
     app, state = harness(monkeypatch, catalog)
     app.run()
     choose_initial_mini(app)
+    assert app.selectbox(key="m37_condition").value == "全新"
+    app.selectbox(key="m37_condition").set_value("二手")
     enter(app, 18000)
+    assert app.selectbox(key="m37_condition").value == "全新"
     enter(app, 17900)
     assert not app.exception and not app.error
     assert cloud.save_document.call_count == 2
     a, b = state["document"]["quotes"][-2:]
     assert mac.config_key(a) == mac.config_key(b) and a["id"] != b["id"]
     assert [a["price"], b["price"]] == [18000, 17900]
+    assert [a["condition"], b["condition"]] == ["二手", "全新"]
     assert a["created_at"] == b["created_at"] == AT
 
 
@@ -315,6 +319,8 @@ def test_simulator_reset_restores_all_widget_defaults(monkeypatch, catalog, capf
 def test_custom_form_records_unverified_entries_and_retains_partial_error(monkeypatch, catalog):
     app, state = harness(monkeypatch, catalog)
     app.run()
+    assert app.selectbox(key="m37_custom_condition").value == "全新"
+    app.selectbox(key="m37_custom_condition").set_value("官翻")
     app.text_input(key="m37_custom_chip").set_value("M99")
     app.number_input(key="m37_custom_price").set_value(12000)
     app.number_input(key="m37_custom_cpu").set_value(14)
@@ -326,4 +332,5 @@ def test_custom_form_records_unverified_entries_and_retains_partial_error(monkey
     assert not app.exception and not app.error
     quote = state["document"]["quotes"][-1]
     assert quote["chip"] == "M99" and quote["cpu_cores"] is None and quote["price"] == 12000
+    assert quote["condition"] == "官翻" and app.selectbox(key="m37_custom_condition").value == "全新"
     assert mac.verify_config(catalog, mac.config_key(quote))[0] == "待核实"

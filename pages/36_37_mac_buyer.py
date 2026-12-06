@@ -13,7 +13,7 @@ from utils.mac_buyer_showcase import render_showcase
 from utils.ui_theme import render_home_link
 
 
-SEED_MESSAGE = "已载入 7 条初始报价（渠道、商品状态、模具、报价时刻未知），下次保存时一并写入私有库。"
+SEED_MESSAGE = "已载入 7 条初始报价，下次保存时一并入库。"
 PRICE_KEY = "m37_price"
 PICK_TITLES = ("综合最优", "最低成本达标", "Mac mini 首选", "MacBook Pro 首选")
 TAB_NAMES = ("报价展示", "记报价", "升级值不值", "价格走势", "内存估算", "报价管理", "规格与评分说明")
@@ -136,10 +136,10 @@ def _core_label(cores):
 
 
 def _text_inputs(prefix, fields=None):
+    placeholders = {"shop": "例如品牌自营", "terms": "例如百亿补贴、国补、优惠券"}
     for field, label in TEXT_LABELS.items():
-        placeholder = "优惠券 / 国补 / 其他条件" if field == "terms" else None
         st.text_input(label, value=(fields or {}).get(field, ""), max_chars=mac.MAX_TEXT,
-                      placeholder=placeholder, key=prefix + field)
+                      placeholder=placeholders.get(field), key=prefix + field)
 
 
 def _submit_quote(catalog, settings, sim, is_manual=False):
@@ -164,11 +164,11 @@ def _submit_quote(catalog, settings, sim, is_manual=False):
     fields = {
         "product": product, "screen_in": screen, "chassis": chassis, "chip": state[prefix + "chip"].strip(),
         "cpu_cores": cpu, "gpu_cores": gpu, "memory_gb": state[prefix + "memory"], "ssd_gb": state[prefix + "ssd"],
-        "price": price, "channel": channel, "quoted_at": stamp,
+        "price": price, "channel": channel, "condition": state[prefix + "condition"], "quoted_at": stamp,
     }
     fields.update({field: state.get(prefix + field, "") for field in TEXT_LABELS})
     if not is_manual:
-        fields.update(condition=state["m37_condition"], region=state["m37_region"])
+        fields["region"] = state["m37_region"]
 
     before = state["m37_document"]
     quote = None
@@ -190,6 +190,7 @@ def _submit_quote(catalog, settings, sim, is_manual=False):
         new_ranking = engine.rank(state["m37_document"], catalog, settings, sim, stamp)["ranked"]
         state["m37_rank_flash"] = engine.top_change(old_ranking, new_ranking, settings)
         state[prefix + "price"] = None
+        state[prefix + "condition"] = mac.DEFAULT_CONDITION
 
 
 def _quick_entry(catalog, settings, sim):
@@ -249,10 +250,11 @@ def _quick_entry(catalog, settings, sim):
     channel = st.radio("价格来源", (*mac.MAIN_CHANNELS, "其他渠道"), horizontal=True, key="m37_channel")
     if channel == "其他渠道":
         st.selectbox("其他渠道", mac.OTHER_CHANNELS, key="m37_other_channel")
-    st.number_input("实际报价（元）", value=None, min_value=1000, max_value=300000, step=100,
-                    placeholder="例如 16496", key=PRICE_KEY)
+    price, condition = st.columns((2, 1))
+    price.number_input("实际报价（元）", value=None, min_value=1000, max_value=300000, step=100,
+                       placeholder="例如 16496", key=PRICE_KEY)
+    condition.selectbox("商品状态", mac.CONDITIONS, key="m37_condition")
     with st.expander("选填信息"):
-        st.selectbox("商品状态", mac.CONDITIONS, key="m37_condition")
         st.selectbox("版本", mac.REGIONS, key="m37_region")
         _text_inputs("m37_")
     st.button("记录报价并更新推荐", type="primary", key="m37_add", on_click=_submit_quote,
@@ -275,8 +277,11 @@ def _custom_entry(catalog, settings, sim):
             gpu.number_input("GPU 核心", min_value=4, max_value=128, value=None, step=1, key=prefix + "gpu")
             memory.number_input("内存", min_value=8, max_value=1024, value=24, step=1, key=prefix + "memory")
             storage.selectbox("SSD", STORAGE_OPTIONS, index=1, format_func=mac.format_storage, key=prefix + "ssd")
-            st.selectbox("渠道", mac.CHANNELS[:-1], key=prefix + "channel")
-            st.number_input("实际报价（元）", min_value=1000, max_value=300000, value=None, step=100, key=prefix + "price")
+            channel, price, condition = st.columns(3)
+            channel.selectbox("渠道", mac.CHANNELS[:-1], key=prefix + "channel")
+            price.number_input("实际报价（元）", min_value=1000, max_value=300000, value=None,
+                               step=100, key=prefix + "price")
+            condition.selectbox("商品状态", mac.CONDITIONS, key=prefix + "condition")
             st.text_input("备注", max_chars=mac.MAX_TEXT, key=prefix + "note")
             st.form_submit_button("记录未收录配置报价", on_click=_submit_quote, args=(catalog, settings, sim, True))
 
