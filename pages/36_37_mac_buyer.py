@@ -17,6 +17,8 @@ SEED_MESSAGE = "已载入 7 条初始报价，下次保存时一并入库。"
 PRICE_KEY = "m37_price"
 TAB_KEY = "m37_tab"
 REFRESH_KEY = "m37_refresh_app"
+DELETE_KEY = "m37_delete_ids"
+DELETE_CONFIRM_KEY = "m37_delete_confirm"
 PICK_TITLES = ("综合最优", "最低成本达标", "Mac mini 首选", "MacBook Pro 首选")
 TAB_NAMES = ("报价展示", "记报价", "升级值不值", "价格走势", "内存估算", "报价管理", "规格与评分说明")
 STORAGE_OPTIONS = (256, 512, 1024, 2048, 4096, 8192)
@@ -557,14 +559,42 @@ def _edit_quote(quote_id, prefix):
     persist(updated, "报价已修改。")
 
 
-def _delete_quote(quote_id):
+def _reset_delete_confirm():
+    st.session_state[DELETE_CONFIRM_KEY] = False
+
+
+def _delete_quotes(quote_ids):
     state = st.session_state
+
+    def remove(document):
+        return mac.delete_quotes(document, quote_ids)
+
     try:
-        document = mac.delete_quote(state["m37_document"], quote_id)
+        document = remove(state["m37_document"])
     except ValueError as error:
         state["m37_entry_error"] = str(error)
         return
-    persist(document, "报价已删除。")
+    # 按编号删除，其他设备刚改过账本时对最新账本重做一次即可。
+    if persist(document, f"已删除 {len(quote_ids)} 条报价。", retry=remove):
+        state[DELETE_KEY] = []
+        state[DELETE_CONFIRM_KEY] = False
+
+
+def _delete_row(quotes):
+    by_id = {quote["id"]: quote for quote in quotes}
+    state = st.session_state
+    # 切换配置筛选后，去掉已不在当前列表里的选择。
+    kept = [qid for qid in state.get(DELETE_KEY, []) if qid in by_id]
+    if kept != state.get(DELETE_KEY):
+        state[DELETE_KEY] = kept
+        state[DELETE_CONFIRM_KEY] = False
+    pick, confirm, action = st.columns((6, 1.3, 1.5), vertical_alignment="bottom")
+    chosen = pick.multiselect("删除报价", list(by_id), format_func=lambda qid: _quote_label(by_id[qid]),
+                              key=DELETE_KEY, on_change=_reset_delete_confirm,
+                              placeholder="选择要删除的报价，可直接输入价格或芯片搜索")
+    confirmed = confirm.checkbox("确认删除", key=DELETE_CONFIRM_KEY, disabled=not chosen)
+    action.button("删除选中报价", key="m37_delete", disabled=not (chosen and confirmed),
+                  on_click=_delete_quotes, args=(chosen,))
 
 
 def _edit_form(quote, catalog):
@@ -594,9 +624,6 @@ def _edit_form(quote, catalog):
         st.selectbox("CPU+GPU 核心", cores, index=cores.index(stored), format_func=_core_label, key=prefix + "cores")
         st.form_submit_button("保存修改", on_click=_edit_quote, args=(quote_id, prefix))
 
-    remove = st.checkbox("确认删除这条报价", key=prefix + "confirm")
-    st.button("删除报价", disabled=not remove, key=prefix + "delete", on_click=_delete_quote, args=(quote_id,))
-
 
 def _management_tab(document, catalog, seed_pending):
     groups = mac.group_quotes(document, catalog)
@@ -607,11 +634,12 @@ def _management_tab(document, catalog, seed_pending):
                            key="m37_manage_filter")
         quotes = sorted(document["quotes"] if key is None else groups[key], key=mac.quote_time, reverse=True)
         _table(list(_quote_rows(quotes, seed_pending)), QUOTE_LABELS.values())
+        _delete_row(quotes)
         by_id = {quote["id"]: quote for quote in quotes}
         _choice("m37_manage_quote", list(by_id))
         selected = st.selectbox("选择报价", list(by_id), format_func=lambda qid: _quote_label(by_id[qid]),
                                 key="m37_manage_quote")
-        with st.expander("编辑或删除选中的报价"):
+        with st.expander("编辑选中的报价"):
             _edit_form(by_id[selected], catalog)
     else:
         st.info("还没有报价记录。")

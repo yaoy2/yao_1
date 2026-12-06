@@ -227,13 +227,12 @@ def test_two_conflicts_keep_unsaved_price_and_display_error(monkeypatch, catalog
     assert app.number_input(key="m37_price").value == 18000
 
 
-def test_edit_seed_then_delete_requires_confirmation(monkeypatch, catalog):
+def test_edit_seed_saves_changes(monkeypatch, catalog):
     app, state = harness(monkeypatch, catalog)
     app.run()
     quote = app.session_state["m37_document"]["quotes"][0]
     app.selectbox(key="m37_manage_quote").set_value(quote["id"]).run()
     prefix = f"m37_edit_{quote['id']}_"
-    assert button(app, "删除报价").disabled
     app.date_input(key=prefix + "quoted_at").set_value(date(2026, 12, 5))
     app.selectbox(key=prefix + "channel").set_value("京东")
     app.selectbox(key=prefix + "cores").set_value((12, 16))
@@ -242,12 +241,29 @@ def test_edit_seed_then_delete_requires_confirmation(monkeypatch, catalog):
     saved = state["document"]["quotes"][0]
     assert (saved["channel"], saved["cpu_cores"], saved["gpu_cores"]) == ("京东", 12, 16)
     assert saved["quoted_at"] == "2026-12-05"
-    app.checkbox(key=prefix + "confirm").check().run()
-    assert not button(app, "删除报价").disabled
-    button(app, "删除报价").click().run()
-    assert not app.exception and not app.error
-    assert len(state["document"]["quotes"]) == 6
-    assert quote["id"] not in {item["id"] for item in state["document"]["quotes"]}
+
+
+def test_delete_row_needs_confirmation_and_removes_several_quotes(monkeypatch, catalog):
+    app, state = harness(monkeypatch, catalog)
+    seeded, _ = mac.ensure_seed(at=AT)
+    state.update(document=seeded, sha="a" * 40)
+    app.run()
+    quotes = seeded["quotes"]
+    cheap = next(quote for quote in quotes if quote["price"] == 7800)
+    other = quotes[-1]
+    assert any("¥7,800" in option for option in app.multiselect(key="m37_delete_ids").options)
+    assert button(app, "删除选中报价").disabled and app.checkbox(key="m37_delete_confirm").disabled
+    app.multiselect(key="m37_delete_ids").set_value([cheap["id"], other["id"]]).run()
+    assert button(app, "删除选中报价").disabled
+    app.checkbox(key="m37_delete_confirm").check().run()
+    state["conflicts"] = 1  # another device saved first; the delete replays on the latest ledger
+    button(app, "删除选中报价").click().run()
+    assert not app.exception and not app.error and cloud.save_document.call_count == 2
+    remaining = {item["id"] for item in state["document"]["quotes"]}
+    assert len(remaining) == 5 and not {cheap["id"], other["id"]} & remaining
+    assert "已删除 2 条报价。" in {item.value for item in app.success}
+    assert app.multiselect(key="m37_delete_ids").value == []
+    assert not app.checkbox(key="m37_delete_confirm").value
 
 
 def test_edit_conflict_reloads_form_without_replaying_stale_changes(monkeypatch, catalog):

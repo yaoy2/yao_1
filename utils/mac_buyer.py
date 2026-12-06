@@ -185,9 +185,11 @@ def update_quote(document, quote_id, changes, at=None):
     return _commit(document, quotes, at)
 
 
-def delete_quote(document, quote_id, at=None):
-    quotes = [quote for quote in document["quotes"] if quote["id"] != quote_id]
-    _require(len(quotes) == len(document["quotes"]) - 1, "没有找到这条报价，可能已被删除。")
+def delete_quotes(document, quote_ids, at=None):
+    """Remove the chosen quotes in one save; ids another device already removed are skipped."""
+    ids = set(quote_ids)
+    quotes = [quote for quote in document["quotes"] if quote["id"] not in ids]
+    _require(len(quotes) < len(document["quotes"]), "选中的报价已被删除。")
     return _commit(document, deepcopy(quotes), at)
 
 

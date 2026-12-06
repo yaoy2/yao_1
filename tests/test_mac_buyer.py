@@ -91,10 +91,12 @@ def test_roundtrip_and_duplicate_configuration_do_not_overwrite(catalog):
     assert [q["price"] for q in quotes] == [12000, 12500]
     assert len({q["id"] for q in quotes}) == 2
     edited = mac.update_quote(loaded, quotes[1]["id"], {"price": 11900}, AT)
-    deleted = mac.delete_quote(edited, quotes[0]["id"], AT)
+    deleted = mac.delete_quotes(edited, [quotes[0]["id"], "already-gone"], AT)
     assert [q["price"] for q in deleted["quotes"]] == [11900]
     assert deleted["revision"] == loaded["revision"] + 2
     assert quotes[1]["price"] == 12500
+    with pytest.raises(ValueError):
+        mac.delete_quotes(deleted, [quotes[0]["id"]], AT)
 
 
 @pytest.mark.parametrize("changes", [{"chassis": CLASSIC},
