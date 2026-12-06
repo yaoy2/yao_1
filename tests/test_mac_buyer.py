@@ -131,6 +131,13 @@ def test_history_uses_accepted_conditions_and_falls_back_only_for_statistics():
     assert (fallback["hist_low"], fallback["hist_high"], fallback["hist_avg"], fallback["change"]) == (5000, 11000, 8667, -6000)
 
 
+def test_date_only_quotes_stay_valid_for_the_last_calendar_day():
+    quote = document({"quoted_at": "2026-12-05"})["quotes"][0]
+    assert mac.quote_time_label(quote) == "2026-12-05"
+    assert not mac.config_stats([quote], "2026-12-12T21:00:00+08:00")["stale"]
+    assert mac.config_stats([quote], "2026-12-13T00:00:00+08:00")["stale"]
+
+
 def test_verification_prioritizes_confirmed_facts_and_never_mutates_catalog(catalog):
     snapshot = deepcopy(catalog)
     partial = mac.config_key(mac.new_quote(fields(product="MacBook Pro", screen_in=14, chip="M4 Max",

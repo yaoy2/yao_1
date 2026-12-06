@@ -54,7 +54,7 @@ def _quote_row(quote, best, seed_pending):
     row_class = ' class="m37-best"' if ranked_quote else ""
     price = f"¥{quote['price']:,}"
     price = f"<strong>{price}</strong><small>采用价</small>" if ranked_quote else price
-    condition = "状态未知" if quote["condition"] == "未知" else quote["condition"]
+    condition = "商品状态未填写" if quote["condition"] == "未知" else quote["condition"]
     source = f"{escape(quote['channel'])} <small>{escape(condition)}</small>"
     recorded_label = mac.recorded_time_label(quote, seed_pending)
     recorded = escape(recorded_label)

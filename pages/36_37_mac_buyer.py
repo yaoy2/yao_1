@@ -1,5 +1,5 @@
 """Streamlit entry point for M37."""
-from datetime import datetime, time
+from datetime import datetime
 from io import BytesIO
 
 import altair as alt
@@ -527,7 +527,10 @@ def _edit_quote(quote_id, prefix):
     document = state["m37_document"]
     quote = next(quote for quote in document["quotes"] if quote["id"] == quote_id)
     day = state[prefix + "quoted_at"]
-    stamp = datetime.combine(day, time(12), tzinfo=mac.BEIJING).isoformat(timespec="seconds") if day else None
+    stamp = day.isoformat() if day else None
+    if day and mac.quote_has_time(quote):
+        quoted = mac.quote_time(quote).astimezone(mac.BEIJING)
+        stamp = quote["quoted_at"] if day == quoted.date() else datetime.combine(day, quoted.timetz()).isoformat()
     cores = state[prefix + "cores"] or (None, None)
     changes = {field: state[prefix + field] for field in ("price", "channel", "condition", "region", *TEXT_LABELS)}
     changes.update(quoted_at=stamp, cpu_cores=cores[0], gpu_cores=cores[1])

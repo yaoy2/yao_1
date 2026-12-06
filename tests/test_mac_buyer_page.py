@@ -89,7 +89,7 @@ def test_showcase_orders_cards_by_recommendation_and_shows_every_saved_price(mon
         (fields(price=14000, channel="京东"), "2026-12-05T09:30:00+08:00"),
         (fields(price=15000, quoted_at="2026-12-04T10:40:00+08:00"), "2026-12-06T10:10:00+08:00"),
         (fields(price=11000, memory_gb=32), AT),
-        (fields(price=8000, memory_gb=24, condition="二手", channel="闲鱼"), AT),
+        (fields(price=8000, memory_gb=24, condition="二手", channel="闲鱼", quoted_at="2026-12-05"), AT),
     ):
         ledger, _ = mac.add_quote(ledger, row, at=saved_at)
     state.update(document=ledger, sha="a" * 40)
@@ -108,6 +108,7 @@ def test_showcase_orders_cards_by_recommendation_and_shows_every_saved_price(mon
     assert "2026-12-06 10:10" in rows[0].get_text() and "原报价 2026-12-04 10:40" in rows[0].get_text()
     assert "2026-12-05 09:30" in rows[1].get_text() and "原报价" not in rows[1].get_text()
     assert "¥8,000" in excluded.get_text() and "没有符合商品状态条件的报价" in excluded.get_text()
+    assert excluded.select_one(".m37-time small").get_text() == "原报价 2026-12-05"
 
 
 def test_price_history_shows_current_low_channel_spread_and_last_update(monkeypatch, catalog):
@@ -223,7 +224,7 @@ def test_edit_seed_then_delete_requires_confirmation(monkeypatch, catalog):
     assert not app.exception and not app.error
     saved = state["document"]["quotes"][0]
     assert (saved["channel"], saved["cpu_cores"], saved["gpu_cores"]) == ("京东", 12, 16)
-    assert saved["quoted_at"] == "2026-12-05T12:00:00+08:00"
+    assert saved["quoted_at"] == "2026-12-05"
     app.checkbox(key=prefix + "confirm").check().run()
     assert not button(app, "删除报价").disabled
     button(app, "删除报价").click().run()

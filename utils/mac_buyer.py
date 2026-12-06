@@ -534,10 +534,17 @@ def quote_time(quote):
     return parse_time(quote["quoted_at"] or fallback)
 
 
+def quote_has_time(quote):
+    stamp = quote["quoted_at"]
+    return stamp is not None and not _date(stamp)
+
+
 def quote_time_label(quote):
     moment = quote_time(quote).astimezone(BEIJING)
     if quote["quoted_at"] is None:
         return f"{moment:%Y-%m-%d}（时刻未知）"
+    if not quote_has_time(quote):
+        return f"{moment:%Y-%m-%d}"
     return f"{moment:%Y-%m-%d %H:%M}"
 
 
@@ -549,7 +556,10 @@ def recorded_time_label(quote, seed_pending=False):
 
 
 def age_days(quote, at):
-    return (parse_time(at) - quote_time(quote)).total_seconds() / 86400
+    current, quoted = parse_time(at), quote_time(quote)
+    if quote["quoted_at"] is not None and not quote_has_time(quote):
+        return (current.astimezone(BEIJING).date() - quoted.date()).days
+    return (current - quoted).total_seconds() / 86400
 
 
 def group_quotes(document, catalog):
@@ -583,7 +593,7 @@ def config_stats(quotes, at, valid_days=7, conditions=("全新", "未知")):
         if stale:
             flags.append(f"最近报价已超过 {valid_days} 天，可能过期")
         if best["condition"] == "未知":
-            flags.append("商品状态未知")
+            flags.append("商品状态未填写")
         if best["channel"] == "未知":
             flags.append("渠道未知")
         if best["quoted_at"] is None:
