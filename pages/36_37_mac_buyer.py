@@ -15,6 +15,8 @@ from utils.ui_theme import render_home_link
 
 SEED_MESSAGE = "已载入 7 条初始报价，下次保存时一并入库。"
 PRICE_KEY = "m37_price"
+TAB_KEY = "m37_tab"
+REFRESH_KEY = "m37_refresh_app"
 PICK_TITLES = ("综合最优", "最低成本达标", "Mac mini 首选", "MacBook Pro 首选")
 TAB_NAMES = ("报价展示", "记报价", "升级值不值", "价格走势", "内存估算", "报价管理", "规格与评分说明")
 STORAGE_OPTIONS = (256, 512, 1024, 2048, 4096, 8192)
@@ -144,6 +146,8 @@ def _text_inputs(prefix, fields=None):
 
 def _submit_quote(catalog, settings, sim, is_manual=False):
     state = st.session_state
+    # 保存结果和提示显示在整页顶部，记报价局部刷新后要再整页刷新一次。
+    state[REFRESH_KEY] = True
     prefix = "m37_custom_" if is_manual else "m37_"
     price = state[prefix + "price"]
     if price is None:
@@ -193,7 +197,11 @@ def _submit_quote(catalog, settings, sim, is_manual=False):
         state[prefix + "condition"] = mac.DEFAULT_CONDITION
 
 
+@st.fragment
 def _quick_entry(catalog, settings, sim):
+    # 选芯片、内存等只刷新本区域；点了记录按钮后才整页刷新，更新提示和推荐。
+    if st.session_state.pop(REFRESH_KEY, False):
+        st.rerun(scope="app")
     product = st.radio("产品", mac.PRODUCTS, horizontal=True, key="m37_product")
     screen = chassis = None
     if product == "MacBook Pro":
@@ -705,6 +713,8 @@ def main():
         st.error(f"规格库读取失败：{error}")
         st.stop()
 
+    # 本次已是整页刷新，记报价区域不必再触发一次。
+    state.pop(REFRESH_KEY, None)
     if state["m37_seed_pending"]:
         st.info(SEED_MESSAGE)
     for key, show in (("m37_entry_error", st.error), ("m37_flash", st.success), ("m37_rank_flash", st.info)):
@@ -718,7 +728,9 @@ def main():
     sim = engine.simulate({name: state.get(f"m37_sim_{name}", default)
                            for name, default in engine.SIM_DEFAULTS.items()})
     rank_result = engine.rank(document, catalog, settings, sim, at)
-    showcase, entry, upgrade, history, memory, management, specs = st.tabs(TAB_NAMES)
+    # 由服务端记住当前页签，整页刷新或顶部出现提示后仍停在原页签。
+    showcase, entry, upgrade, history, memory, management, specs = st.tabs(
+        TAB_NAMES, key=TAB_KEY, on_change="rerun")
     with showcase:
         _showcase_tab(document, rank_result, sim, settings, state["m37_seed_pending"])
     with entry:

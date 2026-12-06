@@ -186,6 +186,19 @@ def test_two_submissions_for_the_same_config_append_twice(monkeypatch, catalog):
     assert a["created_at"] == b["created_at"] == AT
 
 
+def test_entry_tab_stays_selected_while_choosing_and_after_saving(monkeypatch, catalog):
+    app, state = harness(monkeypatch, catalog)
+    app.session_state["m37_tab"] = "记报价"
+    app.run()
+    choose_initial_mini(app)
+    assert app.session_state["m37_tab"] == "记报价"
+    enter(app, 18000)
+    assert not app.exception and len(state["document"]["quotes"]) == 8
+    assert app.session_state["m37_tab"] == "记报价"
+    assert "m37_refresh_app" not in app.session_state
+    assert any("创新低" in item.value for item in app.success)
+
+
 def test_one_conflict_replays_append_against_latest_document(monkeypatch, catalog):
     app, state = harness(monkeypatch, catalog)
     app.run()
