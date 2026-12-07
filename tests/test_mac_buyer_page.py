@@ -111,6 +111,23 @@ def test_showcase_orders_cards_by_recommendation_and_shows_every_saved_price(mon
     assert excluded.select_one(".m37-time small").get_text() == "原报价 2026-12-05"
 
 
+def test_upgrades_reload_an_engine_cached_before_graphics_support(monkeypatch):
+    app, _ = harness(monkeypatch, mac.load_catalog())
+    monkeypatch.delattr(engine, "UPGRADE_EVALUATION_VERSION", raising=False)
+    monkeypatch.delattr(engine, "LIGHT_GRAPHICS")
+    monkeypatch.delattr(engine, "GRAPHICS_BENCHMARKS")
+    old_upgrade_pairs = Mock(side_effect=TypeError("legacy upgrade_pairs does not support graphics options"))
+    monkeypatch.setattr(engine, "upgrade_pairs", old_upgrade_pairs)
+
+    app.run()
+
+    assert not app.exception
+    assert "本地 Photoshop" in app.selectbox(key="m37_graphics_workload").options
+    assert any("兼顾作图结论" in item.value.columns for item in app.dataframe)
+    old_upgrade_pairs.assert_not_called()
+    cloud.save_document.assert_not_called()
+
+
 def test_upgrades_display_office_and_graphics_conclusions_side_by_side(monkeypatch):
     app, state = harness(monkeypatch, mac.load_catalog())
     quotes = document({"cpu_cores": 15, "gpu_cores": 16, "price": 15000}, {"price": 16400})

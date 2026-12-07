@@ -1,5 +1,6 @@
 """Streamlit entry point for M37."""
 from datetime import datetime
+from importlib import reload
 from io import BytesIO
 
 import altair as alt
@@ -11,6 +12,11 @@ from utils import mac_buyer_engine as engine
 from utils import mac_buyer_sync as cloud
 from utils.mac_buyer_showcase import render_showcase
 from utils.ui_theme import render_home_link
+
+
+# Cloud can rerun an updated page while its worker still holds the previous engine.
+if getattr(engine, "UPGRADE_EVALUATION_VERSION", 0) < 2:
+    engine = reload(engine)
 
 
 SEED_MESSAGE = "已载入 7 条初始报价，下次保存时一并入库。"
@@ -391,6 +397,9 @@ def _showcase_tab(document, rank_result, sim, settings, seed_pending):
 
 
 def _upgrade_tab(rank_result, settings):
+    if getattr(engine, "UPGRADE_EVALUATION_VERSION", 0) < 2:
+        st.info("升级评估正在更新，请刷新页面后重试。")
+        return
     st.caption("比较已记录报价中只差一项（内存、SSD、芯片、模具或形态）的配置。办公约值沿用当前评分权重。")
     workload_column, share_column = st.columns(2)
     workload = workload_column.selectbox("作图场景", (engine.LIGHT_GRAPHICS, *engine.GRAPHICS_BENCHMARKS),

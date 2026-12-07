@@ -584,3 +584,6 @@ def upgrade_pairs(priced, settings, *, graphics_workload=LIGHT_GRAPHICS, graphic
         rows.append(row)
     rows.sort(key=lambda row: (UPGRADE_KINDS.index(row["kind"]), row["from"], row["to"]))
     return rows
+
+
+UPGRADE_EVALUATION_VERSION = 2
