@@ -475,6 +475,19 @@ def top_change(before, after, settings):
 # ---------------------------------------------------------------- upgrade value
 
 UPGRADE_KINDS = ("内存", "SSD", "芯片", "模具", "笔记本 vs 台式")
+LIGHT_GRAPHICS = "日常图表 / 云端生图"
+GRAPHICS_BENCHMARKS = {
+    "本地 Photoshop": {
+        "label": "Puget Bench for Photoshop（Standard 综合分）",
+        "url": "https://www.pugetsystems.com/pugetbench/results/compare/Puget%20Bench%20for%20Photoshop/36/GPU/Apple%20M5%20Pro%2816%20Cores%29/Apple%20M5%20Pro%2820%20Cores%29/",
+        "scores": {("M5 Pro", 15, 16): 16554.29, ("M5 Pro", 18, 20): 17106.63},
+    },
+    "本地 Blender GPU 渲染": {
+        "label": "Blender Open Data（5.1.1，macOS GPU 中位数）",
+        "url": "https://opendata.blender.org/benchmarks/query/?blender_version=5.1.1&group_by=device_name&operating_system=macOS",
+        "scores": {("M5 Pro", 15, 16): 3775.62, ("M5 Pro", 18, 20): 4351.96},
+    },
+}
 
 
 def _upgrade_kind(a, b):
@@ -528,7 +541,24 @@ def verdict(cost, value):
     return "不值"
 
 
-def upgrade_pairs(priced, settings):
+def _graphics_upgrade(low, high, kind, row, workload, share):
+    if workload == LIGHT_GRAPHICS or share == 0 or kind in ("内存", "SSD"):
+        return None, row["gain_yuan"], row["verdict"]
+
+    scores = GRAPHICS_BENCHMARKS[workload]["scores"]
+    left, right = low["key"], high["key"]
+    before = scores.get((left.chip, left.cpu_cores, left.gpu_cores))
+    after = scores.get((right.chip, right.cpu_cores, right.gpu_cores))
+    if kind != "芯片" or before is None or after is None:
+        return None, None, "缺少对照跑分"
+
+    uplift = after / before - 1
+    office_value = row["gain_yuan"]
+    value = None if office_value is None else office_value * (1 - share) + low["price"] * uplift * share
+    return uplift, value, verdict(row["cost"], value)
+
+
+def upgrade_pairs(priced, settings, *, graphics_workload=LIGHT_GRAPHICS, graphics_share=0.5):
     rows = []
     for a, b in combinations(priced, 2):
         kind = _upgrade_kind(a, b)
@@ -548,6 +578,9 @@ def upgrade_pairs(priced, settings):
                 row["plus"] += "（台式机也可外接 SSD 扩容）"
         else:
             row["per_unit"] = ""
+        row["graphics_uplift"], row["graphics_gain_yuan"], row["graphics_verdict"] = _graphics_upgrade(
+            low, high, kind, row, graphics_workload, graphics_share
+        )
         rows.append(row)
     rows.sort(key=lambda row: (UPGRADE_KINDS.index(row["kind"]), row["from"], row["to"]))
     return rows

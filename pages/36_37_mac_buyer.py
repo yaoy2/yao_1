@@ -391,16 +391,32 @@ def _showcase_tab(document, rank_result, sim, settings, seed_pending):
 
 
 def _upgrade_tab(rank_result, settings):
-    st.caption("只比较你记录过的报价中只差一项（内存、SSD、芯片、模具或笔记本/台式）的配置；『约值』= 这次升级带来的需求分提升按当前权重折算成的金额。")
-    pairs = engine.upgrade_pairs(rank_result["priced"], settings)
+    st.caption("比较已记录报价中只差一项（内存、SSD、芯片、模具或形态）的配置。办公约值沿用当前评分权重。")
+    workload_column, share_column = st.columns(2)
+    workload = workload_column.selectbox("作图场景", (engine.LIGHT_GRAPHICS, *engine.GRAPHICS_BENCHMARKS),
+                                         key="m37_graphics_workload")
+    benchmark = engine.GRAPHICS_BENCHMARKS.get(workload)
+    share = 0.0
+    if benchmark:
+        share = share_column.slider("本地作图在购机决策中的比重（%）", 0, 100, 50, step=10,
+                                    key="m37_graphics_share") / 100
+        st.caption("作图情景约值按办公与作图比重合计。作图部分按原配置价格 × 跑分变化估算。"
+                   "内存和 SSD 沿用办公约值，大图、图层或缓存的额外容量收益未计入。")
+        st.caption(f"参考跑分覆盖 M5 Pro 15+16 与 18+20。公开样本的内存、机型和系统版本可能不同。"
+                   f" [{benchmark['label']}]({benchmark['url']})")
+    else:
+        st.caption("常规办公图表、网页可视化和云端生图按办公约值评估。")
+    pairs = engine.upgrade_pairs(rank_result["priced"], settings, graphics_workload=workload, graphics_share=share)
     if not pairs:
         st.info("需要两条只差一项（内存、SSD、芯片、模具或形态）的报价才能比较。")
         return
     _table([{
         "类型": row["kind"], "从": row["from"], "到": row["to"], "多花": f"¥{row['cost']:,}",
-        "增幅": f"{row['pct']:+.1%}", "单价": row["per_unit"],
-        "按你的需求约值": f"¥{row['gain_yuan']:,.0f}" if row["gain_yuan"] is not None else "—",
-        "结论": row["verdict"], "换来": row["plus"], "失去": row["minus"],
+        "增幅": f"{row['pct']:+.1%}", "办公结论": row["verdict"], "兼顾作图结论": row["graphics_verdict"],
+        "办公约值": f"¥{row['gain_yuan']:,.0f}" if row["gain_yuan"] is not None else "—",
+        "兼顾作图约值": f"¥{row['graphics_gain_yuan']:,.0f}" if row["graphics_gain_yuan"] is not None else "—",
+        "作图跑分变化": f"{row['graphics_uplift']:+.1%}" if row["graphics_uplift"] is not None else "—",
+        "单价": row["per_unit"], "办公换来": row["plus"], "办公失去": row["minus"],
     } for row in pairs])
 
 
@@ -709,6 +725,7 @@ def _scoring_notes(settings):
 - 典型内存是系统与各应用常态用量之和。峰值计入各应用额外用量的 60%，再加上所选本地模型的全部用量。
 - 长期峰值在当前峰值上预留 20%。推荐最低、推荐舒适、长期舒适分别按 85%、80%、80% 的内存填充率取可选档位。
 - GPU 核心和带宽用于辨认及展示规格。云端 AI 的模型推理由服务端处理，本机评分集中在办公、并发和交互负载。
+- 「升级值不值」可另外参考本地 Photoshop 或 Blender 的跑分与报价；推荐排名仍按办公需求评分。
 
 **价格与数据**
 

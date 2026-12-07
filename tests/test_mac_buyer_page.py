@@ -111,6 +111,27 @@ def test_showcase_orders_cards_by_recommendation_and_shows_every_saved_price(mon
     assert excluded.select_one(".m37-time small").get_text() == "原报价 2026-12-05"
 
 
+def test_upgrades_display_office_and_graphics_conclusions_side_by_side(monkeypatch):
+    app, state = harness(monkeypatch, mac.load_catalog())
+    quotes = document({"cpu_cores": 15, "gpu_cores": 16, "price": 15000}, {"price": 16400})
+    state.update(document={**quotes, "seed_imported": True}, sha="a" * 40)
+    app.run()
+
+    def comparison():
+        assert not app.exception
+        table = next(item.value for item in app.dataframe if "兼顾作图结论" in item.value.columns)
+        return table.iloc[0]
+
+    assert comparison()["办公结论"] == comparison()["兼顾作图结论"] == "不值"
+    app.selectbox(key="m37_graphics_workload").set_value("本地 Photoshop").run()
+    assert comparison()["作图跑分变化"] == "+3.3%"
+    assert comparison()["兼顾作图结论"] == "不值"
+    app.selectbox(key="m37_graphics_workload").set_value("本地 Blender GPU 渲染").run()
+    assert comparison()["作图跑分变化"] == "+15.3%"
+    assert comparison()["办公结论"] == "不值" and comparison()["兼顾作图结论"] == "看情况"
+    cloud.save_document.assert_not_called()
+
+
 def test_price_history_shows_current_low_channel_spread_and_last_update(monkeypatch, catalog):
     app, state = harness(monkeypatch, catalog)
     quotes = document(

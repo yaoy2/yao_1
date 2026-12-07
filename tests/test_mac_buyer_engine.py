@@ -79,6 +79,35 @@ def test_same_laptop_spec_in_two_chassis_creates_distinct_candidates_and_upgrade
     assert row["cost"] == -1000 and "散热与 7×24 常驻" in row["minus"]
 
 
+def test_upgrade_graphics_uses_workload_and_share_without_changing_office_result():
+    doc = document({"cpu_cores": 15, "gpu_cores": 16, "price": 15000}, {"price": 16400})
+    candidates = rank(doc, mac.load_catalog())["priced"]
+    light, = engine.upgrade_pairs(candidates, DEFAULT)
+    photo, = engine.upgrade_pairs(candidates, DEFAULT, graphics_workload="本地 Photoshop")
+    render, = engine.upgrade_pairs(candidates, DEFAULT, graphics_workload="本地 Blender GPU 渲染")
+    render_only, = engine.upgrade_pairs(candidates, DEFAULT, graphics_workload="本地 Blender GPU 渲染", graphics_share=1)
+
+    for row in (light, photo, render, render_only):
+        assert row["gain_yuan"] == 0 and row["verdict"] == "不值"
+        assert row["cost"] == 1400
+    assert light["graphics_uplift"] is None and light["graphics_verdict"] == "不值"
+    assert photo["graphics_uplift"] == pytest.approx(0.0334, abs=0.0001)
+    assert photo["graphics_verdict"] == "不值"
+    assert render["graphics_uplift"] == pytest.approx(0.1526, abs=0.0001)
+    assert render["graphics_gain_yuan"] == pytest.approx(15000 * render["graphics_uplift"] / 2)
+    assert render["graphics_verdict"] == "看情况"
+    assert render_only["graphics_verdict"] == "值得"
+
+
+def test_graphics_needs_comparable_chip_benchmarks_and_keeps_memory_assessment(catalog):
+    doc = document({}, {"memory_gb": 64, "price": 19000},
+                   {"chip": "M4 Pro", "cpu_cores": 12, "gpu_cores": 16, "price": 12000})
+    rows = engine.upgrade_pairs(rank(doc, catalog)["priced"], DEFAULT, graphics_workload="本地 Photoshop")
+    memory, chip = rows
+    assert memory["graphics_gain_yuan"] == memory["gain_yuan"]
+    assert chip["graphics_gain_yuan"] is None and chip["graphics_verdict"] == "缺少对照跑分"
+
+
 def test_cpu_has_diminishing_returns_and_does_not_reward_gpu_or_bandwidth(catalog):
     pro = catalog["variants"][1]
     maxed = {**pro, "gb6_single": 4900, "gb6_multi": 40000}
