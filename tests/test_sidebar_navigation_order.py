@@ -26,7 +26,9 @@ def test_sidebar_pins_frequent_tools_before_other_modules():
     tools = _get_sidebar_tools(_load_homepage_tools())
     codes = [tool["code"] for tool in tools]
     assert codes[:4] == ["M15", "M14", "M08", "M06"]
-    assert codes[4:22] == ["M37", "M36", "M35", "M34", "M33", "M32", "M31", "M30", "M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21", "M20", "M19"]
+    assert codes[4:23] == ["M38", "M37", "M36", "M35", "M34", "M33", "M32", "M31", "M30", "M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21", "M20", "M19"]
+    assert tools[4]["page"] == "pages/37_38_dingtalk_radar.py"
+    assert tools[4]["section"] == "行政" and tools[4]["locked"] is True
     assert tools[codes.index("M37")]["page"] == "pages/36_37_mac_buyer.py"
     assert tools[codes.index("M37")]["section"] == "个人"
     assert "locked" not in tools[codes.index("M37")]

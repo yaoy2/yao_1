@@ -1,0 +1,117 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "operations",
+    "ignored_count",
+    "run_digest"
+  ],
+  "properties": {
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "matter_ref",
+          "direction",
+          "priority",
+          "person",
+          "conversation_id",
+          "conversation_name",
+          "title",
+          "summary",
+          "deadline",
+          "timeline_note",
+          "action_required",
+          "suspected_done",
+          "suspected_done_reason",
+          "source_message_ids",
+          "evidence_quote"
+        ],
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "create",
+              "update"
+            ]
+          },
+          "matter_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "incoming",
+              "outgoing",
+              "mutual"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "urgent"
+            ]
+          },
+          "person": {
+            "type": "string"
+          },
+          "conversation_id": {
+            "type": "string"
+          },
+          "conversation_name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timeline_note": {
+            "type": "string"
+          },
+          "action_required": {
+            "type": "boolean"
+          },
+          "suspected_done": {
+            "type": "boolean"
+          },
+          "suspected_done_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_message_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evidence_quote": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ignored_count": {
+      "type": "integer"
+    },
+    "run_digest": {
+      "type": "string"
+    }
+  }
+}

@@ -16,6 +16,18 @@ from utils.home_theme import apply_home_theme
 
 TOOLS = [
     {
+        "title": "钉钉事项雷达",
+        "desc": "跟踪钉钉对话中的待办、回复与追问，核对原文依据并管理事项进展。",
+        "tag": "事项跟踪 · 进展 · 原文依据",
+        "created": "2026_12_08",
+        "page": "pages/37_38_dingtalk_radar.py",
+        "code": "M38",
+        "icon": "📡",
+        "accent": "cyan",
+        "locked": True,
+        "section": "行政",
+    },
+    {
         "title": "MAC跟踪",
         "desc": "记录各渠道 Mac 报价，按云端 AI 与重度办公的真实需求评分排名，算清内存、硬盘、芯片升级值不值和要不要等价。",
         "tag": "报价记录 · 需求评分 · 升级分析",

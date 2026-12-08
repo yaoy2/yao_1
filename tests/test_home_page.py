@@ -76,7 +76,10 @@ class HomePageTest(unittest.TestCase):
         by_code = {tool["code"]: tool for tool in tools}
         codes = [tool["code"] for tool in tools]
 
-        self.assertEqual(["M35", "M34", "M33", "M32", "M31", "M30", "M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21", "M20", "M19"], codes[:16])
+        self.assertEqual(["M38", "M37", "M36", "M35", "M34", "M33", "M32", "M31", "M30", "M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21", "M20", "M19"], codes[:19])
+        self.assertEqual("pages/37_38_dingtalk_radar.py", by_code["M38"]["page"])
+        self.assertEqual("钉钉事项雷达", by_code["M38"]["title"])
+        self.assertTrue(by_code["M38"]["locked"])
         self.assertEqual("pages/34_35_market_review_calendar.py", by_code["M35"]["page"])
         self.assertEqual("市场复盘日志", by_code["M35"]["title"])
         self.assertTrue(by_code["M35"]["locked"])
@@ -125,7 +128,7 @@ class HomePageTest(unittest.TestCase):
         blocked_codes = {tool["code"] for tool in tools if tool.get("blocked")}
         self.assertEqual({"M01", "M02", "M03", "M04", "M05", "M11", "M13", "M16", "M17", "M24"}, blocked_codes)
         self.assertEqual("M01", tools[-1]["code"])
-        self.assertEqual(34, len(tools))
+        self.assertEqual(37, len(tools))
 
     def test_homepage_sections_match_approved_apple_nav(self):
         _page_source, namespace = load_homepage_bits()
@@ -158,10 +161,10 @@ class HomePageTest(unittest.TestCase):
         admin_codes = [tool["code"] for tool in namespace["tools_for_section"](tools, "行政")]
         teaching_codes = [tool["code"] for tool in namespace["tools_for_section"](tools, "教学")]
         archived_codes = [tool["code"] for tool in namespace["tools_for_section"](tools, "archived")]
-        self.assertEqual(["M34", "M31", "M30", "M25", "M20", "M15", "M14", "M08", "M06"], admin_codes)
+        self.assertEqual(["M38", "M34", "M31", "M30", "M25", "M20", "M15", "M14", "M08", "M06"], admin_codes)
         self.assertEqual(["M18"], teaching_codes)
         personal_codes = [tool["code"] for tool in namespace["tools_for_section"](tools, "个人")]
-        self.assertEqual(["M35", "M33", "M32"], personal_codes[:3])
+        self.assertEqual(["M37", "M36", "M35", "M33", "M32"], personal_codes[:5])
         self.assertIn("M13", archived_codes)
         self.assertNotIn("M20", archived_codes)
         self.assertIn("M24", archived_codes)
@@ -201,7 +204,7 @@ class HomePageTest(unittest.TestCase):
         page1_codes = [tool["code"] for tool in homepage_pages[0]]
         page2_codes = [tool["code"] for tool in homepage_pages[1]]
 
-        self.assertEqual(["M35", "M34", "M33", "M32", "M31", "M30", "M29", "M28", "M27", "M26", "M25"], codes[:11])
+        self.assertEqual(["M38", "M37", "M36", "M35", "M34", "M33", "M32", "M31", "M30", "M29", "M28", "M27", "M26", "M25"], codes[:14])
         self.assertEqual(codes[codes.index("M06") : codes.index("M06") + 6], ["M06", "M24", "M17", "M16", "M13", "M11"])
         self.assertTrue(tools[codes.index("M16")]["blocked"])
         self.assertTrue(tools[codes.index("M17")]["blocked"])
@@ -212,11 +215,12 @@ class HomePageTest(unittest.TestCase):
         self.assertNotIn("M13", page1_codes)
         self.assertNotIn("M16", page2_codes)
         self.assertNotIn("M17", page2_codes)
-        self.assertEqual(["M35", "M34", "M33", "M32", "M31", "M30", "M29", "M28", "M27"], page1_codes)
-        self.assertEqual(["M26", "M25", "M23", "M22", "M21", "M20", "M19", "M18", "M15"], page2_codes)
-        self.assertEqual(["M14", "M10", "M09", "M08", "M07", "M06", "M24", "M17", "M16"], [tool["code"] for tool in homepage_pages[2]])
-        self.assertEqual(["M13", "M11", "M05", "M04", "M03", "M02", "M01"], [tool["code"] for tool in homepage_pages[3]])
-        self.assertEqual(4, len(homepage_pages))
+        self.assertEqual(["M38", "M37", "M36", "M35", "M34", "M33", "M32", "M31", "M30"], page1_codes)
+        self.assertEqual(["M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21", "M20"], page2_codes)
+        self.assertEqual(["M19", "M18", "M15", "M14", "M10", "M09", "M08", "M07", "M06"], [tool["code"] for tool in homepage_pages[2]])
+        self.assertEqual(["M24", "M17", "M16", "M13", "M11", "M05", "M04", "M03", "M02"], [tool["code"] for tool in homepage_pages[3]])
+        self.assertEqual(["M01"], [tool["code"] for tool in homepage_pages[4]])
+        self.assertEqual(5, len(homepage_pages))
 
     def test_retired_grading_tools_show_crosses_in_homepage_entries(self):
         _page_source, namespace = load_homepage_bits()

@@ -37,6 +37,7 @@ CONVERSATION_LOG.md
 .local/newspaper/
 .local/whale_companion/
 .local/grok_qq_bridge/
+.local/dingtalk_radar/
 .sync-state/
 .pytest_cache/
 *.tmp
@@ -66,6 +67,8 @@ data/title_review_rules.json
 data/title_review_cases.json
 data/work_guides.json
 data/mac_buyer_quotes.json
+data/dingtalk_radar*.json
+data/dingtalk_radar_archive/
 data/market_review/
 data/grade_workbench/
 data/qq_robot_archive/

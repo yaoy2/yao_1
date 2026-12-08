@@ -1,0 +1,10 @@
+{
+  "dws_profile": "<corpId>:<userId>",
+  "self_user_id": "<userId>",
+  "self_names": [
+    "<本人钉钉显示姓名>"
+  ],
+  "machine_id": "<本机标识>",
+  "codex_model": null,
+  "codex_reasoning_effort": null
+}

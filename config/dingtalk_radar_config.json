@@ -1,0 +1,80 @@
+{
+  "codex_model": "gpt-6.2-sol",
+  "codex_reasoning_effort": "medium",
+  "codex_disabled_features": [
+    "shell_tool",
+    "hooks",
+    "apps",
+    "browser_use"
+  ],
+  "codex_timeout_seconds": 300,
+  "schedule": {
+    "start": "08:30",
+    "end": "18:30",
+    "interval_minutes": 30,
+    "reconcile": "21:30"
+  },
+  "safe_end_lag_seconds": 180,
+  "overlap_seconds": 1200,
+  "max_segment_hours": 6,
+  "min_split_minutes": 15,
+  "batch_max_messages": 200,
+  "batch_max_chars": 60000,
+  "heartbeat_max_interval_minutes": 60,
+  "stale_alert_minutes": 90,
+  "active_group_ttl_hours": 72,
+  "archive_after_days": 45,
+  "workday_calendar": {
+    "2026": {
+      "source": "国办发明电〔2025〕7号 https://big5.www.gov.cn/gate/big5/www.gov.cn/zhengce/zhengceku/202511/content_7047091.htm",
+      "holidays": [
+        "2026-01-01",
+        "2026-01-02",
+        "2026-01-03",
+        "2026-02-15",
+        "2026-02-16",
+        "2026-02-17",
+        "2026-02-18",
+        "2026-02-19",
+        "2026-02-20",
+        "2026-02-21",
+        "2026-02-22",
+        "2026-02-23",
+        "2026-04-04",
+        "2026-04-05",
+        "2026-04-06",
+        "2026-05-01",
+        "2026-05-02",
+        "2026-05-03",
+        "2026-05-04",
+        "2026-05-05",
+        "2026-06-19",
+        "2026-06-20",
+        "2026-06-21",
+        "2026-09-25",
+        "2026-09-26",
+        "2026-09-27",
+        "2026-10-01",
+        "2026-10-02",
+        "2026-10-03",
+        "2026-10-04",
+        "2026-10-05",
+        "2026-10-06",
+        "2026-10-07"
+      ],
+      "makeup_workdays": [
+        "2026-01-04",
+        "2026-02-14",
+        "2026-02-28",
+        "2026-05-09",
+        "2026-09-20",
+        "2026-10-10"
+      ]
+    },
+    "2027": {
+      "source": null,
+      "holidays": [],
+      "makeup_workdays": []
+    }
+  }
+}
