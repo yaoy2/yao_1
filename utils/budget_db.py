@@ -3,7 +3,6 @@ import os
 import math
 import re
 from datetime import datetime
-from openpyxl import Workbook
 
 DB_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "budget.db")
 BACKUP_MD_PATH = os.path.join(os.path.dirname(DB_PATH), "budget_ledger_backup.md")
@@ -333,6 +332,8 @@ def write_markdown_backup(records=None, path=None):
 
 
 def write_excel_backup(records=None, path=None):
+    from openpyxl import Workbook
+
     path = BACKUP_XLSX_PATH if path is None else path
     os.makedirs(os.path.dirname(path), exist_ok=True)
     records = _fetch_backup_records() if records is None else records

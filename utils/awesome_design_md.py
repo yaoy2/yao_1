@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+import streamlit as st
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = PROJECT_ROOT / "assets" / "awesome-design-md"
@@ -54,11 +56,26 @@ def discover_designs(root: Path = REPOSITORY_ROOT) -> list[dict[str, Any]]:
     if not design_root.is_dir():
         return []
 
-    records: list[dict[str, Any]] = []
+    folders = []
     for folder in sorted(design_root.iterdir(), key=lambda item: item.name.casefold()):
-        design_path = folder / "DESIGN.md"
-        if not folder.is_dir() or not design_path.is_file():
+        if not folder.is_dir():
             continue
+        try:
+            design_stat = (folder / "DESIGN.md").stat()
+            folder_stat = folder.stat()
+        except FileNotFoundError:
+            continue
+        if (folder / "DESIGN.md").is_file():
+            folders.append((str(folder), folder_stat.st_mtime_ns, design_stat.st_mtime_ns, design_stat.st_size))
+    return _discover_designs(tuple(folders))
+
+
+@st.cache_data(max_entries=4, show_spinner=False)
+def _discover_designs(folders):
+    records: list[dict[str, Any]] = []
+    for folder_name, _, _, _ in folders:
+        folder = Path(folder_name)
+        design_path = folder / "DESIGN.md"
         metadata, _body = split_frontmatter(design_path.read_text(encoding="utf-8"))
         readme_path = folder / "README.md"
         records.append(

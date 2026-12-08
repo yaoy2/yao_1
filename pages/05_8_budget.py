@@ -428,7 +428,8 @@ else:
 st.divider()
 
 
-def _to_excel_bytes(df):
+def _to_excel_bytes(records):
+    df = pd.DataFrame(records).rename(columns=COL_RENAME)
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         df.to_excel(writer, index=False, sheet_name="预算流水")
@@ -522,24 +523,24 @@ all_records = get_all_records()
 
 with ex_col1:
     if all_records:
-        df_all = pd.DataFrame(all_records).rename(columns=COL_RENAME)
         st.download_button(
             "📥 导出全部流水",
-            _to_excel_bytes(df_all),
+            data=lambda: _to_excel_bytes(all_records),
             file_name=f"预算流水_全部_{BUDGET_YEAR}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            on_click="ignore",
         )
     else:
         st.button("导出全部流水", disabled=True)
 
 with ex_col2:
     if records:
-        df_filt = pd.DataFrame(records).rename(columns=COL_RENAME)
         st.download_button(
             "📥 导出当前筛选结果",
-            _to_excel_bytes(df_filt),
+            data=lambda: _to_excel_bytes(records),
             file_name=f"预算流水_筛选_{BUDGET_YEAR}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            on_click="ignore",
         )
     else:
         st.button("导出当前筛选结果", disabled=True)

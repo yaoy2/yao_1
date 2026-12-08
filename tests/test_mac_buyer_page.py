@@ -62,7 +62,7 @@ def enter(app, price):
     return button(app, "记录报价并更新推荐").click().run()
 
 
-def test_first_load_seed_cards_and_all_tabs_render_without_a_write(monkeypatch, catalog):
+def test_first_load_seed_cards_and_tab_selection_do_not_write(monkeypatch, catalog):
     app, state = harness(monkeypatch, catalog)
     app.run()
     assert not app.exception and not app.error
@@ -76,6 +76,11 @@ def test_first_load_seed_cards_and_all_tabs_render_without_a_write(monkeypatch, 
     }
     assert len(cards.select("article")) == 7
     assert all("待入库" in cell.get_text() for cell in cards.select(".m37-time"))
+    assert len(app.get("vega_lite_chart")) == 2
+    assert not next(tab for tab in app.tabs if tab.label == "价格走势").metric
+    app.session_state["m37_tab"] = "价格走势"
+    app.run()
+    assert not app.exception
     assert len(app.get("vega_lite_chart")) == 3
     cloud.load_document.assert_called_once()
     cloud.save_document.assert_not_called()
@@ -119,6 +124,7 @@ def test_upgrades_reload_an_engine_cached_before_graphics_support(monkeypatch):
     old_upgrade_pairs = Mock(side_effect=TypeError("legacy upgrade_pairs does not support graphics options"))
     monkeypatch.setattr(engine, "upgrade_pairs", old_upgrade_pairs)
 
+    app.session_state["m37_tab"] = "升级值不值"
     app.run()
 
     assert not app.exception
@@ -132,6 +138,7 @@ def test_upgrades_display_office_and_graphics_conclusions_side_by_side(monkeypat
     app, state = harness(monkeypatch, mac.load_catalog())
     quotes = document({"cpu_cores": 15, "gpu_cores": 16, "price": 15000}, {"price": 16400})
     state.update(document={**quotes, "seed_imported": True}, sha="a" * 40)
+    app.session_state["m37_tab"] = "升级值不值"
     app.run()
 
     def comparison():
@@ -156,6 +163,7 @@ def test_price_history_shows_current_low_channel_spread_and_last_update(monkeypa
         {"price": 16000, "channel": "京东", "quoted_at": "2026-11-21T12:00:00+08:00"},
     )
     state.update(document={**quotes, "seed_imported": True}, sha="a" * 40)
+    app.session_state["m37_tab"] = "价格走势"
     app.run()
 
     assert not app.exception

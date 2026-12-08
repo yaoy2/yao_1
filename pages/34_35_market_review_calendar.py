@@ -859,27 +859,27 @@ def _render_entry_policies_tab(entry, policy_items, policy_index):
     with c1:
         st.caption(f"本篇复盘关联 {len(policy_items)} 条官方原文（发布日：{date_label}），以 `.md` + 索引双轨保存，随时可导出原版样式时间线 HTML。")
     with c2:
-        html_bytes = review.render_policy_timeline_html(
-            policy_items,
-            title="金融风险与稳市表态原文",
-            scope_note=scope or "通稿条目按官网发布时间排列。央行报告按发布日期列在当日末尾。",
-        ).encode("utf-8")
         st.download_button(
             "导出时间线 HTML",
-            data=html_bytes,
+            data=lambda: review.render_policy_timeline_html(
+                policy_items,
+                title="金融风险与稳市表态原文",
+                scope_note=scope or "通稿条目按官网发布时间排列。央行报告按发布日期列在当日末尾。",
+            ).encode("utf-8"),
             file_name=f"policy_timeline_{date_label}.html",
             mime="text/html; charset=utf-8",
             key=f"m35_dl_pol_html_{entry['date']}",
+            on_click="ignore",
             use_container_width=True,
         )
     with c3:
-        md_bytes = review.render_policy_day_markdown(date_label, policy_items, scope_note=scope).encode("utf-8")
         st.download_button(
             "导出原文 Markdown",
-            data=md_bytes,
+            data=lambda: review.render_policy_day_markdown(date_label, policy_items, scope_note=scope).encode("utf-8"),
             file_name=f"policy_quotes_{date_label}.md",
             mime="text/markdown; charset=utf-8",
             key=f"m35_dl_pol_md_{entry['date']}",
+            on_click="ignore",
             use_container_width=True,
         )
 
@@ -997,13 +997,13 @@ def _render_sources_tab(entry, verification_doc, policy_items):
                 unsafe_allow_html=True,
             )
 
-    md_bytes = review.export_entry_markdown(entry, verification_doc, policy_items=policy_items).encode("utf-8")
     st.download_button(
         f"下载 {entry['date']} 封存复盘（Markdown）",
-        data=md_bytes,
+        data=lambda: review.export_entry_markdown(entry, verification_doc, policy_items=policy_items).encode("utf-8"),
         file_name=f"market_review_{entry['date']}.md",
         mime="text/markdown; charset=utf-8",
         key=f"m35_dl_{entry['date']}",
+        on_click="ignore",
     )
 
 
@@ -1080,19 +1080,21 @@ def _render_policy_library_view(policy_index, index_doc):
         with dl_html_c:
             st.download_button(
                 "导出筛选时间线 HTML",
-                data=review.render_policy_timeline_html(matched, title=export_title).encode("utf-8"),
+                data=lambda: review.render_policy_timeline_html(matched, title=export_title).encode("utf-8"),
                 file_name="policy_timeline_export.html",
                 mime="text/html; charset=utf-8",
                 key="m35_pol_lib_dl_html",
+                on_click="ignore",
                 use_container_width=True,
             )
         with dl_md_c:
             st.download_button(
                 "导出筛选原文 Markdown",
-                data=review.render_policy_day_markdown("检索汇总", matched).encode("utf-8"),
+                data=lambda: review.render_policy_day_markdown("检索汇总", matched).encode("utf-8"),
                 file_name="policy_quotes_export.md",
                 mime="text/markdown; charset=utf-8",
                 key="m35_pol_lib_dl_md",
+                on_click="ignore",
                 use_container_width=True,
             )
 
@@ -1295,19 +1297,25 @@ def main():
             f"预测与回验 ({len(entry['payload'].get('predictions', []))})",
             f"专题深析 ({len(entry['payload'].get('special_sections', []))})",
             f"信息来源 ({len(entry['payload'].get('sources', []))})",
-        ])
-        with t_overview:
-            _render_overview_tab(entry["payload"])
-        with t_data:
-            _render_data_and_checks_tab(entry["payload"])
-        with t_policy:
-            _render_entry_policies_tab(entry, linked_policies, policy_index)
-        with t_pred:
-            _render_predictions_tab(entry, verification_doc)
-        with t_special:
-            _render_special_tab(entry["payload"])
-        with t_sources:
-            _render_sources_tab(entry, verification_doc, linked_policies)
+        ], key="m35_detail_tab", on_change="rerun")
+        if t_overview.open:
+            with t_overview:
+                _render_overview_tab(entry["payload"])
+        if t_data.open:
+            with t_data:
+                _render_data_and_checks_tab(entry["payload"])
+        if t_policy.open:
+            with t_policy:
+                _render_entry_policies_tab(entry, linked_policies, policy_index)
+        if t_pred.open:
+            with t_pred:
+                _render_predictions_tab(entry, verification_doc)
+        if t_special.open:
+            with t_special:
+                _render_special_tab(entry["payload"])
+        if t_sources.open:
+            with t_sources:
+                _render_sources_tab(entry, verification_doc, linked_policies)
 
 
 main()

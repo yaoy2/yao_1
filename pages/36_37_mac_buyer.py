@@ -3,7 +3,6 @@ from datetime import datetime
 from importlib import reload
 from io import BytesIO
 
-import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -359,6 +358,8 @@ def _why(entry, ranked, sim, settings):
 
 def _ranking_details(ranked, sim, settings):
     if ranked:
+        import altair as alt
+
         scores = ("综合分", "适用度", "内存", "CPU", "体验", "SSD", "常驻", "价格分")
         _table(list(_ranking_rows(ranked)),
                column_config={name: st.column_config.NumberColumn(format="%.1f") for name in scores})
@@ -453,6 +454,8 @@ def _history_tab(document, catalog, settings, at):
     spread.metric("渠道价差", f"¥{stats['channel_spread']:,}")
     updated.metric("最近更新", _beijing_label(stats["last_updated"]))
     st.caption("历史统计按设置中纳入的商品状态计算。没有符合状态的报价时显示全部记录的统计。")
+    import altair as alt
+
     history = pd.DataFrame([
         {"日期": mac.quote_time(quote).astimezone(mac.BEIJING).replace(tzinfo=None).isoformat(),
          "报价时间（北京时间）": mac.quote_time_label(quote), "价格（元）": quote["price"],
@@ -549,13 +552,18 @@ def _excel_export(frame):
 
 
 def _quote_exports(document, seed_pending):
-    frame = pd.DataFrame(_quote_rows(document["quotes"], seed_pending), columns=QUOTE_LABELS.values())
-    csv = frame.apply(lambda column: column.map(_csv_field)).to_csv(index=False).encode("utf-8-sig")
+    def quote_frame():
+        return pd.DataFrame(_quote_rows(document["quotes"], seed_pending), columns=QUOTE_LABELS.values())
+
+    def csv_export():
+        frame = quote_frame().apply(lambda column: column.map(_csv_field))
+        return frame.to_csv(index=False).encode("utf-8-sig")
+
     name = f"M37_Mac报价_{mac.parse_time(mac.now()):%Y_%m_%d}"
     downloads = (
-        ("导出 CSV", csv, ".csv", "text/csv"),
-        ("导出 Excel", _excel_export(frame), ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-        ("导出 JSON（完整备份）", mac.serialize(document).encode("utf-8"), ".json", "application/json"),
+        ("导出 CSV", csv_export, ".csv", "text/csv"),
+        ("导出 Excel", lambda: _excel_export(quote_frame()), ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        ("导出 JSON（完整备份）", lambda: mac.serialize(document).encode("utf-8"), ".json", "application/json"),
     )
     for column, (label, data, ext, mime) in zip(st.columns(3), downloads):
         column.download_button(label, data, name + ext, mime, key="m37_export_" + ext[1:], on_click="ignore")
@@ -790,17 +798,27 @@ def main():
     with entry:
         _quick_entry(catalog, settings, sim)
         _custom_entry(catalog, settings, sim)
-    with upgrade:
-        _upgrade_tab(rank_result, settings)
-    with history:
-        _history_tab(document, catalog, settings, at)
+    if upgrade.open:
+        with upgrade:
+            _upgrade_tab(rank_result, settings)
+    else:
+        for key in ("m37_graphics_workload", "m37_graphics_share"):
+            if key in state:
+                state[key] = state[key]
+    if history.open:
+        with history:
+            _history_tab(document, catalog, settings, at)
+    elif "m37_history_key" in state:
+        state["m37_history_key"] = state["m37_history_key"]
+    # Ranking and quote entry consume the simulator widget state on every run.
     with memory:
         _sim_tab(sim)
     with management:
         _management_tab(document, catalog, state["m37_seed_pending"])
-    with specs:
-        _catalog_tab(catalog)
-        _scoring_notes(settings)
+    if specs.open:
+        with specs:
+            _catalog_tab(catalog)
+            _scoring_notes(settings)
 
 
 main()

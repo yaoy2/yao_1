@@ -11,7 +11,7 @@ render_home_link()
 declare_history_reader()(key="history_reader", default=None)
 st.download_button(
     "下载两卷 HTML（可离线阅读）",
-    data=(FRONTEND / "index.html").read_bytes(),
+    data=(FRONTEND / "index.html").read_bytes,
     file_name="中国通史图读_周秦与楚汉.html",
     mime="text/html; charset=utf-8",
     on_click="ignore",

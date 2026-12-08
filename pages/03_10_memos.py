@@ -463,24 +463,23 @@ with st.container(border=True):
                                     st.rerun()
 
 st.markdown('<section class="export-strip">', unsafe_allow_html=True)
-export_records = web_memo_db.get_memos()
 export_format = st.radio("导出格式", ["Markdown", "PDF"], horizontal=True)
 if export_format == "Markdown":
-    export_data = web_memo_db.build_markdown_export(export_records).encode("utf-8")
     st.download_button(
         "导出全部",
-        data=export_data,
+        data=lambda: web_memo_db.build_markdown_export(records).encode("utf-8"),
         file_name=f"灵感便签盒_{date.today().isoformat()}.md",
         mime="text/markdown",
+        on_click="ignore",
         use_container_width=True,
     )
 else:
-    export_data = web_memo_db.build_pdf_export(export_records)
     st.download_button(
         "导出全部",
-        data=export_data,
+        data=lambda: web_memo_db.build_pdf_export(records),
         file_name=f"灵感便签盒_{date.today().isoformat()}.pdf",
         mime="application/pdf",
+        on_click="ignore",
         use_container_width=True,
     )
 st.markdown("</section>", unsafe_allow_html=True)

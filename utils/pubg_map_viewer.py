@@ -4,10 +4,13 @@ import base64
 from html import escape
 import json
 
+import streamlit as st
+
 
 _IMAGE_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
 
 
+@st.cache_data(max_entries=8, show_spinner=False)
 def build_map_viewer(
     image_bytes: bytes,
     mime_type: str,

@@ -5,7 +5,6 @@ import shutil
 import unittest
 from collections import defaultdict
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock
 
 from bs4 import BeautifulSoup
@@ -37,11 +36,50 @@ def test_missing_schedule_downloads_only_retry_after_explicit_refresh(tmp_path, 
     assert all(call.kwargs["refresh"] for call in download.call_args_list[4:])
 
 
+def test_schedule_cache_reads_council_once_and_invalidates_on_refresh(tmp_path, monkeypatch):
+    page = tmp_path / "pages" / "07_6_schedule.py"
+    page.parent.mkdir()
+    shutil.copyfile(ROOT / "pages" / page.name, page)
+    data = tmp_path / "data"
+    data.mkdir()
+    record = {
+        "term": "2026-2027-1", "teachers": ["示例教师"], "teacher_label": "示例教师",
+        "weekday": "星期一", "start_period": 1, "end_period": 2, "course": "示例课程",
+        "class_group": "", "classroom": "", "sheet": "示例来源",
+    }
+    for filename, value in {
+        "schedule_cache.json": [record] * 5, "schedule_metadata.json": {},
+        "teacher_category_cache.json": {}, "council_members.json": {"members": ["示例教师"]},
+    }.items():
+        (data / filename).write_text(json.dumps(value), encoding="utf-8")
+    original_read = Path.read_text
+    reads = []
+
+    def tracked_read(path, *args, **kwargs):
+        if path.parent == data:
+            reads.append(path.name)
+        return original_read(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", tracked_read)
+    monkeypatch.setattr(github_backup_sync, "ensure_local_file", Mock(return_value={"ok": True}))
+    app = AppTest.from_file(str(page)).run()
+    app.selectbox[0].select("院务会").run()
+    assert not app.exception
+    assert app.metric[2].value == "5"
+    assert reads.count("council_members.json") == 1
+    assert len(reads) == 4
+
+    next(button for button in app.button if button.label == "刷新数据").click().run()
+    assert not app.exception and len(reads) == 8
+    app.run()
+    assert len(reads) == 8
+
+
 def load_schedule_functions():
     path = ROOT / "pages" / "07_6_schedule.py"
     tree = ast.parse(path.read_text(encoding="utf-8"))
     constants = {"PROJECT_ROOT", "DATA_DIR", "SCHEDULE_TERM", "SCHEDULE_CACHE_PATH", "CATEGORY_CACHE_PATH", "SCHEDULE_METADATA_PATH", "WEEKDAYS", "PERIODS", "CATEGORY_ORDER", "COUNCIL_MEMBERS_PATH"}
-    nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) or (
+    nodes = [node for node in tree.body if (isinstance(node, ast.FunctionDef) and not node.decorator_list) or (
         isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id in constants for target in node.targets)
     )]
     namespace = {"__file__": str(path), "Path": Path, "html": html, "json": json, "defaultdict": defaultdict}
@@ -110,11 +148,8 @@ class SchedulePageTest(unittest.TestCase):
     def test_grid_keeps_m06_layout_and_separate_week_room_details(self):
         first = dict(self.records[0], teachers=["示例教师"], teacher_label="示例教师", course="同一课程", weekday="星期四", start_period=6, end_period=8, week_text="1-8周", classroom="F3102", class_group="第一班")
         second = dict(first, week_text="9-16周", classroom="F3201", class_group="第二班")
-        calls = []
-        self.page["st"] = SimpleNamespace(markdown=lambda body, **kwargs: calls.append(body))
         grid = self.page["build_period_grid"]([first, second], "全部教师")
-        self.page["render_grid"](grid, {})
-        soup = BeautifulSoup(calls[-1], "html.parser")
+        soup = BeautifulSoup(self.page["build_grid_html"](grid, {}, {}), "html.parser")
         self.assertEqual(14, len(soup.select("tbody tr")))
         self.assertEqual(["节次", *self.page["WEEKDAYS"]], [th.get_text() for th in soup.select("th")])
         cell = soup.select("tbody tr")[5].find_all("td")[4]

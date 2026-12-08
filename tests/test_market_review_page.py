@@ -124,9 +124,16 @@ def test_calendar_switches_dates_and_exposes_no_edit_controls(monkeypatch):
     md = "\n".join(m.value for m in app.markdown)
     assert "期指空杀空辟谣、存储财报排雷与后市推演" in md
     assert "次日 / 短期盯盘重点与应对预案" in md
-    assert "Codex · GPT 6.2-Sol Max" in md
-    assert "加强输入性风险防范应对。" in md
-    assert "中金所 2026-11-27 每日行情" in md
+    assert "加强输入性风险防范应对。" not in md
+    app.session_state["m35_detail_tab"] = next(tab.label for tab in app.tabs if tab.label.startswith("政策原文"))
+    app.run()
+    assert not app.exception
+    assert any("加强输入性风险防范应对。" in item.value for item in app.markdown)
+    app.session_state["m35_detail_tab"] = next(tab.label for tab in app.tabs if tab.label.startswith("信息来源"))
+    app.run()
+    assert not app.exception
+    md = "\n".join(item.value for item in app.markdown)
+    assert "Codex · GPT 6.2-Sol Max" in md and "中金所 2026-11-27 每日行情" in md
     # Strictly read-only: no edit/save/delete buttons
     labels = [b.label for b in app.button]
     assert not any(any(k in lbl for k in ("保存", "编辑", "删除", "修改")) for lbl in labels)

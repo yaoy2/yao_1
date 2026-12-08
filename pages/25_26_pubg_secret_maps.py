@@ -93,10 +93,11 @@ with download_col:
     if image_bytes is not None:
         st.download_button(
             "下载来源原图",
-            data=image_bytes,
+            data=lambda: image_bytes,
             file_name=Path(selected_image["filename"]).name,
             mime=selected_image["mime_type"],
             key=f"pubg_download_{selected_image_id}",
+            on_click="ignore",
         )
 with original_col:
     st.link_button("打开网络原图 ↗", selected_image["original_url"])

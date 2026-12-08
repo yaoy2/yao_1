@@ -431,7 +431,7 @@ def change_calendar_month(offset):
     st.session_state["todo_calendar_month"] = shift_month(current, offset) if offset else today.replace(day=1)
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False, scope="session")
 def load_month_events(month):
     """Read-only M14 schedule items for one month; None when the private ledger is unavailable."""
     try:

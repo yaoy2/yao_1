@@ -89,6 +89,10 @@ def test_refresh_is_explicit_and_consecutive_saves_advance_the_baseline(page_ses
     assert api.reads == [api.filename] * 2
     assert api.writes == ["initial-sha", first_sha]
     assert len(db.parse_markdown_backup(api.content)) == 2
+    if prefix in {"memo", "budget"}:
+        downloads = app.get("download_button")
+        assert len(downloads) == (1 if prefix == "memo" else 2)
+        assert all(item.proto.deferred_file_id and item.proto.ignore_rerun for item in downloads)
     baseline = github_backup_sync.get_local_sync_baseline(db.BACKUP_MD_PATH, f"data/{api.filename}")
     assert baseline["sha"] == api.sha
     assert baseline["content"] == api.content

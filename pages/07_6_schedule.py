@@ -52,6 +52,8 @@ def fetch_schedule_data(refresh=False):
                 path, f"data/{path.name}", secrets=st.secrets, environ=os.environ, refresh=refresh)
         except Exception as exc:
             st.warning(f"读取 {path.name} 失败，当前显示本环境已有课表：{exc}")
+    if refresh:
+        st.session_state["schedule_refresh_generation"] = st.session_state.get("schedule_refresh_generation", 0) + 1
 
 
 # ── 本学期课表数据 ────────────────────────────────────────
@@ -69,11 +71,11 @@ def load_council_members() -> set[str]:
     return {str(name) for name in members} if isinstance(members, list) else set()
 
 
-def record_matches_filter(rec: dict, selected_filter: str) -> bool:
+def record_matches_filter(rec: dict, selected_filter: str, council_members: set[str] | None = None) -> bool:
     if selected_filter == "全部教师":
         return True
     if selected_filter == "院务会":
-        council = load_council_members()
+        council = load_council_members() if council_members is None else council_members
         return any(t in council for t in rec["teachers"])
     return selected_filter in rec["teachers"]
 
@@ -84,12 +86,15 @@ def build_teacher_category_map(records: list[dict]) -> dict[str, str]:
     return {teacher: cached.get(teacher, "院内其余老师") for rec in records for teacher in rec["teachers"]}
 
 
-def build_period_grid(records: list[dict], selected_filter: str) -> dict[str, dict[int, list[dict]]]:
+def build_period_grid(records: list[dict], selected_filter: str,
+                      council_members: set[str] | None = None) -> dict[str, dict[int, list[dict]]]:
     grid: dict[str, dict[int, list[dict]]] = {d: {p: [] for p in PERIODS} for d in WEEKDAYS}
+    if selected_filter == "院务会" and council_members is None:
+        council_members = load_council_members()
     for rec in records:
         if rec["weekday"] not in WEEKDAYS:
             continue
-        if not record_matches_filter(rec, selected_filter):
+        if not record_matches_filter(rec, selected_filter, council_members):
             continue
         for p in range(rec["start_period"], rec["end_period"] + 1):
             if p in PERIODS:
@@ -131,7 +136,7 @@ def _card_html(rec: dict) -> str:
     )
 
 
-def render_grid(grid: dict[str, dict[int, list[dict]]], teacher_category_map: dict[str, str]) -> None:
+def render_grid(table_html: str) -> None:
     table_style = """
     <style>
         .tb-wrap {overflow-x:auto;}
@@ -153,7 +158,10 @@ def render_grid(grid: dict[str, dict[int, list[dict]]], teacher_category_map: di
         </style>
     """
     st.markdown(table_style, unsafe_allow_html=True)
-    period_times = (_load_cache(SCHEDULE_METADATA_PATH) or {}).get("period_times", {})
+    st.markdown(table_html, unsafe_allow_html=True)
+
+
+def build_grid_html(grid, teacher_category_map, period_times) -> str:
     rows = []
     for p in PERIODS:
         time_text = html.escape(period_times.get(str(p), "时间未标注"))
@@ -199,14 +207,37 @@ def render_grid(grid: dict[str, dict[int, list[dict]]], teacher_category_map: di
         rows.append("<tr>" + "".join(row) + "</tr>")
 
     header = "".join(f"<th>{d}</th>" for d in WEEKDAYS)
-    html_table = (
+    return (
         "<div class='tb-wrap'><table class='tb'>"
         "<thead><tr><th class='period-col'>节次</th>" + header + "</tr></thead>"
         "<tbody>"
         + "".join(rows)
         + "</tbody></table></div>"
     )
-    st.markdown(html_table, unsafe_allow_html=True)
+
+
+def file_version(path):
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return str(path), None, None
+    return str(path), stat.st_mtime_ns, stat.st_size
+
+
+@st.cache_data(scope="session", max_entries=2, show_spinner=False)
+def load_schedule_inputs(file_versions, refresh_generation):
+    records = load_schedule_records()
+    teachers = sorted({t for rec in records for t in rec["teachers"] if t.strip()})
+    metadata = _load_cache(SCHEDULE_METADATA_PATH) or {}
+    return records, teachers, build_teacher_category_map(records), load_council_members(), metadata
+
+
+@st.cache_data(scope="session", max_entries=12, show_spinner=False)
+def build_schedule_view(file_versions, refresh_generation, selected_filter, _inputs):
+    records, _, teacher_categories, council_members, metadata = _inputs
+    matched = [rec for rec in records if record_matches_filter(rec, selected_filter, council_members)]
+    grid = build_period_grid(matched, "全部教师")
+    return matched, build_grid_html(grid, teacher_categories, metadata.get("period_times", {}))
 
 
 # ── 主页面 ────────────────────────────────────────────────
@@ -215,15 +246,18 @@ st.caption("健康医疗科技学院 · 2026—2027 学年第一学期，支持�
 st.button("刷新数据", on_click=fetch_schedule_data, kwargs={"refresh": True})
 
 fetch_schedule_data()
-records = load_schedule_records()
+versions = tuple(file_version(path) for path in
+                 (SCHEDULE_CACHE_PATH, CATEGORY_CACHE_PATH, SCHEDULE_METADATA_PATH, COUNCIL_MEMBERS_PATH))
+generation = st.session_state.get("schedule_refresh_generation", 0)
+inputs = load_schedule_inputs(versions, generation)
+records, teacher_set, _, _, metadata = inputs
 
 if not records:
     st.error("未找到 2026—2027 学年第一学期课表数据，请重新导入本学期教师课表。")
     st.stop()
 
-teacher_set = sorted({t for rec in records for t in rec["teachers"] if t.strip()})
 selected_filter = st.selectbox("按教师查询", ["全部教师", "院务会"] + teacher_set, index=0)
-teacher_category_map = build_teacher_category_map(records)
+matched, table_html = build_schedule_view(versions, generation, selected_filter, inputs)
 
 col1, col2, col3 = st.columns(3)
 with col1:
@@ -231,11 +265,9 @@ with col1:
 with col2:
     st.metric("教师人数", len(teacher_set))
 with col3:
-    matched = [rec for rec in records if record_matches_filter(rec, selected_filter)]
     st.metric("当前筛选记录", len(matched))
 
 st.markdown("### 总课表（周一至周五，第1节至第14节）")
-metadata = _load_cache(SCHEDULE_METADATA_PATH) or {}
 if metadata.get("source_overlap_count"):
     st.caption(f"最新分表有 {metadata['source_overlap_count']} 处同一教师时段重叠，已按原文保留，并在课程详情中标注。")
 if metadata.get("truncated_source_cells"):
@@ -243,8 +275,7 @@ if metadata.get("truncated_source_cells"):
         f"原表有 {metadata['truncated_source_cells']} 个单元格的信息已被省略，相关课程已保留提示；"
         "点击教师姓名查看周次、班级和教室。"
     )
-grid = build_period_grid(records, selected_filter)
-render_grid(grid, teacher_category_map)
+render_grid(table_html)
 
 if selected_filter != "全部教师":
     title = f"{selected_filter} 的课程明细"
