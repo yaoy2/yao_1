@@ -36,8 +36,7 @@ This is an inventory entry, not a claim that the whole repository has completed 
 ## Evidence to inspect
 
 - [Homepage registrations](../../hello.py) and the [module catalog](module-catalog.md).
-- [Assessment rules](../../utils/grade_workbench.py), [export logic](../../utils/grade_workbench_export.py), and [regression tests](../../tests/test_grade_workbench.py).
-- [Offline grading demo](../../scripts/demo_grade_workbench.py), including saved-file verification.
+- [M17 archive](https://whatsup.streamlit.app/archived_modules?m=M17) and [offline grading demo snapshot](https://github.com/yaoy2/yao_1/blob/archive/retired-modules-2026-12/scripts/demo_grade_workbench.py).
 - [Single-file editor tests](../../tests/test_email_notice_standalone_html.py).
 - [Task conflict and retry tests](../../tests/test_todo_chat.py).
 - [Commit history](https://github.com/yaoy2/yao_1/commits/main/) and [change log](../../CHANGELOG_EN.md).

@@ -11,7 +11,7 @@ body:
     id: area
     attributes:
       label: Module or command / 模块或命令
-      placeholder: "M17, M15, scripts/demo_grade_workbench.py, or a file path"
+      placeholder: "M15, M14, or a file path"
     validations:
       required: true
   - type: textarea

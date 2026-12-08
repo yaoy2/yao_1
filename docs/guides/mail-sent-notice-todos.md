@@ -40,11 +40,11 @@
 
 ## 代码入口与在线资料
 
-执行自动化的 Codex 通过获准的 Edge 工具完成网页操作；仓库的 `utils/mail_manual_review.py` 只接收在内存中的在线观察结果，并不是独立的浏览器登录器。每封输入必须标明 `source_transport="edge"`、无凭据及查询参数的学校邮箱 `source_url`、`folder="已发送"`、页面显示的发信时间 `sent_at`，以及实际看到的正文和允许的附件预览文字。不得传入本地路径、原始邮件或附件二进制。
+执行自动化的 Codex 通过获准的 Edge 工具完成网页操作。每封输入必须标明 `source_transport="edge"`、无凭据及查询参数的学校邮箱 `source_url`、`folder="已发送"`、页面显示的发信时间 `sent_at`，以及实际看到的正文和允许的附件预览文字。不得传入本地路径、原始邮件或附件二进制。
 
 批次 `window.through` 应为本次在线检查时刻，用于过滤当天之前已经到期的要求；不以发信时间代替当前检查日期。不提供有效检查时刻时，调用方必须先限定今天及以后的范围。未预览或未完整预览的附件必须如实记录读取状态，不能假装已经读取。
 
-旧 `mail_imap_collect` 收信入口、`mail_imap_setup` 认证入口以及 `mail_filing_source.read_source` 原件补取入口已被代码阻止；它们不会成为 Edge 失败后的替代路径。旧内部实现仅保留作兼容和虚构数据回归测试。原邮件工作台的“立即收信”不负责启动 Edge；当前邮件待办应按本文由 Codex 的 Edge 工具执行。
+旧邮件工作台已归档。当前邮件待办按本文由 Codex 的 Edge 工具执行，Edge 失败时按上文停止并报告。旧实现见 [M24 归档](https://whatsup.streamlit.app/archived_modules?m=M24)。
 
 ## M14 去重与完成状态
 

@@ -14,7 +14,7 @@ Maintained by [yaoy2](https://github.com/yaoy2). The repository name remains `ya
 
 | Workflow | What you can inspect | Start here |
 | --- | --- | --- |
-| **Review teaching assessments** | Keep original group scores, individual coefficients, and adjustments separate; validate inputs and export an Excel review workbook. | [Offline demo](docs/guides/getting-started.md#run-the-offline-grading-demo) · [Calculation and export tests](tests/test_grade_workbench.py) |
+| **Archived assessment workbench** | The former workflow kept original group scores, individual coefficients, and adjustments separate in an Excel review workbook. | [M17 archive](https://whatsup.streamlit.app/archived_modules?m=M17) |
 | **Prepare a structured notice** | Parse a Chinese notice into fields, review its layout, and export HTML from a single browser file. | [First notice walkthrough](docs/guides/first-notice.md) · [Standalone editor](assets/email_notice_editor.html) |
 | **Track work across sessions** | Capture deadlines and notes, retain completed tasks through soft archiving, and merge configured GitHub backups; todos and events can sync both ways with iPhone Reminders and Calendar through iCloud. | [M14 / M10 in the catalog](docs/guides/module-catalog.md) · [iPhone sync guide](integrations/m14/README.md) · [Conflict and retry tests](tests/test_todo_chat.py) |
 
@@ -31,12 +31,9 @@ git clone https://github.com/yaoy2/yao_1.git
 cd yao_1
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe scripts/demo_grade_workbench.py --output-dir outputs/demo-grade
 ```
 
-The demo uses only fictional records, produces a review workbook, then reads it back to check the calculated results. It needs no credentials and does not read application records. Choose a fresh output directory when rerunning it.
-
-For the full toolbox, use `首次安装.bat`, then `启动YaoYao工具箱.bat`. The [getting-started guide](docs/guides/getting-started.md) explains dependencies, the demo, and feature-specific setup. The [hosted toolbox](https://whatsup.streamlit.app/) is a maintainer deployment; account-backed features are not a shared public sandbox.
+For the full toolbox, use `首次安装.bat`, then `启动YaoYao工具箱.bat`. The [getting-started guide](docs/guides/getting-started.md) explains dependencies and feature-specific setup. The [hosted toolbox](https://whatsup.streamlit.app/) is a maintainer deployment; account-backed features are not a shared public sandbox.
 
 ## What is in the repository?
 
@@ -97,7 +94,7 @@ Run the main application's documented test scope:
 For a quick contribution check:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests/test_project_docs_and_setup.py tests/test_grade_workbench.py tests/test_grade_workbench_demo.py tests/test_email_notice_standalone_html.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_archived_modules.py tests/test_email_notice_standalone_html.py
 ```
 
 Independent projects use their own test entry points. Tests that execute the notice editor's JavaScript need Node.js and report a skip if it is unavailable. Maintainer checks use unit tests, pure-function checks, and existing Streamlit AppTest coverage; repository rules prohibit launching a local Streamlit service merely for preview.

@@ -27,7 +27,7 @@ E:\gh\yao_1\
 │   ├── 20_21_awesome_design_md.py  # M21 Awesome Design MD 只读展示
 │   ├── 21_22_gpt_planner_luna_executor.py # M22 AI 协作流程只读展示
 │   ├── 22_23_docker_monitor.py     # M23 docker-monitor 只读展示
-│   ├── 23_24_mail_workbench.py     # M24 已弃用，保留历史参考
+│   ├── archived_modules.py         # 退役模块说明与源码快照链接
 │   ├── 24_25_phone_transfer.py     # M25 随手传，依赖配对收件端
 │   ├── 25_26_pubg_secret_maps.py   # M26 PUBG 密室地图查看器
 │   └── 26_27_ai_discussion_room.py # M27 问山集，本机三模型并行对话入口
@@ -39,7 +39,7 @@ E:\gh\yao_1\
 ├── data\                            # 主应用动态数据和恢复备份，修改前先同步远端
 ├── config\                          # 主应用配置
 ├── tests\                           # 页面、导航、数据合同和文档回归检查
-├── scripts\                         # 本地维护、自动化及虚构评分演示
+├── scripts\                         # 本地维护与自动化
 ├── docs\                            # 文档导航与目录规则
 │   ├── guides\                     # 当前使用、配置和迁移指南
 │   ├── assets\                     # 文档专用静态示意图
@@ -65,7 +65,7 @@ E:\gh\yao_1\
 - **M21**：页面只读 `assets/awesome-design-md/design-md/`。来源 URL 和固定提交记录在 `assets/awesome-design-md/SOURCE.md`；源仓库的 `.git` 元数据不嵌入主库，避免线上部署遗漏资产。
 - **M22**：页面介绍 `gpt-planner-luna-executor/` 与 `codex-grok-builder/` 两条路线的任务路由、交接边界、优化前后对照和实测记录，不创建代理、不调用模型、不控制浏览器，也不修改项目。公开脱敏记录位于 [docs/history/2026-09-05-skill-cost-optimization.md](history/2026-09-05-skill-cost-optimization.md)，区分独立通道验证与成本结论。
 - **M23**：只读展示三个任务（TrendRadar、AIHOT 增量、德亚显卡报价），GLM 已移除。不访问网络、不启容器、不读取本机状态、不发钉钉。真实监控在独立私有仓库 [yaoy2/docker-monitor](https://github.com/yaoy2/docker-monitor) 和本机 TrendRadar 容器，主库没有运行时依赖。
-- **M24**：已弃用并归入 archived，保留历史参考；当前邮件待办按用户指定的 Edge 工作流处理。旧版组件说明见 [邮件说明](guides/mail-jev.md)。
+- **M24**：在[已归档模块](https://whatsup.streamlit.app/archived_modules?m=M24)查看功能回顾和旧版源码。当前邮件待办按 [Edge 工作流](guides/mail-sent-notice-todos.md)处理。
 - **M25**：手机向已配对的桌面收件端传文件，桌面收件页面须保持打开；克隆仓库不会自动配置接收服务。以校验后的接收状态确认送达。
 - **M26**：查看仓库内的 PUBG 密室地图图片，支持缩放、拖动和原图下载；排除帕拉莫和卡拉金。图片是固定资源，不代表实时游戏状态。
 - **M27**：问山集通过 `wenshanji/local-room/` 启动本机并行对话工作台，上方统一输入问题，同时交给 GPT、Grok、Gemini，各模型保留独立上下文；Claude 仅预留一栏，暂未接入。需要本机启动器和已登录的对应 CLI；线上页面只提供入口说明，不运行 CLI 或保存对话。`wenshanji/src/` 中原 Next.js 圆桌实验保留并暂停。
@@ -74,8 +74,7 @@ E:\gh\yao_1\
 
 ## 演示与贡献
 
-- `scripts/demo_grade_workbench.py` 使用代码内虚构样例导出审核工作簿，并重新读取结果核验；输出到单独指定的演示目录，拒绝覆盖已有文件或写入仓库 `data/`。
-- [快速开始](guides/getting-started.md)连接演示、环境安装和首次验证；[贡献指南](../CONTRIBUTING.md)说明改动落点和证据要求。
+- [快速开始](guides/getting-started.md)包含离线通知编辑器、环境安装和首次验证；[贡献指南](../CONTRIBUTING.md)说明改动落点和证据要求。
 - [路线图](guides/roadmap.md)记录后续工作，[项目状态](guides/project-status.md)明确尚未完成的兼容性与许可事项。
 
 ## 本机状态与清理规则

@@ -14,7 +14,7 @@ For a substantial feature, open an issue describing the user, problem, proposed 
 
 ## Set up and run a safe example
 
-Follow [getting started](docs/guides/getting-started.md). The [grading demo](scripts/demo_grade_workbench.py) provides fictional input and verifies an exported workbook without account configuration.
+Follow [getting started](docs/guides/getting-started.md) to try the standalone notice editor with fictional input.
 
 Never use student records, original mail, staff contact details, credentials, real backups, or private screenshots as public issue attachments or test fixtures. Replace them with the smallest fictional example that reproduces the behavior.
 
@@ -37,7 +37,7 @@ Preserve existing public entry points and module IDs unless the change specifica
 Use the narrowest meaningful test scope while developing, then run the relevant neighboring tests.
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests/test_grade_workbench.py tests/test_grade_workbench_demo.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_archived_modules.py tests/test_email_notice_standalone_html.py
 .\.venv\Scripts\python.exe -m pytest -q tests/test_project_docs_and_setup.py
 ```
 

@@ -14,7 +14,7 @@
 
 | 场景 | 可以检查的实际能力 | 从这里开始 |
 | --- | --- | --- |
-| **教学成绩复核** | 分开保留小组原始分、个人系数和各层调整，校验输入后导出 Excel 审核工作簿。 | [离线演示](docs/guides/getting-started.md#run-the-offline-grading-demo) · [计算与导出测试](tests/test_grade_workbench.py) |
+| **教学成绩复核（已归档）** | 原工作台在 Excel 审核表中分开保留小组原始分、个人系数和各层调整。 | [M17 归档](https://whatsup.streamlit.app/archived_modules?m=M17) |
 | **通知整理与排版** | 从中文通知识别字段，检查排版，用一个浏览器文件导出 HTML。 | [第一份通知](docs/guides/first-notice.md) · [单文件编辑器](assets/email_notice_editor.html) |
 | **持续跟进日常工作** | 记录截止时间与笔记，软归档已完成事项，按配置合并 GitHub 备份；待办和日程可经 iCloud 与 iPhone 提醒事项、日历双向同步。 | [M14 / M10 目录](docs/guides/module-catalog.md) · [iPhone 同步说明](integrations/m14/README.md) · [冲突与重试测试](tests/test_todo_chat.py) |
 
@@ -24,19 +24,16 @@
 
 **直接使用单文件工具。** 下载 [`email_notice_editor.html`](assets/email_notice_editor.html)，在桌面浏览器打开即可，无需 Python 服务、API Key 或外部 JavaScript 库。先用[虚构通知示例](docs/guides/first-notice.md)试用，导出前核对机构字段。
 
-**运行 Python 演示。** 项目提供 Windows 启动器。当前代码需要 Python 3.11 或以上版本；尚未建立覆盖多操作系统、多 Python 版本的完整验证矩阵。
+**安装 Python 工具箱。** 项目提供 Windows 启动器。当前代码需要 Python 3.11 或以上版本；尚未建立覆盖多操作系统、多 Python 版本的完整验证矩阵。
 
 ```powershell
 git clone https://github.com/yaoy2/yao_1.git
 cd yao_1
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe scripts/demo_grade_workbench.py --output-dir outputs/demo-grade
 ```
 
-演示只使用虚构数据，生成审核工作簿后重新读取并检查计算结果；无需凭据，不读取应用业务记录。再次运行时请选择新的输出目录。
-
-使用完整工具箱时，先运行 `首次安装.bat`，再运行 `启动YaoYao工具箱.bat`。[快速开始](docs/guides/getting-started.md)说明依赖、演示与功能配置。[在线工具箱](https://whatsup.streamlit.app/)是维护者的部署实例，其中需要账号或本地配合的功能并非公共共享沙箱。
+使用完整工具箱时，先运行 `首次安装.bat`，再运行 `启动YaoYao工具箱.bat`。[快速开始](docs/guides/getting-started.md)说明依赖与功能配置。[在线工具箱](https://whatsup.streamlit.app/)是维护者的部署实例，其中需要账号或本地配合的功能并非公共共享沙箱。
 
 ## 仓库包含什么
 
@@ -97,7 +94,7 @@ docs/               安装、结构、路线图与历史记录
 首次贡献可先运行：
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests/test_project_docs_and_setup.py tests/test_grade_workbench.py tests/test_grade_workbench_demo.py tests/test_email_notice_standalone_html.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_archived_modules.py tests/test_email_notice_standalone_html.py
 ```
 
 独立子项目使用自己的测试入口。通知编辑器的 JavaScript 执行检查需要 Node.js，未安装时会明确跳过。维护验证采用单元测试、纯函数检查及现有 Streamlit AppTest；项目规则不允许仅为预览启动本地 Streamlit 服务。
