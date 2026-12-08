@@ -95,8 +95,6 @@ foreach ($spec in $specs) {
             Principal = $principal
             Settings = $settings
             Force = $true
-            Confirm = $false
-            WhatIf = $false
         }
         Register-ScheduledTask @registration | Out-Null
     }
