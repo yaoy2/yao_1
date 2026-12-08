@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from contextlib import contextmanager
@@ -19,6 +20,23 @@ def patched_todo_storage(tmpdir):
 
 
 class TodoDbTest(unittest.TestCase):
+    def test_init_leaves_current_backup_untouched_and_repairs_mismatched_records(self):
+        with tempfile.TemporaryDirectory() as tmpdir, patched_todo_storage(tmpdir):
+            todo_db.init_db()
+            todo_db.add_todo("原有待办")
+            backup = Path(todo_db.BACKUP_MD_PATH)
+            os.utime(backup, (946684800, 946684800))
+            original = backup.read_bytes(), backup.stat().st_mtime_ns
+
+            todo_db.init_db()
+            self.assertEqual(original, (backup.read_bytes(), backup.stat().st_mtime_ns))
+
+            backup.write_text(todo_db.build_markdown_backup([]), encoding="utf-8")
+            todo_db.init_db()
+            self.assertIn("原有待办", backup.read_text(encoding="utf-8"))
+            todo_db.add_todo("新增待办")
+            self.assertIn("新增待办", backup.read_text(encoding="utf-8"))
+
     def test_add_todo_uses_today_and_writes_markdown_backup(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             with patched_todo_storage(tmpdir) as tmp_path:

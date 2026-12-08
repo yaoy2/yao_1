@@ -1,18 +1,40 @@
 import ast
 import html
 import json
+import shutil
 import unittest
 from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from bs4 import BeautifulSoup
+from streamlit.testing.v1 import AppTest
 
 from tests.test_home_page import load_homepage_bits
+from utils import github_backup_sync
 from utils.schedule_docx import is_physical_education
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_missing_schedule_downloads_only_retry_after_explicit_refresh(tmp_path, monkeypatch):
+    page = tmp_path / "pages" / "07_6_schedule.py"
+    page.parent.mkdir()
+    shutil.copyfile(ROOT / "pages" / page.name, page)
+    download = Mock(side_effect=RuntimeError("offline"))
+    monkeypatch.setattr(github_backup_sync, "ensure_local_file", download)
+
+    app = AppTest.from_file(str(page)).run()
+    assert not app.exception
+    assert download.call_count == 4
+    app.run()
+    assert download.call_count == 4
+    next(button for button in app.button if button.label == "刷新数据").click().run()
+    assert not app.exception
+    assert download.call_count == 8
+    assert all(call.kwargs["refresh"] for call in download.call_args_list[4:])
 
 
 def load_schedule_functions():

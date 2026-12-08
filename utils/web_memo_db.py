@@ -87,14 +87,22 @@ def init_db():
         conn.execute("ALTER TABLE web_memos ADD COLUMN display_order INTEGER NOT NULL DEFAULT 0")
     if "is_archived" not in cols:
         conn.execute("ALTER TABLE web_memos ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0")
-    conn.execute("UPDATE web_memos SET display_order = id WHERE display_order = 0")
-    conn.commit()
+    if conn.execute("SELECT 1 FROM web_memos WHERE display_order = 0 LIMIT 1").fetchone():
+        conn.execute("UPDATE web_memos SET display_order = id WHERE display_order = 0")
+        conn.commit()
     conn.close()
     if get_memo_count() > 0:
         archive_duplicate_memos()
-        sync_backup_file()
     else:
         restore_from_markdown_backup()
+    records = get_memos(include_archived=True)
+    try:
+        with open(BACKUP_MD_PATH, encoding="utf-8") as backup_file:
+            backup_records = parse_markdown_backup(backup_file.read())
+    except FileNotFoundError:
+        backup_records = None
+    if backup_records != parse_markdown_backup(build_markdown_backup(records)):
+        write_markdown_backup(records)
 
 
 def parse_palettes(text=None):

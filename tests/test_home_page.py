@@ -44,7 +44,10 @@ class HomePageTest(unittest.TestCase):
         self.assertIn("apply_home_theme", page_source)
         self.assertIn("Don't worry. Be happy.", page_source)
         self.assertIn("lead-playful", page_source)
-        self.assertIn("Fredoka", page_source)
+        home_css = Path(__file__).resolve().parents[1] / "utils" / "home_theme.css"
+        self.assertIn('"Segoe UI Rounded", sans-serif', home_css.read_text(encoding="utf-8"))
+        self.assertNotIn("fonts.googleapis.com", page_source)
+        self.assertNotIn("fonts.gstatic.com", page_source)
         self.assertIn("apple-home", page_source)
         self.assertIn("nav-flyout", page_source)
         self.assertIn("build_streamlit_page_href", page_source)

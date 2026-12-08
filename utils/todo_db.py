@@ -61,7 +61,14 @@ def init_db():
         conn.execute("PRAGMA user_version = 1")
         conn.commit()
         conn.close()
-    sync_backup_file()
+    records = get_todos(view="all")
+    try:
+        with open(BACKUP_MD_PATH, encoding="utf-8") as backup_file:
+            backup_records = parse_markdown_backup(backup_file.read())
+    except FileNotFoundError:
+        backup_records = None
+    if backup_records != parse_markdown_backup(build_markdown_backup(records)):
+        write_markdown_backup(records)
 
 
 def _count_records(conn):

@@ -42,12 +42,16 @@ def _load_cache(path: Path):
 
 def fetch_schedule_data(refresh=False):
     """课表数据存于私有数据仓库：本地缺失时下载，点“刷新数据”时重新下载。"""
-    try:
-        for path in (SCHEDULE_CACHE_PATH, CATEGORY_CACHE_PATH, SCHEDULE_METADATA_PATH, COUNCIL_MEMBERS_PATH):
+    attempted = st.session_state.setdefault("schedule_download_attempts", set())
+    for path in (SCHEDULE_CACHE_PATH, CATEGORY_CACHE_PATH, SCHEDULE_METADATA_PATH, COUNCIL_MEMBERS_PATH):
+        if not refresh and (path.exists() or path.name in attempted):
+            continue
+        attempted.add(path.name)
+        try:
             github_backup_sync.ensure_local_file(
                 path, f"data/{path.name}", secrets=st.secrets, environ=os.environ, refresh=refresh)
-    except Exception as exc:
-        st.warning(f"读取私有数据仓库失败，当前显示本环境已有课表：{exc}")
+        except Exception as exc:
+            st.warning(f"读取 {path.name} 失败，当前显示本环境已有课表：{exc}")
 
 
 # ── 本学期课表数据 ────────────────────────────────────────

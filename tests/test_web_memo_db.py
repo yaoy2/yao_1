@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from contextlib import contextmanager
@@ -18,6 +19,26 @@ def patched_web_memo_storage(tmpdir):
 
 
 class WebMemoDbTest(unittest.TestCase):
+    def test_init_leaves_current_files_untouched_and_repairs_mismatched_records(self):
+        with tempfile.TemporaryDirectory() as tmpdir, patched_web_memo_storage(tmpdir):
+            web_memo_db.init_db()
+            web_memo_db.add_memo("2026-10-02", "原有便签", classify=False)
+            backup = Path(web_memo_db.BACKUP_MD_PATH)
+            database = Path(web_memo_db.DB_PATH)
+            os.utime(backup, (946684800, 946684800))
+            original = backup.read_bytes(), backup.stat().st_mtime_ns, database.stat().st_mtime_ns
+
+            web_memo_db.init_db()
+            self.assertEqual(
+                original, (backup.read_bytes(), backup.stat().st_mtime_ns, database.stat().st_mtime_ns)
+            )
+
+            backup.write_text(web_memo_db.build_markdown_backup([]), encoding="utf-8")
+            web_memo_db.init_db()
+            self.assertIn("原有便签", backup.read_text(encoding="utf-8"))
+            web_memo_db.add_memo("2026-10-03", "新增便签", classify=False)
+            self.assertIn("新增便签", backup.read_text(encoding="utf-8"))
+
     def test_move_in_filtered_list_swaps_visible_neighbors_and_preserves_other_slots(self):
         with tempfile.TemporaryDirectory() as tmpdir, patched_web_memo_storage(tmpdir):
             web_memo_db.init_db()
