@@ -135,3 +135,29 @@ def test_page_filter_auth_precedence_and_gate_before_every_cloud_read(monkeypatc
     app.run()
     assert not app.exception and seen == ["status", "main"]
     assert len(app.radio) == 0
+
+
+def test_sync_reloads_stale_github_helper_module_and_page_hides_false_stale_banner(monkeypatch):
+    from types import SimpleNamespace
+    from streamlit.testing.v1 import AppTest
+
+    reloaded = []
+    real_github = cloud.github
+    stale = SimpleNamespace(get_backup_sync_config=real_github.get_backup_sync_config)
+    monkeypatch.setattr(cloud, "github", stale)
+    monkeypatch.setattr(cloud.importlib, "reload", lambda mod: reloaded.append(mod) or real_github)
+    assert cloud._github_module() is real_github
+    assert reloaded == [stale]
+
+    monkeypatch.setenv("STREAMLIT_CLOUD", "fixture")
+    monkeypatch.setattr(cloud, "load_status", lambda **_: cloud.result("network_error"))
+    monkeypatch.setattr(cloud, "load_document", lambda **_: cloud.result("network_error"))
+    app = AppTest.from_file(str(PAGE), default_timeout=10)
+    app.secrets["dingtalk_radar_password"] = "offline-fixture"
+    app.run()
+    app.text_input[0].set_value("offline-fixture")
+    next(button for button in app.button if button.label == "解锁").click().run()
+    assert not app.exception
+    assert any("暂时无法连接雷达私有仓库" in w.value for w in app.warning)
+    assert not any("采集器可能已停止" in e.value for e in app.error)
+    assert any(button.label == "🔄 刷新" for button in app.button)

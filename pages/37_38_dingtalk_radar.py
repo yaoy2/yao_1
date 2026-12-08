@@ -5,6 +5,7 @@ from datetime import datetime
 from hashlib import sha256
 from html import escape
 import hmac
+import importlib
 import os
 import re
 import shutil
@@ -19,6 +20,10 @@ import streamlit as st
 from scripts import dingtalk_radar_sync as collector
 from utils import budget_auth, dingtalk_radar as radar, dingtalk_radar_sync as cloud
 from utils.ui_theme import render_home_link
+
+# A running Cloud worker can keep older utils modules in sys.modules across deploys.
+if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 2:
+    cloud = importlib.reload(cloud)
 
 VIEWS = ("待跟踪", "待我办", "等对方反馈", "疑似可了结", "已了结归档")
 DIRECTIONS = {"incoming": "待我办", "outgoing": "等回复", "mutual": "双向"}
@@ -369,13 +374,17 @@ def _settings(doc):
 def _health(config):
     state = st.session_state
     status = state.get("m38_status")
+    info_col, refresh_col = st.columns([6, 1.5], vertical_alignment="center")
     if status:
         stamp = radar.parse_shanghai_time(status["last_run_at"]).strftime("%H:%M")
         check = "✓" if status["status"] == "ok" else "失败"
-        st.text(f"最近检查 {stamp} {check}（{status['machine_id']}）")
+        info_col.text(f"最近检查 {stamp} {check}（{status['machine_id']}）")
+    if refresh_col.button("🔄 刷新", key="m38_refresh", disabled=bool(state.get("m38_pending"))):
+        state.pop("m38_last_load", None)
+        st.rerun()
     if state.get("m38_status_error"):
         st.warning(state["m38_status_error"])
-    if radar.collector_is_stale(status, now(), config):
+    elif radar.collector_is_stale(status, now(), config):
         st.error("采集器可能已停止")
     if is_local_mode():
         try:

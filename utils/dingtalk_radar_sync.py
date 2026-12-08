@@ -1,6 +1,7 @@
 """CAS and verified read-back for the M38 private GitHub ledger."""
 
 import base64
+import importlib
 import json
 import random
 import re
@@ -8,6 +9,20 @@ import time
 
 from utils import dingtalk_radar as radar
 from utils import github_backup_sync as github
+
+SYNC_MODULE_VERSION = 2
+_REQUIRED_GITHUB_HELPERS = (
+    "open_verified_private_repo",
+    "get_private_contents",
+    "decode_private_contents",
+)
+
+
+def _github_module():
+    global github
+    if not all(hasattr(github, name) for name in _REQUIRED_GITHUB_HELPERS):
+        github = importlib.reload(github)
+    return github
 
 PRIVATE_REPO = "yaoy2/yao_1-data"
 BRANCH = "main"
@@ -37,13 +52,14 @@ def _require(condition, message):
 
 
 def _connection(secrets=None, environ=None, session=None):
-    config = github.get_backup_sync_config(secrets, environ)
+    gh = _github_module()
+    config = gh.get_backup_sync_config(secrets, environ)
     _require(config["enabled"] and config["repo"].casefold() == PRIVATE_REPO.casefold()
              and config["branch"] == BRANCH, "config_error")
     # Pass the resolved transport explicitly so the shared metadata cache
     # cannot authorize a radar read or write after a visibility change.
-    transport = github._session(config, session)
-    return github.open_verified_private_repo(
+    transport = gh._session(config, session)
+    return gh.open_verified_private_repo(
         config, transport, _require, "config_error", "config_error"
     )
 
@@ -59,8 +75,9 @@ def verify_private_repo(**options):
 
 
 def _current(connection, path, validator):
+    gh = _github_module()
     transport, headers = connection
-    response = github.get_private_contents(transport, headers, PRIVATE_REPO, path, BRANCH)
+    response = gh.get_private_contents(transport, headers, PRIVATE_REPO, path, BRANCH)
     if response.status_code == 404:
         # A missing ref, masked permission error or unexpected body must not
         # be used as the baseline of a first-write CAS.
@@ -73,7 +90,7 @@ def _current(connection, path, validator):
         raise SyncError("config_error")
     _require(response.status_code == 200, "network_error")
     try:
-        encoded, sha = github.decode_private_contents(
+        encoded, sha = gh.decode_private_contents(
             response.json(), radar.MAX_DOCUMENT_BYTES, _require, format_error="validation_error",
             version_error="validation_error", size_error="validation_error",
         )
