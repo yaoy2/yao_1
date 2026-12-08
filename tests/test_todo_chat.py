@@ -64,10 +64,10 @@ class TodoChatTest(unittest.TestCase):
                 "checkbox": False}, warning=Mock())
             remote = {**original, "status": "done", "is_archived": True,
                       "updated_at": "2099-01-01 00:00:00.000001"}
-            def merge():
-                todo_db.import_todo_records([remote])
-                return True
-            namespace = {"st": st, "todo_db": todo_db, "merge_remote_todos_from_github": merge,
+            # Another reader has refreshed the local copy since this form was rendered.
+            todo_db.import_todo_records([remote])
+            namespace = {"st": st, "todo_db": todo_db,
+                         "require_todo_remote_unchanged": Mock(return_value={"sha": "verified-current"}),
                          "sync_todo_backup_to_github": Mock()}
             page = Path(__file__).resolve().parents[1] / "pages/14_todos.py"
             nodes = [node for node in ast.parse(page.read_text(encoding="utf-8")).body

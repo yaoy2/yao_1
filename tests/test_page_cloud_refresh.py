@@ -69,6 +69,13 @@ def page_session(request, tmp_path, monkeypatch):
     return app, api, db, prefix, field, label, data_dir
 
 
+def submit_record(app, prefix, field, label, value):
+    fields = app.text_input if prefix == "budget" else app.text_area
+    next(widget for widget in fields if widget.label == field).input(value)
+    next(button for button in app.button if button.label == label).click().run()
+    assert not app.exception
+
+
 def test_refresh_is_explicit_and_consecutive_saves_advance_the_baseline(page_session):
     app, api, db, prefix, field, label, _ = page_session
     api.reads.clear()
@@ -76,15 +83,9 @@ def test_refresh_is_explicit_and_consecutive_saves_advance_the_baseline(page_ses
     assert not app.exception
     assert api.reads == []
 
-    def save(value):
-        fields = app.text_input if prefix == "budget" else app.text_area
-        next(widget for widget in fields if widget.label == field).input(value)
-        next(button for button in app.button if button.label == label).click().run()
-        assert not app.exception
-
-    save("10" if prefix == "budget" else "第一次录入")
+    submit_record(app, prefix, field, label, "10" if prefix == "budget" else "第一次录入")
     first_sha = api.sha
-    save("20" if prefix == "budget" else "第二次录入")
+    submit_record(app, prefix, field, label, "20" if prefix == "budget" else "第二次录入")
     assert not app.error
     assert api.reads == [api.filename] * 2
     assert api.writes == ["initial-sha", first_sha]
@@ -99,7 +100,7 @@ def test_refresh_is_explicit_and_consecutive_saves_advance_the_baseline(page_ses
 
     api.sha = "other-session-sha"
     saved_database = Path(db.DB_PATH).read_bytes()
-    save("30" if prefix == "budget" else "冲突录入")
+    submit_record(app, prefix, field, label, "30" if prefix == "budget" else "冲突录入")
     assert Path(db.DB_PATH).read_bytes() == saved_database
     assert api.writes == ["initial-sha", first_sha]
     assert any("本次未修改本地记录" in message.value for message in [*app.warning, *app.error])
