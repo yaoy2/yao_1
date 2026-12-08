@@ -16,11 +16,11 @@ if getattr(project_overview, "PROJECT_OVERVIEW_VERSION", 0) < 3:
 from utils.project_overview import (
     SECTION_LABELS,
     STATUS_LABELS,
-    build_project_rows,
     build_update_rows,
     filter_projects,
     load_public_updates,
     project_status,
+    render_project_rows,
 )
 from utils.ui_theme import _load_homepage_tools, render_home_link
 
@@ -64,12 +64,12 @@ with projects_tab:
     elif section == "all" and status == "all" and not query.strip():
         current = [tool for tool in selected if project_status(tool) != "archived"]
         archived = [tool for tool in selected if project_status(tool) == "archived"]
-        st.markdown(build_project_rows(current), unsafe_allow_html=True)
+        render_project_rows(current)
         if archived:
             with st.expander(f"已归档的 {len(archived)} 个入口"):
-                st.markdown(build_project_rows(archived), unsafe_allow_html=True)
+                render_project_rows(archived, key="overview-page-links-archived")
     else:
-        st.markdown(build_project_rows(selected), unsafe_allow_html=True)
+        render_project_rows(selected)
 
 with updates_tab:
     try:

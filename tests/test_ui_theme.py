@@ -94,7 +94,13 @@ def test_navigation_keeps_one_sidebar_and_no_legacy_dark_skin():
         assert ui_theme.load_theme_css() in rendered
         assert "#05070d" not in rendered
         assert "rgba(57, 223, 247" not in rendered
-        assert len(app.sidebar.markdown) == (0 if target == "hello.py" else 1)
+        links = app.sidebar.get("page_link")
+        if target == "hello.py":
+            assert not links and not app.sidebar.markdown
+        else:
+            assert len(links) >= 35
+            assert sum("YaoYao 工具箱" in item.value for item in app.sidebar.markdown) == 1
+            assert any(link.proto.page == "project_overview" and link.proto.page_script_hash for link in links)
 
 
 @pytest.mark.parametrize("page", ["00_13_llm_budget.py", "05_8_budget.py", "14_todos.py"])
@@ -107,5 +113,6 @@ def test_locked_pages_render_theme_even_when_auth_stops_execution(page, monkeypa
     assert not app.exception
     assert app.warning
     assert len(app.sidebar.markdown) == 1
+    assert not app.sidebar.get("page_link")
     assert [button.label for button in app.button] == ["回到主页"]
     assert ui_theme.load_theme_css() in "\n".join(element.value for element in app.markdown)

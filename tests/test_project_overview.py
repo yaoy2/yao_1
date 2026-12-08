@@ -82,6 +82,7 @@ def test_overview_page_filters_offline_and_exposes_navigation(monkeypatch):
     assert not app.exception
     assert _rows(app).count('<article class="overview-row">') == len(_load_homepage_tools())
     assert 'href="project_overview"' in app.sidebar.markdown[0].value
+    assert not app.get("page_link")
     app.text_input[0].set_value("m20 月报").run()
     assert not app.exception
     assert _rows(app).count('<article class="overview-row">') == 1
@@ -94,6 +95,21 @@ def test_overview_page_filters_offline_and_exposes_navigation(monkeypatch):
     app.selectbox[0].select("行政").run()
     assert not app.exception
     assert not _rows(app) and app.info
+
+
+def test_overview_uses_native_links_when_the_target_is_registered():
+    app = AppTest.from_file(str(ROOT / "hello.py"), default_timeout=10)
+    app.switch_page("pages/project_overview.py").run()
+    assert not app.exception
+    assert len(app.main.get("page_link")) >= 35
+    app.text_input[0].set_value("m20 月报").run()
+
+    assert not app.exception
+    (link,) = app.main.get("page_link")
+    assert link.proto.page == "20_ding2026"
+    assert link.proto.page_script_hash and not link.proto.external
+    assert "文件分发" in _rows(app)
+    assert 'href="20_ding2026"' not in _rows(app)
 
 
 def test_broken_update_file_does_not_hide_project_catalog(tmp_path, monkeypatch):

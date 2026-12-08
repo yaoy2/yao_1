@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import streamlit as st
+from streamlit.runtime.scriptrunner import get_script_run_ctx
 
 
 UI_THEME_VERSION = 4
@@ -64,6 +65,31 @@ def _streamlit_page_href(page_path):
     return f"/{quote(url_path)}"
 
 
+def registered_page_paths():
+    """Legacy multipage apps register sibling scripts; standalone pages do not."""
+    context = get_script_run_ctx(suppress_warning=True)
+    if context is None:
+        return {}
+    pages = context.pages_manager.get_pages()
+    if len(pages) < 2:
+        return {}
+    main_dir = Path(context.main_script_path).parent
+    paths = {}
+    for page in pages.values():
+        if page.get("script_path"):
+            path = Path(page["script_path"])
+            if path.is_relative_to(main_dir) and page.get("url_pathname"):
+                paths[path.relative_to(main_dir).as_posix()] = (str(path), page["url_pathname"])
+    return paths
+
+
+@lru_cache(maxsize=100)
+def native_page(script_path, url_path):
+    # The page registry already supplies the route. Reuse the immutable link
+    # target instead of resolving its Windows path again for every link.
+    return st.Page(script_path, url_path=url_path)
+
+
 def render_sidebar_nav() -> None:
     _inject_theme()
     tools = _load_homepage_tools()
@@ -71,37 +97,57 @@ def render_sidebar_nav() -> None:
         return
     ordered_tools = _get_sidebar_tools(tools)
 
+    def marks(tool):
+        lock = " 🔒" if tool.get("locked") else ""
+        blocked_on_right = tool.get("blocked_mark_position") == "right"
+        blocked_mark = "❌ " if tool.get("blocked") and not blocked_on_right else ""
+        blocked_suffix = " ❌" if tool.get("blocked") and blocked_on_right else ""
+        return blocked_mark, lock + blocked_suffix
+
     def item_html(tool):
         title = escape(str(tool.get("title", "")))
         code = escape(str(tool.get("code", "")))
         tag = escape(str(tool.get("tag", "")))
         href = escape(_streamlit_page_href(tool.get("page", "")), quote=True)
-        lock = " 🔒" if tool.get("locked") else ""
-        blocked_on_right = tool.get("blocked_mark_position") == "right"
-        blocked_mark = "❌ " if tool.get("blocked") and not blocked_on_right else ""
-        blocked_suffix = " ❌" if tool.get("blocked") and blocked_on_right else ""
+        prefix, suffix = marks(tool)
         return (
             f'<a class="custom-nav-item" href="{href}" target="_self" title="{code} · {title}">'
             f'<span class="custom-nav-code">{code}</span>'
-            f'<span class="custom-nav-main"><strong><span class="custom-nav-marks">{blocked_mark}</span>'
+            f'<span class="custom-nav-main"><strong><span class="custom-nav-marks">{prefix}</span>'
             f'<span class="custom-nav-label">{title}</span>'
-            f'<span class="custom-nav-marks">{lock}{blocked_suffix}</span></strong><em>{tag}</em></span>'
+            f'<span class="custom-nav-marks">{suffix}</span></strong><em>{tag}</em></span>'
             "</a>"
         )
 
-    nav_html = "".join(item_html(tool) for tool in ordered_tools)
-    st.sidebar.markdown(
-        f"""
-        <div class="custom-nav-title"><span class="custom-nav-brand-mark">Y</span>YaoYao 工具箱</div>
+    brand = '<div class="custom-nav-title"><span class="custom-nav-brand-mark">Y</span>YaoYao 工具箱</div>'
+    overview = '''
         <a class="custom-nav-item" href="project_overview" target="_self" title="项目总览">
           <span class="custom-nav-code">索引</span>
           <span class="custom-nav-main"><strong>项目总览</strong><em>用途 · 状态 · 简要更新</em></span>
         </a>
-        <div class="custom-nav-section">全部模块</div>
-        {nav_html}
-        """,
-        unsafe_allow_html=True,
-    )
+    '''
+    sections = '<div class="custom-nav-section">全部模块</div>'
+    registered = registered_page_paths()
+    if not registered:
+        nav_html = "".join(item_html(tool) for tool in ordered_tools)
+        st.sidebar.markdown(brand + overview + sections + nav_html, unsafe_allow_html=True)
+        return
+
+    with st.sidebar.container(key="sidebar-page-links"):
+        st.markdown(brand, unsafe_allow_html=True)
+        if "pages/project_overview.py" in registered:
+            st.page_link(native_page(*registered["pages/project_overview.py"]),
+                         label="`索引` **项目总览** *用途 · 状态 · 简要更新*")
+        else:
+            st.markdown(overview, unsafe_allow_html=True)
+        st.markdown(sections, unsafe_allow_html=True)
+        for tool in ordered_tools:
+            if tool["page"] in registered:
+                prefix, suffix = marks(tool)
+                st.page_link(native_page(*registered[tool["page"]]),
+                             label=f"`{tool['code']}` **{prefix}{tool['title']}{suffix}** *{tool['tag']}*")
+            else:
+                st.markdown(item_html(tool), unsafe_allow_html=True)
 
 
 @lru_cache(maxsize=1)
@@ -115,7 +161,7 @@ def load_theme_css() -> str:
 
 
 def _inject_theme() -> None:
-    # Emit on every rerun: session state survives navigation, style elements do not.
+    # Streamlit rebuilds the style element on each rerun and page change.
     st.markdown(f"<style>\n{load_theme_css()}\n</style>", unsafe_allow_html=True)
 
 
