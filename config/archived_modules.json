@@ -1,0 +1,207 @@
+[
+  {
+    "code": "M24",
+    "title": "邮件工作台",
+    "purpose": "集中筛选邮件、跟进待办和查阅简报。",
+    "active": "2026-09-06 → 2026-09-30",
+    "did": [
+      "按时间、分类和关键词筛选邮件",
+      "跟进邮件提取的待办、截止时间和处理状态",
+      "查看附件索引、每日简报和每周汇总",
+      "按需触发收信和归档处理"
+    ],
+    "looked": [
+      "顶部有收信、刷新及编辑入口。",
+      "下方有邮件列表、到期待办、简报与记录三个标签页。"
+    ],
+    "size": 16259,
+    "files": "pages/23_24_mail_workbench.py",
+    "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/23_24_mail_workbench.py"
+  },
+  {
+    "code": "M18",
+    "title": "评分工作台使用说明",
+    "purpose": "说明旧评分工具的操作流程、评分口径和资料位置。",
+    "active": "2026-07-12 → 2026-12-08",
+    "did": [
+      "解释各评分入口的用途",
+      "按步骤说明导入、评分和导出",
+      "说明分数口径、数据位置和跨电脑操作"
+    ],
+    "looked": [
+      "顶部三列介绍相关入口。",
+      "中段列操作流程并双栏解释分数和文件，底部折叠常见问题。"
+    ],
+    "size": 197,
+    "files": "pages/17_18_grade_workbench_guide.py",
+    "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/17_18_grade_workbench_guide.py"
+  },
+  {
+    "code": "M17",
+    "title": "教学评分工作台",
+    "purpose": "按任务管理小组评分，审核个人调整并导出成绩工作簿。",
+    "active": "2026-07-12 → 2026-10-02",
+    "did": [
+      "建立并保存评分任务",
+      "导入名单和小组分数",
+      "审核组员与分数，记录个人调整",
+      "导出含最终成绩和审核依据的工作簿"
+    ],
+    "looked": [
+      "顶部选择或创建任务。",
+      "下方依次组织名单导入、小组评分、个人审核和导出。"
+    ],
+    "size": 1397,
+    "files": "pages/16_17_grade_workbench.py",
+    "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/16_17_grade_workbench.py"
+  },
+  {
+    "code": "M16",
+    "title": "旧版报告评分与成绩联动",
+    "purpose": "整理小组报告与组员名单，把评分结果匹配到成绩表。",
+    "active": "2026-07-05 → 2026-07-12",
+    "did": [
+      "从报告文件整理报告与小组清单",
+      "核对和补录组员信息",
+      "录入小组分数并调整个人分数",
+      "将成绩匹配到原表并导出结果"
+    ],
+    "looked": [
+      "上方上传报告和成绩表。",
+      "下方依次核对组员、编辑分数和下载结果。"
+    ],
+    "size": 1357,
+    "files": "pages/15_16_report_grader.py",
+    "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/15_16_report_grader.py"
+  },
+  {
+    "code": "M13",
+    "title": "LLM 余额管理",
+    "purpose": "集中查询和记录各 AI 服务的余额与使用额度。",
+    "active": "2026-06-22 → 2026-08-31",
+    "did": [
+      "查询支持接口的服务余额与额度",
+      "手动补录其他服务的余额",
+      "维护服务记录并查看历史趋势"
+    ],
+    "looked": [
+      "顶部为配置区，中间并排展示各服务的余额。",
+      "底部为历史趋势图和记录表。"
+    ],
+    "size": 676,
+    "files": "pages/00_13_llm_budget.py",
+    "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/00_13_llm_budget.py"
+  },
+  {
+    "code": "M11",
+    "title": "Recorder_笔记",
+    "purpose": "集中查看录音转写稿、AI 整理稿和备注。",
+    "active": "2026-05-24 → 2026-10-02",
+    "did": [
+      "扫描并导入转写文档",
+      "生成整理稿并记录处理状态",
+      "按状态或关键词查找并保存备注",
+      "查看原文与整理稿，支持备份导出"
+    ],
+    "looked": [
+      "顶部有扫描或刷新入口，下方按状态和关键词筛选。",
+      "记录卡片横排信息和备注，展开后切换原文与整理稿。"
+    ],
+    "size": 802,
+    "files": "pages/02_11_recorder.py",
+    "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/02_11_recorder.py"
+  },
+  {
+    "code": "M05",
+    "title": "万能合并机",
+    "purpose": "批量把散落的文档或工作表合成一个可下载的文件。",
+    "active": "2025-12-18 → 2026-05-26",
+    "did": [
+      "批量接收 Word 和 PDF",
+      "汇集文档内容并导出 Word",
+      "把多份 Excel 内容汇入同一工作簿"
+    ],
+    "looked": [
+      "左栏处理文档，右栏处理表格。",
+      "两栏分别提供拖放上传、合并和下载。"
+    ],
+    "size": 175,
+    "files": "pages/08_5_merger❌.py",
+    "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/08_5_merger%E2%9D%8C.py"
+  },
+  {
+    "code": "M04",
+    "title": "Word 收割机",
+    "purpose": "从一批 Word 表单抽取字段并汇总成 Excel。",
+    "active": "2025-12-17 → 2026-05-26",
+    "did": [
+      "批量解析 Word 表格和相邻单元格",
+      "提取指定字段与分段履历",
+      "汇总处理结果并显示解析异常",
+      "导出 Excel 汇总表"
+    ],
+    "looked": [
+      "顶部是批量上传区。",
+      "下方先显示异常，再展示汇总表和下载按钮。"
+    ],
+    "size": 234,
+    "files": "pages/09_4_word❌.py",
+    "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/09_4_word%E2%9D%8C.py"
+  },
+  {
+    "code": "M03",
+    "title": "名单核对",
+    "purpose": "比较两张 Excel 名单，找出缺失、多余和匹配项。",
+    "active": "2025-12-12 → 2026-05-26",
+    "did": [
+      "分别读取两张 Excel 的指定单元格范围",
+      "清理空白后匹配名单",
+      "分类展示缺失、多余和匹配结果"
+    ],
+    "looked": [
+      "左右并排上传原名单和汇总表，并填写读取范围。",
+      "下方显示三项指标，分别用标签页列结果。"
+    ],
+    "size": 94,
+    "files": "pages/10_3_checker❌.py",
+    "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/10_3_checker%E2%9D%8C.py"
+  },
+  {
+    "code": "M02",
+    "title": "文件比对",
+    "purpose": "按花名册检查批量提交的文件，找出漏交和疑似重复。",
+    "active": "2025-12-12 → 2026-05-26",
+    "did": [
+      "读取并预览 Excel 花名册",
+      "按上传文件名核对提交情况",
+      "列出漏交和重复提交项",
+      "生成核对结果供下载"
+    ],
+    "looked": [
+      "上方依次上传花名册和待核查文件。",
+      "下方显示指标、结果标签页和导出按钮。"
+    ],
+    "size": 125,
+    "files": "pages/11_2_compare❌.py",
+    "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/11_2_compare%E2%9D%8C.py"
+  },
+  {
+    "code": "M01",
+    "title": "报告评分",
+    "purpose": "从报告提取内容供 AI 评分，再把分数合入花名册。",
+    "active": "2025-12-12 → 2026-06-27",
+    "did": [
+      "批量提取 Word 和 PDF 报告正文",
+      "生成供外部评分的提示词",
+      "导入评分结果并按学号匹配花名册",
+      "记录个人加分、查看分布并导出成绩"
+    ],
+    "looked": [
+      "顶部是评分流程和功能入口。",
+      "下方分为文档处理、成绩计算、数据分析三个标签页。"
+    ],
+    "size": 841,
+    "files": "pages/12_1_scoring❌.py",
+    "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/12_1_scoring%E2%9D%8C.py"
+  }
+]

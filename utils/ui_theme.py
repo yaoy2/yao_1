@@ -3,13 +3,14 @@ import re
 from functools import lru_cache
 from html import escape
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import streamlit as st
 from streamlit.runtime.scriptrunner import get_script_run_ctx
 
 
-UI_THEME_VERSION = 4
+UI_THEME_VERSION = 5
+ARCHIVE_PAGE = "pages/archived_modules.py"
 _PINNED_SIDEBAR_CODES = {"M15", "M14", "M08", "M06"}
 
 
@@ -65,6 +66,17 @@ def _streamlit_page_href(page_path):
     return f"/{quote(url_path)}"
 
 
+def tool_query_params(tool):
+    return {"m": tool["code"]} if tool.get("page") == ARCHIVE_PAGE else None
+
+
+def tool_page_href(tool):
+    href = _streamlit_page_href(tool.get("page", ""))
+    params = tool_query_params(tool)
+    # Keep archive links relative so embedded and base-path deployments retain their prefix.
+    return f"{href.lstrip('/')}?{urlencode(params)}" if params else href
+
+
 def registered_page_paths():
     """Legacy multipage apps register sibling scripts; standalone pages do not."""
     context = get_script_run_ctx(suppress_warning=True)
@@ -108,7 +120,7 @@ def render_sidebar_nav() -> None:
         title = escape(str(tool.get("title", "")))
         code = escape(str(tool.get("code", "")))
         tag = escape(str(tool.get("tag", "")))
-        href = escape(_streamlit_page_href(tool.get("page", "")), quote=True)
+        href = escape(tool_page_href(tool), quote=True)
         prefix, suffix = marks(tool)
         return (
             f'<a class="custom-nav-item" href="{href}" target="_self" title="{code} · {title}">'
@@ -133,6 +145,11 @@ def render_sidebar_nav() -> None:
         st.sidebar.markdown(brand + overview + sections + nav_html, unsafe_allow_html=True)
         return
 
+    context = get_script_run_ctx(suppress_warning=True)
+    current_page = context.pages_manager.get_pages().get(context.page_script_hash, {})
+    archive_page = registered.get(ARCHIVE_PAGE)
+    # Streamlit leaves the address bar unchanged on same-page links with new parameters.
+    on_archive_page = archive_page and current_page.get("url_pathname") == archive_page[1]
     with st.sidebar.container(key="sidebar-page-links"):
         st.markdown(brand, unsafe_allow_html=True)
         if "pages/project_overview.py" in registered:
@@ -142,10 +159,11 @@ def render_sidebar_nav() -> None:
             st.markdown(overview, unsafe_allow_html=True)
         st.markdown(sections, unsafe_allow_html=True)
         for tool in ordered_tools:
-            if tool["page"] in registered:
+            if tool["page"] in registered and not (on_archive_page and tool["page"] == ARCHIVE_PAGE):
                 prefix, suffix = marks(tool)
                 st.page_link(native_page(*registered[tool["page"]]),
-                             label=f"`{tool['code']}` **{prefix}{tool['title']}{suffix}** *{tool['tag']}*")
+                             label=f"`{tool['code']}` **{prefix}{tool['title']}{suffix}** *{tool['tag']}*",
+                             query_params=tool_query_params(tool))
             else:
                 st.markdown(item_html(tool), unsafe_allow_html=True)
 

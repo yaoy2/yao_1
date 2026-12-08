@@ -9,10 +9,10 @@ from pathlib import Path
 
 import streamlit as st
 
-from utils.ui_theme import _streamlit_page_href, native_page, registered_page_paths
+from utils.ui_theme import native_page, registered_page_paths, tool_page_href, tool_query_params
 
 
-PROJECT_OVERVIEW_VERSION = 3
+PROJECT_OVERVIEW_VERSION = 4
 STATUS_LABELS = {"current": "当前入口", "paused": "已暂停", "archived": "已归档"}
 SECTION_LABELS = {"行政": "行政", "教学": "教学", "个人": "个人", "archived": "已归档"}
 UPDATES_PATH = Path(__file__).resolve().parents[1] / "config" / "public_project_updates.json"
@@ -46,7 +46,7 @@ def build_project_rows(tools, *, native=False) -> str:
     for tool in tools:
         state = project_status(tool)
         # Relative paths preserve the hosting prefix, including Cloud's /~/+/ frame.
-        href = escape(_streamlit_page_href(tool["page"]).lstrip("/"), quote=True)
+        href = escape(tool_page_href(tool).lstrip("/"), quote=True)
         locked = '<span class="overview-badge">🔒 需密码</span>' if tool.get("locked") else ""
         section = SECTION_LABELS.get(tool.get("section"), "")
         action = "查看说明" if state != "current" else "进入项目"
@@ -84,7 +84,8 @@ def render_project_rows(tools, *, key="overview-page-links"):
                 continue
             st.markdown(build_project_rows([tool], native=True), unsafe_allow_html=True)
             action = "进入项目" if project_status(tool) == "current" else "查看说明"
-            st.page_link(native_page(*registered[tool["page"]]), label=f"{action} →", help=tool["title"])
+            st.page_link(native_page(*registered[tool["page"]]), label=f"{action} →", help=tool["title"],
+                         query_params=tool_query_params(tool))
 
 
 def load_public_updates() -> list[dict]:

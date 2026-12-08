@@ -1,14 +1,13 @@
 import importlib
-import re
 from html import escape
-from pathlib import Path
 from urllib.parse import quote
 
 import streamlit as st
 
 from utils import home_theme, ui_theme
-if getattr(ui_theme, "UI_THEME_VERSION", 0) < 4:
+if getattr(ui_theme, "UI_THEME_VERSION", 0) < 5:
     ui_theme = importlib.reload(ui_theme)
+from utils.ui_theme import _streamlit_page_href as build_streamlit_page_href
 # Refresh legacy Cloud imports so stylesheet changes become visible immediately.
 if getattr(home_theme, "HOME_THEME_VERSION", 0) < 2:
     home_theme = importlib.reload(home_theme)
@@ -172,10 +171,10 @@ TOOLS = [
     },
     {
         "title": "邮件工作台",
-        "desc": "已弃用：邮件工作台保留作历史参考。",
+        "desc": "集中筛选邮件、跟进到期待办和查阅简报。",
         "tag": "已弃用",
         "created": "2026_09_06",
-        "page": "pages/23_24_mail_workbench.py",
+        "page": "pages/archived_modules.py",
         "code": "M24",
         "accent": "cyan",
         "locked": False,
@@ -235,20 +234,21 @@ TOOLS = [
     },
     {
         "title": "评分工作台使用说明",
-        "desc": "保留已停用的M16、M17原有流程和数据位置说明，供查阅历史记录。",
-        "tag": "使用说明",
+        "desc": "说明旧评分工具的操作流程、分数口径和工作资料位置。",
+        "tag": "已归档",
         "created": "2026_07_12",
-        "page": "pages/17_18_grade_workbench_guide.py",
+        "page": "pages/archived_modules.py",
         "code": "M18",
         "accent": "amber",
-        "section": "教学",
+        "blocked": True,
+        "section": "archived",
     },
     {
         "title": "教学评分工作台",
-        "desc": "已停用：原有评分任务、输入文件与导出结果保留，页面仅显示停用说明。",
+        "desc": "按任务管理小组评分，审核个人调整并导出成绩工作簿。",
         "tag": "已停用",
         "created": "2026_07_12",
-        "page": "pages/16_17_grade_workbench.py",
+        "page": "pages/archived_modules.py",
         "code": "M17",
         "accent": "green",
         "blocked": True,
@@ -257,10 +257,10 @@ TOOLS = [
     },
     {
         "title": "旧版报告评分与成绩联动",
-        "desc": "已停用：旧版评分源码与历史材料保留，页面仅显示停用说明。",
+        "desc": "整理小组报告和组员名单，把评分结果匹配到成绩表。",
         "tag": "已停用",
         "created": "2026_07_05",
-        "page": "pages/15_16_report_grader.py",
+        "page": "pages/archived_modules.py",
         "code": "M16",
         "accent": "cyan",
         "blocked": True,
@@ -293,7 +293,7 @@ TOOLS = [
         "desc": "统一管理各家 LLM API / Token Plan 余额，自动查询 DeepSeek、Kimi，手动录入 MiMo 和 ChatGPT。",
         "tag": "AI 工具管理",
         "created": "2026_06_22",
-        "page": "pages/00_13_llm_budget.py",
+        "page": "pages/archived_modules.py",
         "code": "M13",
         "accent": "cyan",
         "blocked": True,
@@ -301,10 +301,10 @@ TOOLS = [
     },
     {
         "title": "Recorder_笔记",
-        "desc": "已停用：Recorder_笔记保留作历史参考，原有记录与备份保留。",
+        "desc": "集中查看录音转写稿、AI 整理稿及备注。",
         "tag": "已停用",
         "created": "2026_05_24",
-        "page": "pages/02_11_recorder.py",
+        "page": "pages/archived_modules.py",
         "code": "M11",
         "accent": "green",
         "locked": False,
@@ -368,7 +368,7 @@ TOOLS = [
         "desc": "把分散文件合成便于归档、转交和复核的结果，降低整理成本。",
         "tag": "文件整理",
         "created": "2025_12_18",
-        "page": "pages/08_5_merger❌.py",
+        "page": "pages/archived_modules.py",
         "code": "M05",
         "accent": "amber",
         "blocked": True,
@@ -379,7 +379,7 @@ TOOLS = [
         "desc": "从 Word 材料中提取、整理和汇总内容，适合行政材料批处理。",
         "tag": "文档处理",
         "created": "2025_12_17",
-        "page": "pages/09_4_word❌.py",
+        "page": "pages/archived_modules.py",
         "code": "M04",
         "accent": "magenta",
         "blocked": True,
@@ -390,7 +390,7 @@ TOOLS = [
         "desc": "处理名单、报名表、汇总表之间的匹配、遗漏和交叉确认。",
         "tag": "名单治理",
         "created": "2025_12_12",
-        "page": "pages/10_3_checker❌.py",
+        "page": "pages/archived_modules.py",
         "code": "M03",
         "accent": "green",
         "blocked": True,
@@ -401,7 +401,7 @@ TOOLS = [
         "desc": "快速发现文件、名单与提交材料之间的差异，减少人工逐行核对。",
         "tag": "核对校验",
         "created": "2025_12_12",
-        "page": "pages/11_2_compare❌.py",
+        "page": "pages/archived_modules.py",
         "code": "M02",
         "accent": "cyan",
         "blocked": True,
@@ -412,7 +412,7 @@ TOOLS = [
         "desc": "已弃用：旧版提示词评分流程过期，后续改用 DeepSeek 网页版完成评分。",
         "tag": "已弃用",
         "created": "2025_12_12",
-        "page": "pages/12_1_scoring❌.py",
+        "page": "pages/archived_modules.py",
         "code": "M01",
         "accent": "amber",
         "blocked": True,
@@ -471,21 +471,12 @@ def tools_for_section(tools, section):
     ]
 
 
-def build_streamlit_page_href(page_path):
-    page_name = Path(page_path).name
-    match = re.match(r"([0-9]*)[_ -]*(.*)\.py$", page_name)
-    if not match:
-        return "#"
-    url_path = re.sub(r"[_ ]+", "_", match.group(2)).strip() or match.group(1)
-    return f"/{quote(url_path)}"
-
-
 def build_section_href(section):
     return f"?section={quote(section)}"
 
 
 def build_tool_title_html(tool):
-    href = escape(build_streamlit_page_href(tool["page"]), quote=True)
+    href = escape(ui_theme.tool_page_href(tool), quote=True)
     title = escape(tool["title"])
     return f'<a class="tool-title" href="{href}" target="_self">{title}</a>'
 
@@ -504,7 +495,7 @@ def _flyout_html(section, tools):
         return '<p class="nav-flyout-empty">这一栏还没有模块</p>'
     rows = []
     for tool in items:
-        href = escape(build_streamlit_page_href(tool["page"]), quote=True)
+        href = escape(ui_theme.tool_page_href(tool), quote=True)
         mark = " ❌" if tool.get("blocked") else ""
         rows.append(
             f'<a href="{href}" target="_self">'
@@ -572,7 +563,7 @@ def build_store_html(current_section, tools):
     spans = bento_spans(len(section_tools))
     cards = []
     for tool, span in zip(section_tools, spans):
-        href = escape(build_streamlit_page_href(tool["page"]), quote=True)
+        href = escape(ui_theme.tool_page_href(tool), quote=True)
         blocked = " is-blocked" if tool.get("blocked") else ""
         status = ""
         if tool.get("locked"):

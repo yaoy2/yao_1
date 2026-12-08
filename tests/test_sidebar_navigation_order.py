@@ -52,7 +52,7 @@ def test_sidebar_pins_frequent_tools_before_other_modules():
     assert tools[codes.index("M28")]["section"] == "个人"
     assert tools[codes.index("M27")]["page"] == "pages/26_27_ai_discussion_room.py"
     assert tools[codes.index("M27")]["section"] == "个人"
-    assert codes[codes.index("M07") : codes.index("M07") + 6] == ["M07", "M24", "M17", "M16", "M13", "M11"]
+    assert codes[-11:] == ["M24", "M18", "M17", "M16", "M13", "M11", "M05", "M04", "M03", "M02", "M01"]
     assert tools[codes.index("M24")]["blocked"] is True
     assert tools[codes.index("M16")]["blocked"] is True
     assert tools[codes.index("M17")]["blocked"] is True
@@ -124,6 +124,7 @@ def test_retired_tool_shows_cross_to_right_of_title_without_lock(monkeypatch, co
     assert retired_link.count("❌") == 1
     assert "🔒" not in retired_link
     assert "已停用" in retired_link
+    assert f'href="archived_modules?m={code}"' in retired_link
 
 
 def test_home_link_uses_streamlit_homepage_route(monkeypatch):

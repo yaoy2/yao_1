@@ -111,6 +111,12 @@ def test_overview_uses_native_links_when_the_target_is_registered():
     assert "文件分发" in _rows(app)
     assert 'href="20_ding2026"' not in _rows(app)
 
+    app.text_input[0].set_value("M24").run()
+    (archive_link,) = app.main.get("page_link")
+    assert archive_link.proto.page == "archived_modules"
+    assert archive_link.proto.query_string == "m=M24"
+    assert "已归档" in _rows(app)
+
 
 def test_broken_update_file_does_not_hide_project_catalog(tmp_path, monkeypatch):
     monkeypatch.setattr(project_overview, "UPDATES_PATH", tmp_path / "missing.json")
@@ -145,8 +151,9 @@ def test_overview_refreshes_links_cached_before_deployment(monkeypatch):
 
 
 def test_overview_links_preserve_hosting_prefix():
-    tool = next(item for item in _load_homepage_tools() if item["code"] == "M20")
-    links = re.findall(r'href="([^"]+)"', build_project_rows([tool]))
+    tools = [item for item in _load_homepage_tools() if item["code"] in {"M20", "M24"}]
+    links = re.findall(r'href="([^"]+)"', build_project_rows(tools))
+    assert set(links) == {"20_ding2026", "archived_modules?m=M24"}
     for prefix in ("https://whatsup.streamlit.app/~/+/", "https://example.test/app/", "http://localhost:8501/"):
         for link in [*links, "project_overview"]:
             assert urljoin(prefix + "project_overview", link) == prefix + link
