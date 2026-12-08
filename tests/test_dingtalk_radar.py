@@ -558,3 +558,46 @@ def test_normalize_real_dws_single_chat_send_type_self_names_and_resources():
     assert bot_row["source_type"] == "group"
     assert bot_row["is_robot"] is True
     assert bot_row["is_self"] is False
+
+
+def test_mutate_document_known_sha_fast_path_and_conflict_fallback(backend):
+    first = cloud.mutate_document(lambda doc: radar.apply_user_create_manual(doc, NOW, item_id="fast-1", title="快速消项"))
+    assert first["ok"]
+    doc, sha = first["document"], first["sha"]
+
+    gets = []
+    real_get = backend.get
+
+    def counting_get(url, **options):
+        if "/contents/" in url:
+            gets.append(url)
+        return real_get(url, **options)
+
+    backend.get = counting_get
+    fast = cloud.mutate_document(
+        lambda latest: radar.apply_user_close(latest, "fast-1", NOW + timedelta(minutes=1)),
+        known_document=doc, known_sha=sha,
+    )
+    assert fast["ok"] and fast["document"]["items"][0]["status"] == "done"
+    # Only the read-back verification GET is needed; no redundant pre-PUT GET.
+    assert len(gets) == 1
+
+    # Stale known_sha triggers 409 from PUT and transparently replays on latest remote state.
+    gets.clear()
+    real_put = backend.put
+
+    def conflict_on_stale_put(url, *, json, **options):
+        path = url.split("/contents/")[1]
+        if json.get("sha") != backend.docs[path][1]:
+            return response(409, {"message": "sha does not match"})
+        return real_put(url, json=json, **options)
+
+    backend.put = conflict_on_stale_put
+    edited = cloud.mutate_document(
+        lambda latest: radar.apply_user_edit(latest, "fast-1", NOW + timedelta(minutes=2), user_note="并发补充"),
+        known_document=doc, known_sha=sha,
+    )
+    assert edited["ok"]
+    assert edited["document"]["items"][0]["status"] == "done"
+    assert edited["document"]["items"][0]["user_note"] == "并发补充"
+    assert len(gets) >= 2

@@ -130,7 +130,7 @@ def test_page_filter_auth_precedence_and_gate_before_every_cloud_read(monkeypatc
     next(button for button in app.button if button.label == "解锁").click().run()
     assert not app.exception and seen == ["status", "main"]
     assert app.radio[0].value == "待跟踪"
-    assert any(button.label == "○" for button in app.button)
+    assert any(button.help == "标记了结" for button in app.button)
     app.secrets["dingtalk_radar_password"] = "changed"
     app.run()
     assert not app.exception and seen == ["status", "main"]

@@ -10,7 +10,7 @@ import time
 from utils import dingtalk_radar as radar
 from utils import github_backup_sync as github
 
-SYNC_MODULE_VERSION = 2
+SYNC_MODULE_VERSION = 3
 _REQUIRED_GITHUB_HELPERS = (
     "open_verified_private_repo",
     "get_private_contents",
@@ -56,11 +56,8 @@ def _connection(secrets=None, environ=None, session=None):
     config = gh.get_backup_sync_config(secrets, environ)
     _require(config["enabled"] and config["repo"].casefold() == PRIVATE_REPO.casefold()
              and config["branch"] == BRANCH, "config_error")
-    # Pass the resolved transport explicitly so the shared metadata cache
-    # cannot authorize a radar read or write after a visibility change.
-    transport = gh._session(config, session)
     return gh.open_verified_private_repo(
-        config, transport, _require, "config_error", "config_error"
+        config, session, _require, "config_error", "config_error"
     )
 
 
@@ -202,25 +199,37 @@ def save_status(document, expected_sha, **options):
                  "data: update dingtalk radar status", **options)
 
 
-def mutate_document(mutator_fn, max_retries=3, *, prepare=None, **options):
+def mutate_document(mutator_fn, max_retries=3, *, prepare=None, known_document=None, known_sha=None, **options):
     """Retry strictly on confirmed conflicts. Never replay an uncertain write."""
+    use_known = (known_document is not None and type(known_sha) is str
+                 and bool(re.fullmatch(r"[a-f0-9]{40,64}", known_sha)) and prepare is None)
     for attempt in range(max_retries + 1):
-        loaded = load_document(**options)
-        if loaded["code"] not in ("ok", "not_found"):
-            return loaded
-        before = loaded["document"]
+        try:
+            connection = _connection(**options)
+            if attempt == 0 and use_known:
+                before, sha = known_document, known_sha
+            else:
+                before, sha = _current(connection, radar.REPO_PATH, radar.validate_document)
+        except SyncError as error:
+            return result(error.code)
+        except Exception:
+            return result("network_error")
         baseline = before if before is not None else radar.new_document()
         try:
             working = prepare(baseline) if prepare else baseline
             after = mutator_fn(working)
             if after == baseline:
-                return result("ok", document=after, sha=loaded["sha"], changed=False)
+                if attempt == 0 and use_known:
+                    continue
+                return result("ok", document=after, sha=sha, changed=False)
             after = after | {"revision": baseline["revision"] + 1}
+            radar.validate_document(after)
+            _check_archive_transition(connection, before, after)
         except SyncError as error:
             return result(error.code)
         except (ValueError, TypeError, KeyError):
             return result("validation_error")
-        saved = save_document(after, loaded["sha"], **options)
+        saved = _commit(connection, radar.REPO_PATH, radar.validate_document, after, sha, "data: update dingtalk radar")
         if saved["code"] != "conflict" or attempt == max_retries:
             return saved
         time.sleep(random.uniform(0.025, 0.075) * (2 ** attempt))

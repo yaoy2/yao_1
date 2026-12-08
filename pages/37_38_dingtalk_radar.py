@@ -22,19 +22,63 @@ from utils import budget_auth, dingtalk_radar as radar, dingtalk_radar_sync as c
 from utils.ui_theme import render_home_link
 
 # A running Cloud worker can keep older utils modules in sys.modules across deploys.
-if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 2:
+if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 3:
     cloud = importlib.reload(cloud)
 
 VIEWS = ("待跟踪", "待我办", "等对方反馈", "疑似可了结", "已了结归档")
 DIRECTIONS = {"incoming": "待我办", "outgoing": "等回复", "mutual": "双向"}
 CSS = """
 <style>
-.st-key-radar_list [data-testid="stHorizontalBlock"] {flex-wrap: nowrap !important; gap: .4rem;}
-.st-key-radar_list [data-testid="stColumn"] {min-width: 0 !important;}
-.st-key-radar_list [data-testid="stColumn"]:first-child {min-width: 24px !important;}
-.st-key-radar_list button[kind="tertiary"] {
-    width: 22px; height: 22px; min-height: 22px; min-width: 22px;
-    padding: 0; border-radius: 50%; font-size: 18px; line-height: 1;
+.st-key-radar_list [data-testid="stHorizontalBlock"],
+.st-key-radar_recent [data-testid="stHorizontalBlock"] {flex-wrap: nowrap !important; gap: .5rem;}
+.st-key-radar_list [data-testid="stColumn"],
+.st-key-radar_recent [data-testid="stColumn"] {min-width: 0 !important;}
+.st-key-radar_list [data-testid="stColumn"]:first-child,
+.st-key-radar_recent [data-testid="stColumn"]:first-child {
+    flex: 0 0 38px !important; min-width: 38px !important; max-width: 38px !important;
+}
+.st-key-radar_list button[kind="tertiary"],
+.st-key-radar_list button[data-testid="stBaseButton-tertiary"],
+.st-key-radar_recent button[kind="tertiary"],
+.st-key-radar_recent button[data-testid="stBaseButton-tertiary"] {
+    width: 28px !important; height: 28px !important; min-height: 28px !important; min-width: 28px !important;
+    padding: 0 !important; border-radius: 50% !important;
+    border: 2px solid #64748b !important; background: #ffffff !important;
+    color: transparent !important; transition: all .15s ease;
+    display: inline-flex !important; align-items: center !important; justify-content: center !important;
+}
+.st-key-radar_list button[kind="tertiary"]:hover,
+.st-key-radar_list button[data-testid="stBaseButton-tertiary"]:hover,
+.st-key-radar_recent button[kind="tertiary"]:hover,
+.st-key-radar_recent button[data-testid="stBaseButton-tertiary"]:hover {
+    border-color: #16a34a !important; background: #ecfdf5 !important; color: #16a34a !important;
+}
+.st-key-radar_list button[kind="secondary"],
+.st-key-radar_list button[data-testid="stBaseButton-secondary"],
+.st-key-radar_recent button[kind="secondary"],
+.st-key-radar_recent button[data-testid="stBaseButton-secondary"] {
+    width: 28px !important; height: 28px !important; min-height: 28px !important; min-width: 28px !important;
+    padding: 0 !important; border-radius: 50% !important;
+    border: 2px solid #16a34a !important; background: #16a34a !important;
+    color: #ffffff !important; transition: all .15s ease;
+    display: inline-flex !important; align-items: center !important; justify-content: center !important;
+}
+.st-key-radar_list button[kind="secondary"]:hover,
+.st-key-radar_list button[data-testid="stBaseButton-secondary"]:hover,
+.st-key-radar_recent button[kind="secondary"]:hover,
+.st-key-radar_recent button[data-testid="stBaseButton-secondary"]:hover {
+    border-color: #15803d !important; background: #15803d !important; color: #ffffff !important;
+}
+.st-key-radar_list button[kind="tertiary"] p,
+.st-key-radar_list button[data-testid="stBaseButton-tertiary"] p,
+.st-key-radar_list button[kind="secondary"] p,
+.st-key-radar_list button[data-testid="stBaseButton-secondary"] p,
+.st-key-radar_recent button[kind="tertiary"] p,
+.st-key-radar_recent button[data-testid="stBaseButton-tertiary"] p,
+.st-key-radar_recent button[kind="secondary"] p,
+.st-key-radar_recent button[data-testid="stBaseButton-secondary"] p {
+    margin: 0 !important; font-size: 15px !important; font-weight: 700 !important;
+    line-height: 1 !important; color: inherit !important;
 }
 .radar-cell {font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere;}
 .radar-time {white-space: nowrap; font-size: .78rem;}
@@ -42,7 +86,7 @@ CSS = """
     padding: 0 .3rem; margin-left: .18rem; border-radius: .35rem; background: rgba(0, 143, 167, .16);}
 .radar-summary {opacity: .75; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;}
 @media(max-width: 640px) {
-    .st-key-radar_list [data-testid="stHorizontalBlock"] {gap: .25rem;}
+    .st-key-radar_list [data-testid="stHorizontalBlock"] {gap: .3rem;}
     .st-key-radar_list [data-testid="stColumn"]:nth-child(2) {min-width: 4.35rem !important;}
     .st-key-radar_list [data-testid="stColumn"]:nth-child(3) {min-width: 2.5rem !important;}
 }
@@ -141,6 +185,8 @@ def _load_cloud():
         loaded = loader(secrets=st.secrets)
         if loaded["code"] in ("ok", "not_found"):
             state[f"m38_{name}"] = loaded["document"] or (radar.new_document() if name == "document" else None)
+            if name == "document":
+                state["m38_sha"] = loaded.get("sha")
             state.pop(f"m38_{name}_error", None)
         else:
             state[f"m38_{name}_error"] = loaded["message"]
@@ -150,16 +196,19 @@ def _finish_write():
     state = st.session_state
     pending = state.get("m38_pending")
     if not pending or not pending[0].done():
-        return
-    future, before, toast = state.pop("m38_pending")
+        return False
+    future, before, before_sha, toast = state.pop("m38_pending")
     saved = future.result()
     if saved["ok"]:
         state["m38_document"] = saved["document"]
+        state["m38_sha"] = saved.get("sha")
         state.pop("m38_write_error", None)
         st.toast(_markdown_literal(toast))
     else:
         state["m38_document"] = before
+        state["m38_sha"] = before_sha
         state["m38_write_error"] = saved["message"]
+    return True
 
 
 def _submit(mutator, toast, optimistic=False):
@@ -169,6 +218,7 @@ def _submit(mutator, toast, optimistic=False):
     if state.get("m38_pending"):
         return
     before = state["m38_document"]
+    before_sha = state.get("m38_sha")
     if optimistic:
         try:
             state["m38_document"] = mutator(before)
@@ -177,12 +227,14 @@ def _submit(mutator, toast, optimistic=False):
             return
     future = Future()
     secrets = st.secrets
-    state["m38_pending"] = (future, before, toast)
+    state["m38_pending"] = (future, before, before_sha, toast)
     state.pop("m38_write_error", None)
 
     def save():
         try:
-            future.set_result(cloud.mutate_document(mutator, secrets=secrets))
+            future.set_result(cloud.mutate_document(
+                mutator, known_document=before, known_sha=before_sha, secrets=secrets,
+            ))
         except Exception:
             future.set_result(cloud.result("network_error"))
 
@@ -203,7 +255,8 @@ def _round_button(item, suffix="", archived=False):
         verb = "已恢复" if restoring else "已了结"
         _submit(mutate, f"{verb}《{item['title']}》", optimistic=True)
 
-    st.button("●" if restoring else "○", key=f"m38_round_{item['id']}_{suffix}", type="tertiary",
+    st.button("✓", key=f"m38_round_{item['id']}_{suffix}",
+              type="secondary" if restoring else "tertiary",
               help="恢复到待跟踪" if restoring else "标记了结", on_click=change,
               disabled=bool(st.session_state.get("m38_pending")))
 
@@ -261,7 +314,7 @@ def _item_details(item, doc, archived):
 
 def _render_item(item, doc):
     archived = item["id"] in doc["archived_tombstones"]
-    toggle, stamp, person, matter = st.columns([0.5, 1.5, 2.2, 9.8], vertical_alignment="center")
+    toggle, stamp, person, matter = st.columns([0.7, 1.5, 2.2, 9.6], vertical_alignment="center")
     with toggle:
         _round_button(item, archived=archived)
     shown_at = item["closed_at"] if item["status"] in ("done", "merged") else item["last_event_at"]
@@ -321,22 +374,23 @@ def _recent_restores(doc):
         return
     st.caption("最近了结 · 快捷恢复")
     months, displayed = {}, 0
-    for _, key, item in sorted(candidates, key=lambda row: radar.parse_shanghai_time(row[0]), reverse=True):
-        archived = item is None
-        if archived:
-            month = doc["archived_tombstones"][key]["archived_month"]
-            if month not in months:
-                months[month] = {row["id"]: row for row in _archive_month(month, doc)}
-            item = months[month].get(key)
-        if not item or item["status"] != "done":
-            continue
-        control, label = st.columns([1, 15], vertical_alignment="center")
-        with control:
-            _round_button(item, suffix="recent", archived=archived)
-        label.text(f"{radar.format_display_time(item['closed_at'])}  {item['title']}")
-        displayed += 1
-        if displayed == 5:
-            break
+    with st.container(key="radar_recent"):
+        for _, key, item in sorted(candidates, key=lambda row: radar.parse_shanghai_time(row[0]), reverse=True):
+            archived = item is None
+            if archived:
+                month = doc["archived_tombstones"][key]["archived_month"]
+                if month not in months:
+                    months[month] = {row["id"]: row for row in _archive_month(month, doc)}
+                item = months[month].get(key)
+            if not item or item["status"] != "done":
+                continue
+            control, label = st.columns([0.7, 13.3], vertical_alignment="center")
+            with control:
+                _round_button(item, suffix="recent", archived=archived)
+            label.text(f"{radar.format_display_time(item['closed_at'])}  {item['title']}")
+            displayed += 1
+            if displayed == 5:
+                break
 
 
 def _manual():
@@ -408,12 +462,22 @@ def _health(config):
         st.code("python scripts/dingtalk_radar_sync.py run --force", language="powershell")
 
 
-@st.fragment(run_every="5s")
+@st.fragment(run_every="0.4s")
+def _watch_pending():
+    if _finish_write():
+        st.rerun()
+    elif st.session_state.get("m38_pending"):
+        st.caption("正在同步到私有云…")
+
+
+@st.fragment
 def board(config):
     if not _authenticated(_credential()[1]):
         st.rerun()
     _finish_write()
     _load_cloud()
+    if st.session_state.get("m38_pending"):
+        _watch_pending()
     _health(config)
     state = st.session_state
     for key in ("m38_document_error", "m38_write_error"):
