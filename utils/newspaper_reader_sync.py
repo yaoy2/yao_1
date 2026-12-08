@@ -417,20 +417,11 @@ def _connection(secrets, environ, session):
     config = sync.get_backup_sync_config(secrets, environ)
     _require(config["repo"].casefold() == PRIVATE_REPO.casefold() and config["branch"] == PRIVATE_BRANCH, "target")
     _require(config["enabled"], "auth")
-    transport = sync._session(config, session)
-    headers = {"Accept": "application/vnd.github+json", "Authorization": f"Bearer {config['token']}",
-               "X-GitHub-Api-Version": "2022-11-28", "Cache-Control": "no-cache, no-store"}
-    response = transport.get(f"{sync.API_ROOT}/repos/{PRIVATE_REPO}", headers=headers, timeout=20, allow_redirects=False)
-    _require(response.status_code == 200, "private")
-    metadata = response.json()
-    _require(type(metadata) is dict and metadata.get("private") is True
-             and str(metadata.get("full_name", "")).casefold() == PRIVATE_REPO.casefold(), "private")
-    return transport, headers
+    return sync.open_verified_private_repo(config, session, _require, "private", "private")
 
 
 def _current(transport, headers):
-    url = f"{sync.API_ROOT}/repos/{PRIVATE_REPO}/contents/{READER_PATH}"
-    response = transport.get(url, headers=headers, params={"ref": PRIVATE_BRANCH}, timeout=20, allow_redirects=False)
+    response = sync.get_private_contents(transport, headers, PRIVATE_REPO, READER_PATH, PRIVATE_BRANCH)
     if response.status_code == 404:
         return None, None
     _require(response.status_code == 200, "read")

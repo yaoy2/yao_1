@@ -76,49 +76,18 @@ def _connection(secrets=None, environ=None, session=None):
         and config["branch"] == BRANCH,
         "私有复盘仓库同步配置不可用。",
     )
-    transport = sync._session(config, session)
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "Authorization": f"Bearer {config['token']}",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "Cache-Control": "no-cache, no-store",
-    }
-    response = transport.get(
-        f"{sync.API_ROOT}/repos/{PRIVATE_REPO}",
-        headers=headers,
-        timeout=20,
-        allow_redirects=False,
-    )
-    _require(response.status_code == 200, "私有仓库不可用。")
-    metadata = response.json()
-    _require(
-        type(metadata) is dict
-        and metadata.get("private") is True
-        and str(metadata.get("full_name", "")).casefold() == PRIVATE_REPO.casefold(),
-        "目标数据仓库未确认为私有仓库，已停止访问。",
-    )
-    return transport, headers
+    return sync.open_verified_private_repo(config, session, _require, "私有仓库不可用。", "目标数据仓库未确认为私有仓库，已停止访问。")
 
 
 def _read_text(transport, headers, repo_path, *, ref=BRANCH):
-    response = transport.get(
-        f"{sync.API_ROOT}/repos/{PRIVATE_REPO}/contents/{repo_path}",
-        headers=headers,
-        params={"ref": ref},
-        timeout=20,
-        allow_redirects=False,
-    )
+    response = sync.get_private_contents(transport, headers, PRIVATE_REPO, repo_path, ref)
     if response.status_code == 404:
         return None, None
     _require(response.status_code == 200, f"无法读取远端文件：{repo_path}")
-    payload = response.json()
-    _require(type(payload) is dict and payload.get("encoding") == "base64", "远端文件格式无效。")
-    sha = payload.get("sha")
-    _require(type(sha) is str and SHA_RE.fullmatch(sha), "远端版本哈希无效。")
-    raw_b64 = payload.get("content")
-    _require(type(raw_b64) is str and len(raw_b64) <= review.MAX_DOCUMENT_BYTES * 2, "文件内容超出上限。")
-    decoded = base64.b64decode("".join(raw_b64.split()), validate=True)
-    _require(len(decoded) <= review.MAX_DOCUMENT_BYTES, "解码后文件超出上限。")
+    decoded, sha = sync.decode_private_contents(
+        response.json(), review.MAX_DOCUMENT_BYTES, _require, format_error="远端文件格式无效。",
+        version_error="远端版本哈希无效。", size_error="文件内容超出上限。", decoded_size_error="解码后文件超出上限。",
+    )
     return decoded.decode("utf-8"), sha
 
 

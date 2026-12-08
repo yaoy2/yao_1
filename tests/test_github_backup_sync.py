@@ -2,6 +2,9 @@ import base64
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
 
 from utils import github_backup_sync, budget_db, web_memo_db
 
@@ -42,6 +45,41 @@ class FakeDownloadSession:
         else:
             payload = {}
         return FakeResponse(self.status_code, payload)
+
+
+def test_private_repo_cache_expires_and_isolates_credentials_and_branches(monkeypatch):
+    sync = github_backup_sync
+    cache = {}
+    clock = Mock(return_value=100.0)
+    remote = Mock()
+    remote.get.return_value = FakeResponse(200, {"private": True, "full_name": sync.DEFAULT_REPO})
+    monkeypatch.setattr(sync, "_verified_repos", cache)
+    monkeypatch.setattr(sync, "monotonic", clock)
+    monkeypatch.setattr(sync, "_session", lambda *_: remote)
+
+    def require(condition, message):
+        if not condition:
+            raise ValueError(message)
+
+    config = {"repo": sync.DEFAULT_REPO, "branch": "main", "token": "first-token"}
+    assert sync.open_verified_private_repo(config, None, require, "unavailable", "unverified")[0] is remote
+    sync.open_verified_private_repo(config, None, require, "unavailable", "unverified")
+    remote.get.assert_called_once()
+    sync.open_verified_private_repo({**config, "token": "second-token"}, None, require, "unavailable", "unverified")
+    sync.open_verified_private_repo({**config, "branch": "another"}, None, require, "unavailable", "unverified")
+    assert remote.get.call_count == 3
+    assert "token" not in repr(cache)
+
+    with pytest.raises(RuntimeError, match="公开代码仓库"):
+        sync.open_verified_private_repo({**config, "repo": sync.PUBLIC_APP_REPO}, None, require, "unavailable", "unverified")
+    assert remote.get.call_count == 3
+
+    clock.return_value += sync._PRIVATE_REPO_TTL
+    remote.get.return_value = FakeResponse(200, {"private": False, "full_name": sync.DEFAULT_REPO})
+    for _ in range(2):
+        with pytest.raises(ValueError, match="unverified"):
+            sync.open_verified_private_repo(config, None, require, "unavailable", "unverified")
+    assert remote.get.call_count == 5
 
 
 class GithubBackupSyncTest(unittest.TestCase):

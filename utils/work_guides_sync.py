@@ -21,32 +21,18 @@ def _connection(secrets, environ, session):
     config = sync.get_backup_sync_config(secrets, environ)
     _require(config["enabled"] and config["repo"].casefold() == PRIVATE_REPO.casefold()
              and config["branch"] == BRANCH, "私有同步配置不可用。")
-    transport = sync._session(config, session)
-    headers = {"Accept": "application/vnd.github+json", "Authorization": f"Bearer {config['token']}",
-               "X-GitHub-Api-Version": "2022-11-28", "Cache-Control": "no-cache, no-store"}
-    response = transport.get(f"{sync.API_ROOT}/repos/{PRIVATE_REPO}", headers=headers,
-                             timeout=20, allow_redirects=False)
-    _require(response.status_code == 200, "私有仓库不可用。")
-    metadata = response.json()
-    _require(type(metadata) is dict and metadata.get("private") is True
-             and str(metadata.get("full_name", "")).casefold() == PRIVATE_REPO.casefold(), "私有仓库未确认。")
-    return transport, headers
+    return sync.open_verified_private_repo(config, session, _require, "私有仓库不可用。", "私有仓库未确认。")
 
 
 def _current(transport, headers):
-    response = transport.get(f"{sync.API_ROOT}/repos/{PRIVATE_REPO}/contents/{guides.REPO_PATH}",
-                             headers=headers, params={"ref": BRANCH}, timeout=20, allow_redirects=False)
+    response = sync.get_private_contents(transport, headers, PRIVATE_REPO, guides.REPO_PATH, BRANCH)
     if response.status_code == 404:
         return None, None
     _require(response.status_code == 200, "远端内容不可用。")
-    payload = response.json()
-    _require(type(payload) is dict and payload.get("encoding") == "base64", "远端格式无效。")
-    sha = payload.get("sha")
-    _require(type(sha) is str and re.fullmatch(r"[a-f0-9]{40,64}", sha), "远端版本无效。")
-    content = payload.get("content")
-    _require(type(content) is str and len(content) <= guides.MAX_DOCUMENT_BYTES * 2, "内容超出容量。")
-    decoded = base64.b64decode("".join(content.split()), validate=True)
-    _require(len(decoded) <= guides.MAX_DOCUMENT_BYTES, "内容超出容量。")
+    decoded, sha = sync.decode_private_contents(
+        response.json(), guides.MAX_DOCUMENT_BYTES, _require,
+        format_error="远端格式无效。", version_error="远端版本无效。", size_error="内容超出容量。",
+    )
     return guides.validate_document(json.loads(decoded)), sha
 
 

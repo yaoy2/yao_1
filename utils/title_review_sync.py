@@ -22,33 +22,20 @@ def _connection(secrets, environ, session):
     _require(config["enabled"], "尚未配置私有数据同步，评审资料未读取。")
     _require(config["repo"].casefold() == PRIVATE_REPO.casefold() and config["branch"] == BRANCH,
              "评审资料必须使用工具箱指定的私有数据仓库，已停止读写。")
-    transport = sync._session(config, session)
-    headers = {"Accept": "application/vnd.github+json", "Authorization": f"Bearer {config['token']}",
-               "X-GitHub-Api-Version": "2022-11-28", "Cache-Control": "no-cache, no-store"}
-    response = transport.get(f"{sync.API_ROOT}/repos/{PRIVATE_REPO}", headers=headers, timeout=20, allow_redirects=False)
-    _require(response.status_code == 200, "暂时无法核对私有数据仓库，已停止读写。")
-    metadata = response.json()
-    _require(type(metadata) is dict and metadata.get("private") is True
-             and str(metadata.get("full_name", "")).casefold() == PRIVATE_REPO.casefold(),
-             "未能确认数据仓库为私有，已停止读写。")
-    return transport, headers
+    return sync.open_verified_private_repo(config, session, _require, "暂时无法核对私有数据仓库，已停止读写。", "未能确认数据仓库为私有，已停止读写。")
 
 
 def _current(path, transport, headers):
     _require(path in {RULES_PATH, CASES_PATH}, "不支持的评审资料路径。")
-    response = transport.get(f"{sync.API_ROOT}/repos/{PRIVATE_REPO}/contents/{path}",
-                             headers=headers, params={"ref": BRANCH}, timeout=20, allow_redirects=False)
+    response = sync.get_private_contents(transport, headers, PRIVATE_REPO, path, BRANCH)
     if response.status_code == 404:
         return None, None
     _require(response.status_code == 200, "暂时无法读取评审资料，当前编辑内容保留。")
-    payload = response.json()
-    _require(type(payload) is dict and payload.get("encoding") == "base64", "远端评审资料格式无效，未覆盖。")
-    sha = payload.get("sha")
-    _require(type(sha) is str and bool(re.fullmatch(r"[a-f0-9]{40,64}", sha)), "远端未返回有效版本，未覆盖。")
-    content = payload.get("content")
-    _require(type(content) is str and len(content) <= MAX_DOCUMENT_BYTES * 2, "远端评审资料超出读取容量。")
-    decoded = base64.b64decode("".join(content.split()), validate=True)
-    _require(len(decoded) <= MAX_DOCUMENT_BYTES, "远端评审资料超出读取容量。")
+    decoded, sha = sync.decode_private_contents(
+        response.json(), MAX_DOCUMENT_BYTES, _require,
+        format_error="远端评审资料格式无效，未覆盖。", version_error="远端未返回有效版本，未覆盖。",
+        size_error="远端评审资料超出读取容量。",
+    )
     document = json.loads(decoded)
     return validate_document(document, path), sha
 

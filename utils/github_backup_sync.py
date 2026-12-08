@@ -2,8 +2,11 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
+from threading import Lock
+from time import monotonic
 from pathlib import Path
 
 import requests
@@ -16,6 +19,9 @@ PUBLIC_APP_REPO = "yaoy2/yao_1"
 API_ROOT = "https://api.github.com"
 _ANY_VERSION = object()
 _GH_CLI_TOKEN = "handled-by-gh-cli"
+_PRIVATE_REPO_TTL = 30
+_verified_repos = {}
+_verified_repos_lock = Lock()
 
 
 def _normalized_path(repo_path):
@@ -139,6 +145,61 @@ def get_backup_sync_config(secrets=None, environ=None):
 def _require_private_repo(config):
     if config["repo"].casefold() == PUBLIC_APP_REPO.casefold():
         raise RuntimeError(f"数据仓库仍指向公开代码仓库 {PUBLIC_APP_REPO}，已停止读写；请把 github_backup_repo 改为私有数据仓库。")
+
+
+def open_verified_private_repo(config, session, require, unavailable, unverified, *, no_cache=True):
+    """Cache only successful privacy checks for an identifiable HTTP credential."""
+    _require_private_repo(config)
+    transport = _session(config, session)
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {config['token']}",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    if no_cache:
+        headers["Cache-Control"] = "no-cache, no-store"
+    repo = config["repo"].casefold()
+    # The CLI marker does not identify the active account. Injected transports
+    # must also verify independently of the production HTTP transport.
+    cache_key = None
+    if session is None and config["token"] != _GH_CLI_TOKEN:
+        cache_key = (repo, config["branch"], _content_hash(config["token"]))
+        with _verified_repos_lock:
+            now = monotonic()
+            if _verified_repos.get(cache_key, 0) > now:
+                return transport, headers
+    response = transport.get(f"{API_ROOT}/repos/{repo}", headers=headers, timeout=20, allow_redirects=False)
+    require(response.status_code == 200, unavailable)
+    metadata = response.json()
+    require(type(metadata) is dict and metadata.get("private") is True
+            and str(metadata.get("full_name", "")).casefold() == repo, unverified)
+    if cache_key is not None:
+        with _verified_repos_lock:
+            now = monotonic()
+            for key in tuple(_verified_repos):
+                if _verified_repos[key] <= now:
+                    del _verified_repos[key]
+            _verified_repos[cache_key] = now + _PRIVATE_REPO_TTL
+    return transport, headers
+
+
+def get_private_contents(transport, headers, repo, path, ref):
+    return transport.get(
+        f"{API_ROOT}/repos/{repo}/contents/{_normalized_path(path)}",
+        headers=headers, params={"ref": ref}, timeout=20, allow_redirects=False,
+    )
+
+
+def decode_private_contents(payload, max_bytes, require, *, format_error, version_error,
+                            size_error, decoded_size_error=None):
+    require(type(payload) is dict and payload.get("encoding") == "base64", format_error)
+    sha = payload.get("sha")
+    require(type(sha) is str and bool(re.fullmatch(r"[a-f0-9]{40,64}", sha)), version_error)
+    content = payload.get("content")
+    require(type(content) is str and len(content) <= max_bytes * 2, size_error)
+    decoded = base64.b64decode("".join(content.split()), validate=True)
+    require(len(decoded) <= max_bytes, decoded_size_error or size_error)
+    return decoded, sha
 
 
 def sync_file_to_github(local_path, repo_path, message, secrets=None, environ=None, session=None,

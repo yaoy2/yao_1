@@ -144,16 +144,14 @@ def private_connection(secrets=None, environ=None, session=None):
     config = sync.get_backup_sync_config(secrets, environ)
     if not config["enabled"] or config["repo"].casefold() != PRIVATE_REPO or config["branch"] != BRANCH:
         raise ValueError("尚未连接指定的私有知识库。")
-    transport = sync._session(config, session)
-    headers = {"Accept": "application/vnd.github+json", "Authorization": f"Bearer {config['token']}",
-               "X-GitHub-Api-Version": "2022-11-28"}
-    response = transport.get(f"{sync.API_ROOT}/repos/{PRIVATE_REPO}", headers=headers,
-                             timeout=20, allow_redirects=False)
-    if response.status_code != 200:
-        raise ValueError("暂时无法核对知识库访问权限。")
-    metadata = response.json()
-    if metadata.get("private") is not True or str(metadata.get("full_name", "")).casefold() != PRIVATE_REPO:
-        raise ValueError("知识库仓库未确认为私有，已停止读取。")
+    def require(condition, message):
+        if not condition:
+            raise ValueError(message)
+
+    transport, _ = sync.open_verified_private_repo(
+        config, session, require, "暂时无法核对知识库访问权限。", "知识库仓库未确认为私有，已停止读取。",
+        no_cache=False,
+    )
     return transport
 
 
