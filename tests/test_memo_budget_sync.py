@@ -145,12 +145,17 @@ class MemoPageSyncTest(unittest.TestCase):
             self.functions["merge_memo_snapshots"]([memo(content="本地改")], [memo(content="远端改")], [memo()])
 
     def test_sync_uses_the_version_that_was_read(self):
-        self.st.session_state["memo_remote_snapshot"] = {"sha": "read-version"}
+        self.st.session_state["memo_remote_snapshot"] = {"sha": "read-version", "records": [memo()]}
         self.functions["read_memo_remote_snapshot"] = Mock(return_value={"sha": "read-version", "records": [memo()]})
-        self.sync.sync_file_to_github.return_value = {"ok": True, "sha": "new-version"}
+        self.sync.sync_file_to_github.return_value = {
+            "ok": True, "sha": "new-version", "content": web_memo_db.build_markdown_backup([memo()]),
+        }
         with patch.object(web_memo_db, "get_memos", return_value=[memo()]):
+            self.functions["require_memo_remote_unchanged"]()
             self.functions["sync_web_memo_backup_to_github"]()
         self.assertEqual("read-version", self.sync.sync_file_to_github.call_args.kwargs["expected_sha"])
+        self.assertEqual("new-version", self.st.session_state["memo_remote_snapshot"]["sha"])
+        self.functions["read_memo_remote_snapshot"].assert_called_once()
 
     def test_remote_race_and_read_failure_never_upload(self):
         self.st.session_state["memo_remote_snapshot"] = {"sha": "read-version"}
@@ -158,12 +163,11 @@ class MemoPageSyncTest(unittest.TestCase):
             with self.subTest(reading=reading):
                 self.functions["read_memo_remote_snapshot"] = reading
                 with self.assertRaises(PageStopped):
-                    self.functions["sync_web_memo_backup_to_github"]()
+                    self.functions["require_memo_remote_unchanged"]()
                 self.sync.sync_file_to_github.assert_not_called()
 
     def test_stale_displayed_form_is_stopped_before_local_write(self):
-        self.functions["memo_displayed_snapshot"] = {"sha": "old"}
-        self.st.session_state["memo_remote_snapshot"] = {"sha": "new"}
+        self.st.session_state["memo_remote_snapshot"] = {"sha": "old"}
         self.functions["read_memo_remote_snapshot"] = Mock(return_value={"sha": "new"})
         with self.assertRaises(PageStopped):
             self.functions["require_memo_remote_unchanged"]()
@@ -217,11 +221,16 @@ class BudgetSyncTest(unittest.TestCase):
         restore.assert_not_called()
 
     def test_sync_version_guard_and_stale_form(self):
+        self.st.session_state["budget_remote_snapshot"] = {"sha": "read-version"}
         self.functions["read_budget_remote_snapshot"] = Mock(return_value={"sha": "read-version"})
-        self.sync.sync_file_to_github.return_value = {"ok": True}
+        self.sync.sync_file_to_github.return_value = {
+            "ok": True, "sha": "new-version", "content": budget_db.build_markdown_backup([expense()]),
+        }
+        self.functions["require_budget_remote_unchanged"]()
         self.functions["sync_budget_backup_to_github"]()
         self.assertEqual("read-version", self.sync.sync_file_to_github.call_args.kwargs["expected_sha"])
-        self.functions["budget_displayed_snapshot"] = {"sha": "stale"}
+        self.assertEqual("new-version", self.st.session_state["budget_remote_snapshot"]["sha"])
+        self.functions["read_budget_remote_snapshot"].assert_called_once()
         with self.assertRaises(PageStopped):
             self.functions["require_budget_remote_unchanged"]()
 

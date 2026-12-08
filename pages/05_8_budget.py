@@ -58,8 +58,7 @@ def budget_record_values(records):
 def require_budget_remote_unchanged():
     try:
         current = read_budget_remote_snapshot()
-        displayed = budget_displayed_snapshot or budget_remote_snapshot
-        if current["sha"] != displayed["sha"] or current["sha"] != budget_remote_snapshot["sha"]:
+        if current["sha"] != st.session_state["budget_remote_snapshot"]["sha"]:
             raise RuntimeError("其他环境已更新预算，请刷新最新账本后再保存；本次未修改本地记录。")
     except Exception as exc:
         st.error(f"预算保存已停止：{exc}")
@@ -85,27 +84,43 @@ def align_budget_with_remote(snapshot, baseline=False):
         else:
             # An earlier failed upload left local edits; the remote is still unchanged.
             return
-    github_backup_sync.remember_local_sync_baseline(
-        budget_db.BACKUP_MD_PATH, "data/budget_ledger_backup.md",
-        snapshot["content"], snapshot["sha"], secrets=st.secrets, environ=os.environ,
+    if snapshot["sha"]:
+        github_backup_sync.remember_local_sync_baseline(
+            budget_db.BACKUP_MD_PATH, "data/budget_ledger_backup.md",
+            snapshot["content"], snapshot["sha"], secrets=st.secrets, environ=os.environ,
+        )
+
+
+def load_budget_from_github():
+    snapshot = read_budget_remote_snapshot()
+    baseline = github_backup_sync.get_local_sync_baseline(
+        budget_db.BACKUP_MD_PATH, "data/budget_ledger_backup.md", secrets=st.secrets, environ=os.environ,
     )
+    has_backup = os.path.exists(budget_db.BACKUP_MD_PATH)
+    init_db()
+    if not has_backup and baseline is None and snapshot["records"] and not get_all_records():
+        budget_db.restore_synced_records(snapshot["records"])
+    align_budget_with_remote(snapshot, baseline)
+    st.session_state["budget_remote_snapshot"] = snapshot
 
 
 def sync_budget_backup_to_github():
     try:
-        current = read_budget_remote_snapshot()
-        if current["sha"] != budget_remote_snapshot["sha"]:
-            raise RuntimeError("远端预算已更新，本次本地改动已保留，但没有覆盖远端。")
         result = github_backup_sync.sync_file_to_github(
             budget_db.BACKUP_MD_PATH,
             "data/budget_ledger_backup.md",
             "data: sync budget ledger backup",
             secrets=st.secrets,
             environ=os.environ,
-            expected_sha=budget_remote_snapshot["sha"],
+            expected_sha=st.session_state["budget_remote_snapshot"]["sha"],
+            prechecked=True,
         )
         if not result.get("ok"):
             raise RuntimeError("私有数据仓库未确认保存，请先恢复 GITHUB_BACKUP_TOKEN 连接。")
+        st.session_state["budget_remote_snapshot"] = {
+            "sha": result["sha"], "content": result["content"],
+            "records": budget_db.parse_markdown_backup(result["content"]),
+        }
     except Exception as exc:
         st.error(f"预算备份已保存在当前环境，但同步到 GitHub 失败：{exc}")
         st.stop()
@@ -138,24 +153,17 @@ def require_budget_auth():
 
 
 require_budget_auth()
-try:
-    budget_displayed_snapshot = st.session_state.get("budget_remote_snapshot")
-    budget_remote_snapshot = read_budget_remote_snapshot()
-    budget_previous_baseline = github_backup_sync.get_local_sync_baseline(
-        budget_db.BACKUP_MD_PATH, "data/budget_ledger_backup.md", secrets=st.secrets, environ=os.environ,
-    )
-    github_backup_sync.ensure_local_file(
-        budget_db.BACKUP_MD_PATH, "data/budget_ledger_backup.md", secrets=st.secrets, environ=os.environ)
-    init_db()
-    # Fetching a missing MD must not make an unrelated existing DB look synced.
-    align_budget_with_remote(budget_remote_snapshot, budget_previous_baseline)
-    st.session_state["budget_remote_snapshot"] = budget_remote_snapshot
-except Exception as exc:
-    # Continuing with an empty ledger could later overwrite the remote backup.
-    st.error(f"无法从私有数据仓库读取预算备份，已停止加载：{exc}")
-    st.stop()
-
 st.title(f"💰 {BUDGET_YEAR}年度预算速记台账")
+if st.button("刷新云端", key="budget_remote_refresh") or "budget_remote_load_error" not in st.session_state:
+    try:
+        load_budget_from_github()
+    except Exception as exc:
+        st.session_state["budget_remote_load_error"] = str(exc)
+    else:
+        st.session_state["budget_remote_load_error"] = None
+if st.session_state["budget_remote_load_error"] is not None:
+    st.error(f"无法从私有数据仓库读取预算备份，已停止加载：{st.session_state['budget_remote_load_error']}")
+    st.stop()
 
 st.markdown(
     """

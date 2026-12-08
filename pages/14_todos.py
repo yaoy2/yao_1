@@ -3,7 +3,6 @@ import os
 import re
 import sys
 import tempfile
-from time import monotonic
 from datetime import date, datetime
 from pathlib import Path
 
@@ -95,6 +94,7 @@ def restore_todo_backup_from_github():
             backup_path, "data/todo_items_backup.md", result["content"], result["sha"],
             secrets=st.secrets, environ=os.environ,
         )
+        return result
     except Exception as exc:
         st.warning(f"待办备份从 GitHub 恢复失败，已暂停初始化以保留原有记录：{exc}")
         st.stop()
@@ -168,10 +168,10 @@ def confirm_pending_todo_sync(remote_result, remote_records, local_records):
     return True
 
 
-def merge_remote_todos_from_github():
+def merge_remote_todos_from_github(remote_result=None):
     pending_sha = pending_todo_sync_sha()
     try:
-        result = github_backup_sync.read_file_from_github(
+        result = remote_result if remote_result is not None else github_backup_sync.read_file_from_github(
             "data/todo_items_backup.md",
             secrets=st.secrets,
             environ=os.environ,
@@ -210,15 +210,34 @@ def merge_remote_todos_from_github():
     return True
 
 
-def refresh_todos_if_needed():
-    """Throttle passive refreshes; edit callbacks still check the remote every time."""
-    last_refresh = st.session_state.get("todo_remote_refreshed_at")
-    if last_refresh is None or monotonic() - last_refresh >= 30:
-        if merge_remote_todos_from_github():
-            st.session_state["todo_remote_refreshed_at"] = monotonic()
+def refresh_todos_if_needed(refresh=False):
+    if refresh or "todo_local_initialized" not in st.session_state:
+        st.session_state["todo_local_initialized"] = False
+        remote_result = restore_todo_backup_from_github()
+        todo_db.init_db()
+        st.session_state["todo_local_initialized"] = True
+        merge_remote_todos_from_github(remote_result)
+    if not st.session_state["todo_local_initialized"]:
+        st.warning("待办尚未完成初始化，请刷新云端后重试。")
+        st.stop()
 
 
-def sync_todo_backup_to_github(expected_sha=None):
+def require_todo_remote_unchanged():
+    try:
+        result = github_backup_sync.read_file_from_github(
+            "data/todo_items_backup.md", secrets=st.secrets, environ=os.environ)
+        validate_todo_remote_backup(result)
+        expected_sha = pending_todo_sync_sha() or st.session_state.get("todo_observed_remote_sha")
+        if result["sha"] != expected_sha:
+            st.warning("远端待办已变化，请刷新云端并核对后再操作；本次未修改本地记录。")
+            return None
+    except Exception as exc:
+        st.warning(f"暂时无法核对最新待办，本次未修改，请稍后重试：{exc}")
+        return None
+    return result
+
+
+def sync_todo_backup_to_github(expected_sha=None, remote_result=None):
     expected_sha = expected_sha or pending_todo_sync_sha()
     if not expected_sha:
         warn_todo_sync_pending("没有已核对的待办版本，本次未写入远端；请先刷新并核对记录。")
@@ -226,11 +245,9 @@ def sync_todo_backup_to_github(expected_sha=None):
     st.session_state["todo_pending_sync_sha"] = expected_sha
     local_records = todo_db.get_todos(view="all")
     try:
-        remote_result = github_backup_sync.read_file_from_github(
-            "data/todo_items_backup.md",
-            secrets=st.secrets,
-            environ=os.environ,
-        )
+        if remote_result is None:
+            remote_result = github_backup_sync.read_file_from_github(
+                "data/todo_items_backup.md", secrets=st.secrets, environ=os.environ)
     except Exception as exc:
         warn_todo_sync_pending(f"待办已保存在当前环境，但同步到 GitHub 前读取远端备份失败：{exc}")
         return False
@@ -268,6 +285,7 @@ def sync_todo_backup_to_github(expected_sha=None):
             secrets=st.secrets,
             environ=os.environ,
             expected_sha=expected_sha,
+            prechecked=True,
         )
     except Exception as exc:
         warn_todo_sync_pending(f"待办已保存在当前环境，但同步到 GitHub 失败：{exc}")
@@ -276,7 +294,8 @@ def sync_todo_backup_to_github(expected_sha=None):
         warn_todo_sync_pending("待办已保存在当前环境；如需跨部署保留，请在 Streamlit secrets 配置 GITHUB_BACKUP_TOKEN。")
     elif not result.get("ok"):
         warn_todo_sync_pending("待办已保存在当前环境，但尚未同步到 GitHub；请恢复连接后重试。")
-    if result.get("ok"):
+    if result.get("ok") and result.get("sha"):
+        st.session_state["todo_observed_remote_sha"] = result["sha"]
         st.session_state.pop("todo_pending_sync_sha", None)
         st.session_state.pop("todo_sync_error", None)
         return True
@@ -286,18 +305,13 @@ def sync_todo_backup_to_github(expected_sha=None):
 def add_todo_from_page(todo_text, due_date, due_time):
     if re.search(r"^## TODO-|^### 内容\s*$", todo_text, re.M):
         raise ValueError("待办正文不能包含备份控制标题。")
-    if not merge_remote_todos_from_github():
-        st.warning("暂时无法核对最新待办，本次未新增，请稍后重试。")
-        return False
-    expected_sha = st.session_state.get("todo_observed_remote_sha")
-    if not expected_sha:
-        st.warning("暂时无法核对待办版本，本次未新增，请稍后重试。")
+    remote_result = require_todo_remote_unchanged()
+    if remote_result is None:
         return False
     todo_db.add_todos_from_text(todo_text, record_date=todo_db.today().isoformat(),
                                due_date=due_date, due_time=due_time)
-    st.session_state["todo_pending_sync_sha"] = expected_sha
     st.session_state["todo_quick_add_saved"] = True
-    synced = sync_todo_backup_to_github(expected_sha=expected_sha)
+    synced = sync_todo_backup_to_github(expected_sha=remote_result["sha"], remote_result=remote_result)
     st.session_state["todo_save_notice"] = "synced" if synced else "pending"
     # Clear the submitted text and show the saved row even when the network failed.
     st.rerun()
@@ -466,19 +480,15 @@ def render_todo_calendar(records):
 
 def prepare_todo_edit(record_id):
     expected = st.session_state.get(f"todo_revision_{record_id}")
-    if not merge_remote_todos_from_github():
-        st.warning("暂时无法核对最新待办，本次未修改，请稍后重试。")
+    remote_result = require_todo_remote_unchanged()
+    if remote_result is None:
         return False
     record = next((r for r in todo_db.get_todos(view="all") if r["id"] == record_id), None)
     current = f"{record['uid']}:{record['updated_at']}" if record else None
     if not expected or current != expected or record.get("status") == "deleted":
         st.warning("这条待办已在其他入口变化，已刷新；请核对后再操作。")
         return False
-    sync_sha = st.session_state.get("todo_observed_remote_sha")
-    if not sync_sha:
-        st.warning("暂时无法核对待办版本，本次未修改，请稍后重试。")
-        return False
-    record["_sync_sha"] = sync_sha
+    record["_sync_remote"] = remote_result
     return record
 
 
@@ -495,8 +505,8 @@ def save_todo_due_fields(record_id):
         return
     due_time_val = str(new_due_time or "")
     todo_db.update_todo(record_id, due_date=due_date_val, due_time=due_time_val)
-    st.session_state["todo_pending_sync_sha"] = record["_sync_sha"]
-    sync_todo_backup_to_github(expected_sha=record["_sync_sha"])
+    remote_result = record["_sync_remote"]
+    sync_todo_backup_to_github(expected_sha=remote_result["sha"], remote_result=remote_result)
 
 
 def delete_todo_record(record_id):
@@ -504,8 +514,8 @@ def delete_todo_record(record_id):
     if not record:
         return
     todo_db.delete_todo(record_id)
-    st.session_state["todo_pending_sync_sha"] = record["_sync_sha"]
-    sync_todo_backup_to_github(expected_sha=record["_sync_sha"])
+    remote_result = record["_sync_remote"]
+    sync_todo_backup_to_github(expected_sha=remote_result["sha"], remote_result=remote_result)
 
 
 def toggle_todo_done(record_id, checkbox_key):
@@ -516,8 +526,8 @@ def toggle_todo_done(record_id, checkbox_key):
         todo_db.complete_todo(record_id)
     else:
         todo_db.reopen_todo(record_id)
-    st.session_state["todo_pending_sync_sha"] = record["_sync_sha"]
-    sync_todo_backup_to_github(expected_sha=record["_sync_sha"])
+    remote_result = record["_sync_remote"]
+    sync_todo_backup_to_github(expected_sha=remote_result["sha"], remote_result=remote_result)
 
 
 def render_todo_record(record):
@@ -600,9 +610,7 @@ def render_todo_record(record):
 
 require_todo_auth()
 apply_style()
-restore_todo_backup_from_github()
-todo_db.init_db()
-refresh_todos_if_needed()
+refresh_todos_if_needed(refresh=st.button("刷新云端", key="todo_remote_refresh"))
 
 records_all = todo_db.get_todos(view="all")
 active_count = len([record for record in records_all if not record.get("is_archived")])

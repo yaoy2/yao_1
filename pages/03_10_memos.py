@@ -58,42 +58,25 @@ def parse_manual_tags(selected_tags, new_tags):
     return merged
 
 
-def restore_web_memo_backup_from_github():
-    if web_memo_db.has_local_memos() or web_memo_db.has_markdown_backup_records():
-        return
-    try:
-        github_backup_sync.download_file_from_github(
-            web_memo_db.BACKUP_MD_PATH,
-            "data/web_memos_backup.md",
-            secrets=st.secrets,
-            environ=os.environ,
-        )
-    except Exception as exc:
-        st.warning(f"便签备份从 GitHub 读取失败，将继续使用当前环境本地备份：{exc}")
-
-
 def merge_remote_web_memos_from_github():
-    try:
-        snapshot = read_memo_remote_snapshot()
-        local_records = web_memo_db.get_memos(include_archived=True)
-        baseline = github_backup_sync.get_local_sync_baseline(
-            web_memo_db.BACKUP_MD_PATH, "data/web_memos_backup.md",
-            secrets=st.secrets, environ=os.environ,
+    snapshot = read_memo_remote_snapshot()
+    web_memo_db.init_db()
+    local_records = web_memo_db.get_memos(include_archived=True)
+    baseline = github_backup_sync.get_local_sync_baseline(
+        web_memo_db.BACKUP_MD_PATH, "data/web_memos_backup.md",
+        secrets=st.secrets, environ=os.environ,
+    )
+    remote_records = snapshot["records"]
+    baseline_records = None if baseline is None else web_memo_db.parse_markdown_backup(baseline["content"])
+    merged = merge_memo_snapshots(local_records, remote_records, baseline_records)
+    if memo_record_values(merged) != memo_record_values(local_records):
+        web_memo_db.restore_synced_records(merged)
+    if snapshot["sha"] and memo_record_values(merged) == memo_record_values(remote_records):
+        github_backup_sync.remember_local_sync_baseline(
+            web_memo_db.BACKUP_MD_PATH, "data/web_memos_backup.md", snapshot["content"],
+            snapshot["sha"], secrets=st.secrets, environ=os.environ,
         )
-        remote_records = snapshot["records"]
-        baseline_records = None if baseline is None else web_memo_db.parse_markdown_backup(baseline["content"])
-        merged = merge_memo_snapshots(local_records, remote_records, baseline_records)
-        if memo_record_values(merged) != memo_record_values(local_records):
-            web_memo_db.restore_synced_records(merged)
-        if memo_record_values(merged) == memo_record_values(remote_records):
-            github_backup_sync.remember_local_sync_baseline(
-                web_memo_db.BACKUP_MD_PATH, "data/web_memos_backup.md", snapshot["content"],
-                snapshot["sha"], secrets=st.secrets, environ=os.environ,
-            )
-        st.session_state["memo_remote_snapshot"] = snapshot
-    except Exception as exc:
-        st.error(f"便签同步已停止，两边数据均已保留：{exc}")
-        st.stop()
+    st.session_state["memo_remote_snapshot"] = snapshot
 
 
 def memo_record_values(records):
@@ -155,7 +138,7 @@ def read_memo_remote_snapshot():
 
 def require_memo_remote_unchanged():
     try:
-        snapshot = memo_displayed_snapshot or st.session_state.get("memo_remote_snapshot")
+        snapshot = st.session_state.get("memo_remote_snapshot")
         current = read_memo_remote_snapshot()
         if snapshot is None or snapshot["sha"] != current["sha"]:
             raise RuntimeError("其他环境已更新便签，请刷新后再保存；本次未修改本地记录。")
@@ -166,12 +149,9 @@ def require_memo_remote_unchanged():
 
 def sync_web_memo_backup_to_github():
     try:
-        snapshot = st.session_state.get("memo_remote_snapshot")
-        current = read_memo_remote_snapshot()
-        if snapshot is None or current["sha"] != snapshot["sha"]:
-            raise RuntimeError("远端便签已更新，本次本地改动已保留，但没有覆盖远端。")
+        snapshot = st.session_state["memo_remote_snapshot"]
         local_records = web_memo_db.get_memos(include_archived=True)
-        remote_records = current["records"]
+        remote_records = snapshot["records"]
         if remote_records and not local_records:
             raise RuntimeError("当前便签为空，已阻止空备份覆盖远端。")
         result = github_backup_sync.sync_file_to_github(
@@ -181,9 +161,14 @@ def sync_web_memo_backup_to_github():
             secrets=st.secrets,
             environ=os.environ,
             expected_sha=snapshot["sha"],
+            prechecked=True,
         )
         if not result.get("ok"):
             raise RuntimeError("私有数据仓库未确认保存，请先恢复 GITHUB_BACKUP_TOKEN 连接。")
+        st.session_state["memo_remote_snapshot"] = {
+            "sha": result["sha"], "content": result["content"],
+            "records": web_memo_db.parse_markdown_backup(result["content"]),
+        }
     except Exception as exc:
         st.error(f"便签已保存在当前环境，但同步到 GitHub 失败：{exc}")
         st.stop()
@@ -309,10 +294,16 @@ def apply_style():
     )
 
 apply_style()
-memo_displayed_snapshot = st.session_state.get("memo_remote_snapshot")
-restore_web_memo_backup_from_github()
-web_memo_db.init_db()
-merge_remote_web_memos_from_github()
+if st.button("刷新云端", key="memo_remote_refresh") or "memo_remote_load_error" not in st.session_state:
+    try:
+        merge_remote_web_memos_from_github()
+    except Exception as exc:
+        st.session_state["memo_remote_load_error"] = str(exc)
+    else:
+        st.session_state["memo_remote_load_error"] = None
+if st.session_state["memo_remote_load_error"] is not None:
+    st.error(f"便签同步已停止，两边数据均已保留：{st.session_state['memo_remote_load_error']}")
+    st.stop()
 
 records = web_memo_db.get_memos()
 categories = ["全部"] + web_memo_db.get_categories()

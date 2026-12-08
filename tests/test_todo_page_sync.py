@@ -23,7 +23,8 @@ def page_functions():
     names = {"validate_todo_remote_backup", "merge_remote_todos_from_github", "sync_todo_backup_to_github",
              "restore_todo_backup_from_github", "todo_record_snapshot", "pending_todo_sync_sha",
              "warn_todo_sync_pending", "confirm_pending_todo_sync", "prepare_todo_edit", "save_todo_due_fields", "toggle_todo_done",
-             "delete_todo_record", "_date_value", "_full_date_from_compact", "add_todo_from_page"}
+             "delete_todo_record", "_date_value", "_full_date_from_compact", "add_todo_from_page",
+             "require_todo_remote_unchanged"}
     nodes = [node for node in ast.parse(page.read_text(encoding="utf-8")).body
              if isinstance(node, ast.FunctionDef) and node.name in names]
     stop_error = type("StopError", (BaseException,), {})
@@ -88,7 +89,7 @@ def test_verified_snapshot_merges_uid_tombstone_and_uses_observed_sha(page_funct
                          updated_at="2026-10-01 09:00:00")
         page_functions["github_backup_sync"].read_file_from_github.return_value = {
             "ok": True, "sha": "observed-sha", "content": todo_db.build_markdown_backup([deleted])}
-        page_functions["github_backup_sync"].sync_file_to_github.return_value = {"ok": True}
+        page_functions["github_backup_sync"].sync_file_to_github.return_value = {"ok": True, "sha": "new-sha"}
         assert page_functions["merge_remote_todos_from_github"]() is True
         assert page_functions["sync_todo_backup_to_github"](expected_sha="observed-sha") is True
         assert todo_db.get_todos(view="all")[0]["status"] == "deleted"
@@ -172,25 +173,28 @@ def test_remote_change_after_edit_preflight_never_overwrites_local_edit(page_fun
         todo_db.import_todo_records([original])
         page["st"].session_state.update({
             "todo_revision_7": f"{original['uid']}:{original['updated_at']}",
-            "todo_due_date_7": "10-02", "todo_due_time_7": "14:00"})
+            "todo_due_date_7": "10-02", "todo_due_time_7": "14:00", "todo_observed_remote_sha": "preflight-sha"})
         changed_elsewhere = record(content="另一端修改的内容", due_date="2026-10-03", due_time="17:00",
                                    status="done", is_archived=True, updated_at="2099-01-01 00:00:00")
         remote_change = {"ok": True, "sha": "changed-sha", "content": todo_db.build_markdown_backup([changed_elsewhere])}
-        page["github_backup_sync"].read_file_from_github.side_effect = [
-            {"ok": True, "sha": "preflight-sha", "content": todo_db.build_markdown_backup([original])}, remote_change]
+        page["github_backup_sync"].read_file_from_github.return_value = {
+            "ok": True, "sha": "preflight-sha", "content": todo_db.build_markdown_backup([original])}
+        page["github_backup_sync"].sync_file_to_github.side_effect = RuntimeError("远端已更新（HTTP 409）")
         page["save_todo_due_fields"](7)
         local = todo_db.get_todos(view="all")[0]
         assert (local["content"], local["due_date"], local["due_time"], local["status"]) == (
             original["content"], "2026-10-02", "14:00", "pending")
         assert page["st"].session_state["todo_pending_sync_sha"] == "preflight-sha"
-        page["github_backup_sync"].sync_file_to_github.assert_not_called()
+        page["github_backup_sync"].read_file_from_github.assert_called_once()
+        page["github_backup_sync"].sync_file_to_github.assert_called_once()
+        assert page["github_backup_sync"].sync_file_to_github.call_args.kwargs["prechecked"] is True
         unchanged = Path(todo_db.DB_PATH).read_bytes()
         page["github_backup_sync"].read_file_from_github.side_effect = None
         page["github_backup_sync"].read_file_from_github.return_value = remote_change
         assert page["merge_remote_todos_from_github"]() is False
         assert page["sync_todo_backup_to_github"]() is False
         assert Path(todo_db.DB_PATH).read_bytes() == unchanged
-        page["github_backup_sync"].sync_file_to_github.assert_not_called()
+        page["github_backup_sync"].sync_file_to_github.assert_called_once()
 
 
 def test_same_version_does_not_reimport_old_remote_over_edit_when_clocks_differ(page_functions, tmp_path):
@@ -201,10 +205,10 @@ def test_same_version_does_not_reimport_old_remote_over_edit_when_clocks_differ(
         todo_db.import_todo_records([original])
         page["st"].session_state.update({
             "todo_revision_7": f"{original['uid']}:{original['updated_at']}",
-            "todo_due_date_7": "10-02", "todo_due_time_7": "14:00"})
+            "todo_due_date_7": "10-02", "todo_due_time_7": "14:00", "todo_observed_remote_sha": "preflight-sha"})
         page["github_backup_sync"].read_file_from_github.return_value = {
             "ok": True, "sha": "preflight-sha", "content": todo_db.build_markdown_backup([original])}
-        page["github_backup_sync"].sync_file_to_github.return_value = {"ok": True}
+        page["github_backup_sync"].sync_file_to_github.return_value = {"ok": True, "sha": "new-sha"}
         page["save_todo_due_fields"](7)
         local = todo_db.get_todos(view="all")[0]
         assert local["due_date"] == "2026-10-02"
@@ -238,7 +242,9 @@ def test_failed_new_item_save_reruns_and_retry_only_syncs_existing_uuid(page_fun
     with patched_todo_storage(tmp_path):
         todo_db.init_db()
         snapshot = {"ok": True, "sha": "preflight-sha", "content": todo_db.build_markdown_backup([])}
-        page["github_backup_sync"].read_file_from_github.side_effect = [snapshot, RuntimeError("network unavailable")]
+        page["st"].session_state["todo_observed_remote_sha"] = "preflight-sha"
+        page["github_backup_sync"].read_file_from_github.return_value = snapshot
+        page["github_backup_sync"].sync_file_to_github.side_effect = RuntimeError("network unavailable")
         with pytest.raises(page["RerunError"]):
             page["add_todo_from_page"]("需保存的新增待办", None, "")
         saved = todo_db.get_todos(view="all")
@@ -246,9 +252,8 @@ def test_failed_new_item_save_reruns_and_retry_only_syncs_existing_uuid(page_fun
         assert page["st"].session_state["todo_quick_add_saved"] is True
         assert page["st"].session_state["todo_save_notice"] == "pending"
         assert page["st"].session_state["todo_pending_sync_sha"] == "preflight-sha"
-        page["github_backup_sync"].read_file_from_github.side_effect = None
-        page["github_backup_sync"].read_file_from_github.return_value = snapshot
-        page["github_backup_sync"].sync_file_to_github.return_value = {"ok": True}
+        page["github_backup_sync"].sync_file_to_github.side_effect = None
+        page["github_backup_sync"].sync_file_to_github.return_value = {"ok": True, "sha": "new-sha"}
         assert page["sync_todo_backup_to_github"]() is True
         assert todo_db.get_todos(view="all") == saved
         assert "todo_pending_sync_sha" not in page["st"].session_state

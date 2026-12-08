@@ -451,7 +451,7 @@ class TodoDbTest(unittest.TestCase):
         self.assertIn("complete_todo", page_source)
         self.assertIn("add_todos_from_text", page_source)
         self.assertIn("restore_todo_backup_from_github()", page_source)
-        self.assertIn("merge_remote_todos_from_github()", page_source)
+        self.assertIn("merge_remote_todos_from_github(remote_result)", page_source)
         self.assertIn("sync_todo_backup_to_github()", page_source)
 
     def test_page_renders_single_list_with_due_date_time_inputs_per_row(self):

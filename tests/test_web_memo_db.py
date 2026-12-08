@@ -549,9 +549,8 @@ class WebMemoDbTest(unittest.TestCase):
         page_path = Path(__file__).resolve().parents[1] / "pages" / "03_10_memos.py"
         page_source = page_path.read_text(encoding="utf-8")
 
-        self.assertIn("restore_web_memo_backup_from_github()", page_source)
         self.assertLess(
-            page_source.index("restore_web_memo_backup_from_github()"),
+            page_source.index("snapshot = read_memo_remote_snapshot()"),
             page_source.index("web_memo_db.init_db()"),
         )
 
@@ -565,7 +564,7 @@ class WebMemoDbTest(unittest.TestCase):
         self.assertIn("read_file_from_github", page_source)
         self.assertIn("merge_memo_snapshots(local_records, remote_records, baseline_records)", page_source)
         self.assertIn("remote_records and not local_records", page_source)
-        self.assertIn("web_memo_db.init_db()\nmerge_remote_web_memos_from_github()", page_source)
+        self.assertIn('st.button("刷新云端", key="memo_remote_refresh")', page_source)
 
     def test_page_exposes_edit_archive_and_move_controls(self):
         pages_dir = Path(__file__).resolve().parents[1] / "pages"

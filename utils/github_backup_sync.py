@@ -142,7 +142,7 @@ def _require_private_repo(config):
 
 
 def sync_file_to_github(local_path, repo_path, message, secrets=None, environ=None, session=None,
-                        expected_sha=_ANY_VERSION):
+                        expected_sha=_ANY_VERSION, *, prechecked=False):
     config = get_backup_sync_config(secrets, environ)
     if not config["enabled"]:
         return {"ok": False, "skipped": True, "reason": "missing_token"}
@@ -159,6 +159,8 @@ def sync_file_to_github(local_path, repo_path, message, secrets=None, environ=No
     if repo_path in MANAGED_FILES:
         validate_backup(repo_path, content)
     if expected_sha is _ANY_VERSION:
+        if prechecked:
+            raise ValueError("跳过版本读取时必须提供已核对的远端版本。")
         baseline = get_local_sync_baseline(local_path, repo_path, secrets, environ)
         if baseline is None:
             raise RuntimeError("本机文件没有同步基线，未上传；请先拉取并核对云端数据。")
@@ -170,36 +172,37 @@ def sync_file_to_github(local_path, repo_path, message, secrets=None, environ=No
         "X-GitHub-Api-Version": "2022-11-28",
     }
 
-    get_response = session.get(url, headers=headers, params={"ref": config["branch"]}, timeout=20)
-    sha = None
-    if get_response.status_code == 200:
-        sha = get_response.json().get("sha")
-    elif get_response.status_code != 404:
-        raise RuntimeError(f"GitHub 读取备份文件失败：HTTP {get_response.status_code}")
-
-    if expected_sha is not _ANY_VERSION and sha != expected_sha:
-        raise RuntimeError("远端数据已更新，本次未覆盖；请刷新最新数据后核对并重新保存。")
-    if get_response.status_code == 200 and expected_sha is not _ANY_VERSION and not sha:
-        raise RuntimeError("远端未返回有效版本，本次未保存；请刷新后重试。")
+    if not prechecked:
+        get_response = session.get(url, headers=headers, params={"ref": config["branch"]}, timeout=20)
+        if get_response.status_code == 200:
+            sha = get_response.json().get("sha")
+            if not sha:
+                raise RuntimeError("远端未返回有效版本，本次未保存；请刷新后重试。")
+        elif get_response.status_code == 404:
+            sha = None
+        else:
+            raise RuntimeError(f"GitHub 读取备份文件失败：HTTP {get_response.status_code}")
+        if sha != expected_sha:
+            raise RuntimeError("远端数据已更新，本次未覆盖；请刷新最新数据后核对并重新保存。")
 
     payload = {
         "message": message,
         "content": base64.b64encode(content.encode("utf-8")).decode("ascii"),
         "branch": config["branch"],
     }
-    if sha:
-        payload["sha"] = sha
+    if expected_sha:
+        payload["sha"] = expected_sha
 
     put_response = session.put(url, headers=headers, json=payload, timeout=20)
-    if put_response.status_code == 409:
-        raise RuntimeError("远端数据已更新（HTTP 409），本次未覆盖；请刷新最新数据后核对并重新保存。")
+    if put_response.status_code == 409 or (prechecked and put_response.status_code == 422):
+        raise RuntimeError(f"远端数据已更新（HTTP {put_response.status_code}），本次未覆盖；请刷新最新数据后核对并重新保存。")
     if put_response.status_code not in (200, 201):
         raise RuntimeError(f"GitHub 写入备份文件失败：HTTP {put_response.status_code}")
     new_sha = put_response.json().get("content", {}).get("sha")
     if not new_sha:
         raise RuntimeError("远端写入已响应，但版本尚未确认；本机数据已保留，请刷新核对后重试。")
     remember_local_sync_baseline(local_path, repo_path, content, new_sha, secrets, environ)
-    return {"ok": True, "skipped": False, "path": repo_path, "sha": new_sha}
+    return {"ok": True, "skipped": False, "path": repo_path, "sha": new_sha, "content": content}
 
 
 def read_file_from_github(repo_path, secrets=None, environ=None, session=None):

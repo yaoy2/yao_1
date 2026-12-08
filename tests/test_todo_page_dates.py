@@ -19,10 +19,10 @@ def page_functions():
     namespace = {
         "date": date, "datetime": datetime,
         "st": SimpleNamespace(session_state={}, warning=Mock()),
-        "todo_db": SimpleNamespace(today=lambda: date(2026, 9, 30), update_todo=Mock()),
+        "todo_db": SimpleNamespace(today=lambda: date(2026, 9, 30), update_todo=Mock(), init_db=Mock()),
         "sync_todo_backup_to_github": Mock(),
         "merge_remote_todos_from_github": Mock(return_value=True),
-        "monotonic": Mock(return_value=100.0),
+        "restore_todo_backup_from_github": Mock(),
     }
     exec(compile(ast.Module(body=nodes, type_ignores=[]), str(page), "exec"), namespace)
     return namespace
@@ -32,7 +32,7 @@ def test_old_year_remains_visible_and_save_preserves_it(page_functions):
     page = page_functions
     assert page["_compact_date_label"]("2025-12-31") == "2025-12-31"
     assert page["_compact_date_label"]("2026-12-31") == "12-31"
-    page["prepare_todo_edit"] = Mock(return_value={"due_date": "2025-12-31", "_sync_sha": "observed-sha"})
+    page["prepare_todo_edit"] = Mock(return_value={"due_date": "2025-12-31", "_sync_remote": {"sha": "observed-sha"}})
     page["st"].session_state.update(todo_due_date_1="12-31", todo_due_time_1="17:00")
     page["save_todo_due_fields"](1)
     page["todo_db"].update_todo.assert_called_once_with(1, due_date="2025-12-31", due_time="17:00")
@@ -50,13 +50,12 @@ def test_leap_date_uses_actual_year_and_invalid_edit_does_not_clear_date(page_fu
     page["st"].warning.assert_called_once()
 
 
-def test_passive_refresh_is_throttled_and_retries_after_failure(page_functions):
+def test_passive_refresh_loads_once_and_retries_only_on_request(page_functions):
     page = page_functions
-    page["refresh_todos_if_needed"]()
-    page["refresh_todos_if_needed"]()
-    page["merge_remote_todos_from_github"].assert_called_once()
-    page["monotonic"].return_value = 130.0
     page["merge_remote_todos_from_github"].return_value = False
     page["refresh_todos_if_needed"]()
     page["refresh_todos_if_needed"]()
-    assert page["merge_remote_todos_from_github"].call_count == 3
+    page["merge_remote_todos_from_github"].assert_called_once()
+    page["refresh_todos_if_needed"](refresh=True)
+    page["refresh_todos_if_needed"]()
+    assert page["merge_remote_todos_from_github"].call_count == 2

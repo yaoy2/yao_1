@@ -13,14 +13,16 @@ from utils import budget_auth, github_backup_sync, todo_db
 def test_failed_sync_clears_submitted_input_and_retry_does_not_add_again(tmp_path):
     remote = {"content": todo_db.build_markdown_backup([]), "sha": "original-sha", "fail_once": True}
 
-    def read_remote(*args, **kwargs):
-        if remote["fail_once"] and todo_db.has_local_todos():
-            remote["fail_once"] = False
-            raise RuntimeError("模拟网络中断")
+    def read_remote(path, **kwargs):
+        if path != "data/todo_items_backup.md":
+            return {"ok": False, "reason": "missing_remote_file"}
         return {"ok": True, "sha": remote["sha"], "content": remote["content"]}
 
     def publish(local_path, repo_path, message, **kwargs):
         assert kwargs["expected_sha"] == remote["sha"]
+        if remote["fail_once"]:
+            remote["fail_once"] = False
+            raise RuntimeError("模拟网络中断")
         remote["content"] = Path(local_path).read_text(encoding="utf-8")
         remote["sha"] = hashlib.sha256(remote["content"].encode("utf-8")).hexdigest()
         return {"ok": True, "sha": remote["sha"]}
@@ -43,28 +45,30 @@ def test_failed_sync_clears_submitted_input_and_retry_does_not_add_again(tmp_pat
         assert app.text_area(key="todo_quick_add_text").value == ""
         assert app.session_state["todo_pending_sync_sha"] == "original-sha"
         assert any("当前环境" in warning.value for warning in app.warning)
-        upload.assert_not_called()
+        upload.assert_called_once()
 
         # Clicking the old action again cannot resubmit the already saved body.
         next(button for button in app.button if button.label == "保存待办").click().run()
         assert not app.exception
         assert todo_db.get_todos(view="all") == original
         assert app.text_area(key="todo_quick_add_text").value == ""
-        upload.assert_not_called()
+        upload.assert_called_once()
 
         app.button(key="todo_retry_sync").click().run()
         assert not app.exception
         assert todo_db.get_todos(view="all") == original
         assert todo_db.parse_markdown_backup(remote["content"]) == original
         assert "todo_pending_sync_sha" not in app.session_state
-        upload.assert_called_once()
+        assert upload.call_count == 2
         assert any("已保存并同步" in success.value for success in app.success)
 
 
 def test_committed_save_with_lost_response_recovers_and_allows_next_item(tmp_path):
     remote = {"content": todo_db.build_markdown_backup([]), "sha": "original-sha", "lose_response": True}
 
-    def read_remote(*args, **kwargs):
+    def read_remote(path, **kwargs):
+        if path != "data/todo_items_backup.md":
+            return {"ok": False, "reason": "missing_remote_file"}
         return {"ok": True, "sha": remote["sha"], "content": remote["content"]}
 
     def publish(local_path, repo_path, message, **kwargs):
