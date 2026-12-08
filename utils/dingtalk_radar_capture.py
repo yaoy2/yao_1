@@ -154,41 +154,71 @@ def _message_text(message):
         text = _get(text, "text", "content", "title", "markdown")
         if isinstance(text, dict):
             text = _get(text, "content", "text")
+    if isinstance(text, str) and text.strip():
+        return text
+    resources = _get(message, "resources", "resourceRefs")
+    if isinstance(resources, list) and resources:
+        labels = []
+        for entry in resources[:4]:
+            if not isinstance(entry, dict):
+                continue
+            kind = str(_get(entry, "resourceType", "type", "contentType") or "附件").casefold()
+            name = str(entry.get("name") or "").strip()[:80]
+            if "image" in kind or "pic" in kind or "photo" in kind:
+                labels.append(f"[图片: {name}]" if name else "[图片]")
+            elif "audio" in kind or "voice" in kind:
+                labels.append("[语音]")
+            elif "video" in kind:
+                labels.append("[视频]")
+            else:
+                labels.append(f"[文件: {name}]" if name else "[附件]")
+        if labels:
+            return " ".join(labels)
     return text if isinstance(text, str) else ""
 
 
-def _normalize_message(message, conversation, self_id, mentions):
+def _normalize_message(message, conversation, self_id, mentions, self_names=()):
     if not isinstance(message, dict):
         raise DwsCaptureError()
     conversation_id = _identity(_get(message, "conversationId", "openConversationId") or
                                 _get(conversation, "conversationId", "openConversationId", "cid"))
     message_id = _identity(_get(message, "messageId", "openMessageId", "id"))
     sender = message.get("sender")
-    sender_keys = ("senderId", "senderUserId", "senderStaffId", "fromUserId", "senderUid")
+    sender_keys = ("senderId", "senderUserId", "senderStaffId", "senderOpenDingTalkId", "fromUserId", "senderUid")
     sender_id = _identity(_get(message, *sender_keys) or sender)
-    is_self = self_id in {_identity(message.get(key)) for key in sender_keys} | {_identity(sender)}
+    sender_type = str(_get(message, "senderType", "sendType", "fromType") or "").casefold()
+    robot = (sender_type in {"bot", "robot", "app", "system"} or bool(message.get("robotCode"))
+             or message.get("isRobot") is True
+             or (sender_type != "user" and message.get("messageAiSendFlag") in (True, 1, "1")))
+    sender_name = _get(message, "senderName", "senderNick", "senderDisplayName", "fromName")
+    if not sender_name:
+        sender_name = _get(sender, "name", "displayName", "nick") if isinstance(sender, dict) else sender
+    sender_name_text = sender_name.strip()[:160] if isinstance(sender_name, str) else ""
+    self_name_set = {name.strip() for name in self_names if isinstance(name, str) and name.strip()}
+    is_self = (
+        self_id in ({_identity(message.get(key)) for key in sender_keys} | {_identity(sender)})
+        or (not robot and bool(sender_name_text) and sender_name_text in self_name_set)
+    )
     source_type = _get(message, "conversationType", "chatType") or _get(conversation, "conversationType", "chatType", "type")
     source_type = str(source_type).casefold()
     if source_type in ("1", "direct", "single", "private", "p2p", "one_to_one", "single_chat"):
         source_type = "direct"
     elif source_type in ("2", "group", "group_chat", "multi"):
         source_type = "group"
+    elif isinstance(message.get("singleChat"), bool):
+        source_type = "direct" if message["singleChat"] else "group"
+    elif isinstance(conversation.get("singleChat"), bool):
+        source_type = "direct" if conversation["singleChat"] else "group"
     elif isinstance(conversation.get("isGroup"), bool):
         source_type = "group" if conversation["isGroup"] else "direct"
     else:
         raise DwsCaptureError()
-    sender_type = str(_get(message, "senderType", "fromType") or "").casefold()
-    robot = (sender_type in {"bot", "robot", "app", "system"} or bool(message.get("robotCode"))
-             or message.get("isRobot") is True or message.get("messageAiSendFlag") in (True, 1, "1"))
     if not (conversation_id and message_id and (sender_id or robot)):
         raise DwsCaptureError()
     try:
         at = radar.iso_time(_get(message, "createTime", "createdAt", "sendTime", "timestamp", "time"))
     except radar.RadarValidationError:
         raise DwsCaptureError() from None
-    sender_name = _get(message, "senderName", "senderNick", "senderDisplayName", "fromName")
-    if not sender_name:
-        sender_name = _get(sender, "name", "displayName", "nick") if isinstance(sender, dict) else sender
     name = _get(message, "conversationName", "conversationTitle", "chatName") or _get(
         conversation, "conversationName", "conversationTitle", "name", "title")
     reply = _get(message, "quotedMessage", "replyTo", "referencedMessage", "quoteMessage")
@@ -200,7 +230,7 @@ def _normalize_message(message, conversation, self_id, mentions):
     return {
         "id": message_id, "conversation_id": conversation_id, "conversation_name": name[:160] if isinstance(name, str) else "",
         "source_type": source_type, "text": _message_text(message), "at": at, "sender_id": sender_id,
-        "sender_name": sender_name[:160] if isinstance(sender_name, str) else "",
+        "sender_name": sender_name_text,
         "peer_id": _identity(_get(conversation, "peerUserId", "otherUserId", "targetUserId") or
                              _get(message, "peerUserId", "receiverUserId", "receiverId")),
         "is_robot": robot, "is_self": is_self,
@@ -240,6 +270,7 @@ class DwsClient:
     def __init__(self, local, raw_dir=None, page_limit=30):
         self.profile = local["dws_profile"]
         self.self_id = local["self_user_id"]
+        self.self_names = tuple(local.get("self_names") or ())
         self.raw_dir = raw_dir
         self.page_limit = page_limit
 
@@ -288,7 +319,7 @@ class DwsClient:
             if not isinstance(conversation, dict) or not isinstance(conversation.get("messages"), list):
                 raise DwsCaptureError()
             for message in conversation["messages"]:
-                row = _normalize_message(message, conversation, self.self_id, mentions)
+                row = _normalize_message(message, conversation, self.self_id, mentions, self.self_names)
                 if start <= radar.parse_shanghai_time(row["at"]) < end:
                     messages.append(row)
         return messages

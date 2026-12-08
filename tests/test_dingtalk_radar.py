@@ -520,3 +520,41 @@ def test_lock_second_process_exits_three_and_os_releases_lock(tmp_path):
     assert not cli.is_run_locked(path)
     with cli.run_lock(path):
         assert path.exists()
+
+
+def test_normalize_real_dws_single_chat_send_type_self_names_and_resources():
+    direct_conv = {"openConversationId": "cid_dm_1", "singleChat": True, "title": "演示联系人"}
+    self_msg = {
+        "messageId": "m_self_1",
+        "openConversationId": "cid_dm_1",
+        "singleChat": True,
+        "sendType": "user",
+        "messageAiSendFlag": "DWS",
+        "sender": "演示本人",
+        "senderId": "opaque_35_char_open_dingtalk_id_001",
+        "senderOpenDingTalkId": "opaque_35_char_open_dingtalk_id_001",
+        "createTime": "2026-12-08 09:15:00",
+        "text": "",
+        "resources": [{"resourceType": "file", "name": "报送表.xlsx"}],
+    }
+    row = capture._normalize_message(self_msg, direct_conv, "u_self", False, self_names=("演示本人",))
+    assert row["source_type"] == "direct"
+    assert row["is_robot"] is False
+    assert row["is_self"] is True
+    assert row["text"] == "[文件: 报送表.xlsx]"
+
+    group_conv = {"openConversationId": "cid_grp_1", "singleChat": False, "title": "测试群"}
+    robot_msg = {
+        "messageId": "m_bot_1",
+        "openConversationId": "cid_grp_1",
+        "singleChat": False,
+        "sendType": "robot",
+        "sender": "演示本人",
+        "senderId": "bot_01",
+        "createTime": "2026-12-08 09:16:00",
+        "text": "系统通知",
+    }
+    bot_row = capture._normalize_message(robot_msg, group_conv, "u_self", False, self_names=("演示本人",))
+    assert bot_row["source_type"] == "group"
+    assert bot_row["is_robot"] is True
+    assert bot_row["is_self"] is False
