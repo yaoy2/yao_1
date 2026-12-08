@@ -4,10 +4,17 @@ import hashlib
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from tests.test_todo_db import patched_todo_storage
-from utils import budget_auth, github_backup_sync, todo_db
+from utils import budget_auth, dingtalk_radar_sync, github_backup_sync, todo_db
+
+
+@pytest.fixture(autouse=True)
+def radar_unconfigured(monkeypatch):
+    for name in ("load_status", "load_document"):
+        monkeypatch.setattr(dingtalk_radar_sync, name, lambda **_: dingtalk_radar_sync.result("config_error"))
 
 
 def test_failed_sync_clears_submitted_input_and_retry_does_not_add_again(tmp_path):

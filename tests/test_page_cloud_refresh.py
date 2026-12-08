@@ -9,7 +9,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from tests.test_github_backup_sync import FakeResponse
-from utils import budget_db, github_backup_sync, todo_db, web_memo_db
+from utils import budget_db, dingtalk_radar_sync, github_backup_sync, todo_db, web_memo_db
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,6 +57,10 @@ def page_session(request, tmp_path, monkeypatch):
             monkeypatch.setattr(db, key, str(data_dir / Path(getattr(db, key)).name))
     api = ContentsAPI(Path(db.BACKUP_MD_PATH).name, db.build_markdown_backup([]))
     monkeypatch.setattr(github_backup_sync, "_session", lambda *_: api)
+    if prefix == "todo":
+        # This API fixture models only the manual ledger.
+        for name in ("load_status", "load_document"):
+            monkeypatch.setattr(dingtalk_radar_sync, name, lambda **_: dingtalk_radar_sync.result("config_error"))
     app = AppTest.from_file(str(page), default_timeout=15)
     app.secrets["GITHUB_BACKUP_TOKEN"] = "test-token"
     app.secrets["budget_password"] = "test-password"

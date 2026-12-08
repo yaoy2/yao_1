@@ -7,10 +7,11 @@ from datetime import date, datetime, timedelta
 from html import escape
 
 
+TODO_CALENDAR_VERSION = 2
 MAX_EVENT_DAYS = 62
 
 
-CALENDAR_CSS = """
+_BASE_CALENDAR_CSS = """
 <style>
 .st-key-todo-calendar-navigation { max-width: 360px; margin-inline: auto; }
 .st-key-todo-calendar-navigation [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; gap: .25rem; }
@@ -93,6 +94,14 @@ CALENDAR_CSS = """
 .todo-calendar-undated-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .35rem; }
 </style>
 """
+
+CALENDAR_CSS = _BASE_CALENDAR_CSS.replace("</style>", """
+.todo-calendar .todo-calendar-radar > summary { background: #e8f6fa; color: #0e6b82; }
+.todo-calendar .todo-calendar-radar.done > summary {
+    background: var(--colors-canvas-parchment, #f5f5f7);
+    color: var(--colors-ink-muted-48, #6e6e73);
+}
+</style>""")
 
 
 def shift_month(month, offset):
@@ -193,11 +202,34 @@ def _event_html(event, day, first, start_time):
     )
 
 
-def render_calendar_html(records, month, *, today, events=()):
+def _radar_html(record):
+    title = str(record.get("title") or "未命名事项")
+    done = record.get("status") == "done"
+    name_tag = "s" if done else "span"
+    classes = "todo-calendar-task todo-calendar-radar" + (" done" if done else "")
+    person = record.get("person") or "—"
+    conversation = (record.get("conversation_name") or "群聊") if record.get("source_type") == "group" else "单聊"
+    direction = {"incoming": "待我办", "outgoing": "等回复", "mutual": "双向"}.get(record.get("direction"), "—")
+    status = "已了结" if done else "疑似可了结" if record.get("suspected_done") else "待跟进"
+    due = " ".join(str(record.get(key) or "").strip() for key in ("due_date", "due_time")).strip()
+    metadata = [f"来源：钉钉（{person} · {conversation}）", f"方向：{direction}", f"状态：{status}", f"截止：{due}"]
+    meta_html = "".join(f"<div>{escape(value)}</div>" for value in metadata)
+    content = "\n".join(part for part in (title, record.get("summary")) if part)
+    return (
+        f'<details class="{classes}" name="todo-calendar-detail">'
+        f'<summary title="{escape(title)}" aria-label="查看钉钉事项：{escape(title)}">'
+        f'<{name_tag} class="todo-calendar-name">📡 {escape(title)}</{name_tag}></summary>'
+        f'<div class="todo-calendar-detail"><div class="todo-calendar-content">{escape(content)}</div>'
+        f'<div class="todo-calendar-meta">{meta_html}</div></div></details>'
+    )
+
+
+def render_calendar_html(records, month, today=None, events=(), radar_records=()):
     """Render a calendar without changing records, files, or completion state.
 
-    Events are read-only M14 schedule items (title, start, end, location, notes) shown before tasks.
+    Events are shown before tasks. Radar items are shown only on their due dates.
     """
+    today = date.today() if today is None else today
     events_by_date = defaultdict(list)
     for event in events or ():
         first, start_time, days = _event_days(event)
@@ -216,7 +248,14 @@ def render_calendar_html(records, month, *, today, events=()):
         else:
             by_date[due].append(record)
 
-    parts = [CALENDAR_CSS, '<div class="todo-calendar"><div class="todo-calendar-scroll">',
+    radar_by_date = defaultdict(list)
+    for record in radar_records or ():
+        due = _due_date(record.get("due_date"))
+        if due and record["due_date"] == due.isoformat() and (due.year, due.month) == (month.year, month.month):
+            radar_by_date[due].append(record)
+
+    parts = [CALENDAR_CSS if radar_by_date else _BASE_CALENDAR_CSS,
+             '<div class="todo-calendar"><div class="todo-calendar-scroll">',
              f'<div class="todo-calendar-grid" aria-label="{month.year}年{month.month}月任务日历">']
     parts.extend(f'<div class="todo-calendar-weekday">周{day}</div>' for day in "一二三四五六日")
     for week in calendar.Calendar(firstweekday=0).monthdayscalendar(month.year, month.month):
@@ -235,6 +274,10 @@ def render_calendar_html(records, month, *, today, events=()):
                 item.get("status") == "done", str(item.get("due_time") or "99:99")
             ))
             parts.extend(_task_html(record) for record in day_records)
+            day_radar = sorted(radar_by_date.get(day_date, ()), key=lambda item: (
+                item.get("status") == "done", str(item.get("due_time") or "99:99")
+            ))
+            parts.extend(_radar_html(record) for record in day_radar)
             parts.append("</div>")
     parts.append("</div></div>")
     if undated:

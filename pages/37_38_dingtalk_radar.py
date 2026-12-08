@@ -1,29 +1,25 @@
 """Password-gated Streamlit board for M38."""
 
-from concurrent.futures import Future
 from datetime import datetime
-from hashlib import sha256
 from html import escape
-import hmac
 import importlib
 import os
-import re
 import shutil
 import subprocess
 import sys
-from threading import Thread
-from time import monotonic
 from uuid import uuid4
 
 import streamlit as st
 
 from scripts import dingtalk_radar_sync as collector
 from utils import budget_auth, dingtalk_radar as radar, dingtalk_radar_sync as cloud
-from utils.ui_theme import render_home_link
+from utils import dingtalk_radar_session as radar_session, ui_theme
+from utils.dingtalk_radar_session import get_radar_password
 
-# A running Cloud worker can keep older utils modules in sys.modules across deploys.
-if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 3:
-    cloud = importlib.reload(cloud)
+if not hasattr(ui_theme, "registered_page_paths"):
+    ui_theme = importlib.reload(ui_theme)
+registered_page_paths = ui_theme.registered_page_paths
+render_home_link = ui_theme.render_home_link
 
 VIEWS = ("待跟踪", "待我办", "等对方反馈", "疑似可了结", "已了结归档")
 DIRECTIONS = {"incoming": "待我办", "outgoing": "等回复", "mutual": "双向"}
@@ -98,33 +94,11 @@ def now():
     return datetime.now(radar.SHANGHAI_TZ)
 
 
-def get_radar_password(secrets=None, environ=None):
-    environ = os.environ if environ is None else environ
-    return (
-        budget_auth._read_mapping_value(secrets, "dingtalk_radar_password")
-        or budget_auth._read_mapping_value(secrets, "DINGTALK_RADAR_PASSWORD")
-        or budget_auth._read_mapping_value(environ, "DINGTALK_RADAR_PASSWORD")
-        or budget_auth.get_budget_password(secrets, environ)
-    )
-
-
-def _credential():
-    password = get_radar_password(st.secrets)
-    proof = sha256(f"M38:{password}".encode("utf-8")).hexdigest() if password else None
-    return password, proof
-
-
-def _authenticated(proof):
-    return bool(proof and hmac.compare_digest(st.session_state.get("m38_auth", ""), proof))
-
-
 def require_password():
-    password, proof = _credential()
-    if _authenticated(proof):
+    password, proof = radar_session.credential(st.secrets)
+    if radar_session.is_authenticated(st.session_state, proof):
         return True
-    for key in list(st.session_state):
-        if key.startswith("m38_"):
-            del st.session_state[key]
+    radar_session.clear_session(st.session_state)
     if not proof:
         st.error("请先配置钉钉事项雷达密码。")
         return False
@@ -170,75 +144,17 @@ def is_local_mode(environ=None):
             ("STREAMLIT_CLOUD", "STREAMLIT_SHARING_MODE", "IS_STREAMLIT_CLOUD")) and bool(shutil.which("dws")))
 
 
-def _markdown_literal(text):
-    return re.sub(r"([\\\[\]()*_!~$<>\x60])", r"\\\1", text).replace("\n", " ")
-
-
-def _load_cloud():
-    state = st.session_state
-    if monotonic() - state.get("m38_last_load", -1000) < 60:
-        return
-    state["m38_last_load"] = monotonic()
-    for name, loader in (("status", cloud.load_status), ("document", cloud.load_document)):
-        if name == "document" and state.get("m38_pending"):
-            continue
-        loaded = loader(secrets=st.secrets)
-        if loaded["code"] in ("ok", "not_found"):
-            state[f"m38_{name}"] = loaded["document"] or (radar.new_document() if name == "document" else None)
-            if name == "document":
-                state["m38_sha"] = loaded.get("sha")
-            state.pop(f"m38_{name}_error", None)
-        else:
-            state[f"m38_{name}_error"] = loaded["message"]
-
-
 def _finish_write():
-    state = st.session_state
-    pending = state.get("m38_pending")
-    if not pending or not pending[0].done():
-        return False
-    future, before, before_sha, toast = state.pop("m38_pending")
-    saved = future.result()
-    if saved["ok"]:
-        state["m38_document"] = saved["document"]
-        state["m38_sha"] = saved.get("sha")
-        state.pop("m38_write_error", None)
-        st.toast(_markdown_literal(toast))
-    else:
-        state["m38_document"] = before
-        state["m38_sha"] = before_sha
-        state["m38_write_error"] = saved["message"]
-    return True
+    finished, toast, _ = radar_session.finish_write(st.session_state)
+    if toast:
+        st.toast(radar_session.markdown_literal(toast))
+    return finished
 
 
 def _submit(mutator, toast, optimistic=False):
-    if not _authenticated(_credential()[1]):
+    if not radar_session.is_authenticated(st.session_state, radar_session.credential(st.secrets)[1]):
         st.rerun()
-    state = st.session_state
-    if state.get("m38_pending"):
-        return
-    before = state["m38_document"]
-    before_sha = state.get("m38_sha")
-    if optimistic:
-        try:
-            state["m38_document"] = mutator(before)
-        except ValueError:
-            state["m38_write_error"] = cloud.MESSAGES["validation_error"]
-            return
-    future = Future()
-    secrets = st.secrets
-    state["m38_pending"] = (future, before, before_sha, toast)
-    state.pop("m38_write_error", None)
-
-    def save():
-        try:
-            future.set_result(cloud.mutate_document(
-                mutator, known_document=before, known_sha=before_sha, secrets=secrets,
-            ))
-        except Exception:
-            future.set_result(cloud.result("network_error"))
-
-    Thread(target=save, daemon=True, name="m38-cas").start()
+    radar_session.submit_mutation(st.session_state, mutator, toast, secrets=st.secrets, optimistic=optimistic)
 
 
 def _round_button(item, suffix="", archived=False):
@@ -434,7 +350,7 @@ def _health(config):
         check = "✓" if status["status"] == "ok" else "失败"
         info_col.text(f"最近检查 {stamp} {check}（{status['machine_id']}）")
     if refresh_col.button("🔄 刷新", key="m38_refresh", disabled=bool(state.get("m38_pending"))):
-        state.pop("m38_last_load", None)
+        radar_session.invalidate_cache(state)
         st.rerun()
     if state.get("m38_status_error"):
         st.warning(state["m38_status_error"])
@@ -464,6 +380,8 @@ def _health(config):
 
 @st.fragment(run_every="0.4s")
 def _watch_pending():
+    if not radar_session.is_authenticated(st.session_state, radar_session.credential(st.secrets)[1]):
+        st.rerun(scope="app")
     if _finish_write():
         st.rerun()
     elif st.session_state.get("m38_pending"):
@@ -472,10 +390,10 @@ def _watch_pending():
 
 @st.fragment
 def board(config):
-    if not _authenticated(_credential()[1]):
+    if not radar_session.is_authenticated(st.session_state, radar_session.credential(st.secrets)[1]):
         st.rerun()
     _finish_write()
-    _load_cloud()
+    radar_session.load_cloud(st.session_state, st.secrets)
     if st.session_state.get("m38_pending"):
         _watch_pending()
     _health(config)
@@ -525,6 +443,9 @@ def main():
     render_home_link()
     st.title("钉钉事项雷达")
     if require_password():
+        st.caption("日常待办与快捷消项已接入 M14 待办清单（双向实时同步）；本页用于查看完整历史归档、合并重复项与维护群白名单。")
+        if "pages/14_todos.py" in registered_page_paths():
+            st.page_link("pages/14_todos.py", label="前往 M14 待办清单 →")
         board(radar.load_config())
 
 
