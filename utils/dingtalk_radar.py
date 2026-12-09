@@ -393,13 +393,13 @@ def _restore(item, at, by, reason, source=None):
                 reopen_source=source, followup_alert=False, followup_alert_note=None)
 
 
-def apply_user_close(doc, item_id, at):
+def apply_user_close(doc, item_id, at, note="手动了结"):
     def update(new):
         item = _item(new, item_id)
         if item["status"] == "open":
             item.update(status="done", closed_by="user", closed_at=iso_time(at), followup_alert=False,
                         followup_alert_note=None)
-            _timeline(item, at, "手动了结")
+            _timeline(item, at, note)
     return _change(doc, at, update)
 
 

@@ -13,7 +13,7 @@ import streamlit as st
 
 from scripts import dingtalk_radar_sync as collector
 from utils import budget_auth, dingtalk_radar as radar, dingtalk_radar_sync as cloud
-from utils import dingtalk_radar_session as radar_session, ui_theme
+from utils import dingtalk_radar_session as radar_session, m14_dingtalk_bridge as m14_bridge, ui_theme
 from utils.dingtalk_radar_session import get_radar_password
 
 if not hasattr(ui_theme, "registered_page_paths"):
@@ -75,6 +75,21 @@ CSS = """
 .st-key-radar_recent button[data-testid="stBaseButton-secondary"] p {
     margin: 0 !important; font-size: 15px !important; font-weight: 700 !important;
     line-height: 1 !important; color: inherit !important;
+}
+.st-key-radar_list [data-testid="stColumn"]:nth-child(5) {
+    flex: 0 0 4.2rem !important; min-width: 4.2rem !important; max-width: 4.2rem !important;
+}
+.st-key-radar_list [class*="st-key-m38_to14_"] button[kind] {
+    width: auto !important; min-width: 0 !important; height: 26px !important; min-height: 26px !important;
+    padding: 0 .45rem !important; border-radius: .4rem !important;
+    border: 1px solid #0e6b82 !important; background: #e8f6fa !important; color: #0e6b82 !important;
+}
+.st-key-radar_list [class*="st-key-m38_to14_"] button[kind]:hover {
+    border-color: #0e6b82 !important; background: #0e6b82 !important; color: #ffffff !important;
+}
+.st-key-radar_list [class*="st-key-m38_to14_"] button[kind] p {
+    margin: 0 !important; font-size: .75rem !important; font-weight: 600 !important;
+    white-space: nowrap; color: inherit !important;
 }
 .radar-cell {font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere;}
 .radar-time {white-space: nowrap; font-size: .78rem;}
@@ -145,16 +160,23 @@ def is_local_mode(environ=None):
 
 
 def _finish_write():
-    finished, toast, _ = radar_session.finish_write(st.session_state)
+    state = st.session_state
+    finished, toast, error = radar_session.finish_write(state)
+    if finished and state.pop("m38_m14_transfer", False):
+        # M14 rereads its shared ledger on the next visit, so the new todo shows without a manual refresh.
+        state.pop("todo_local_initialized", None)
+        if error and not error.startswith(m14_bridge.TRANSFER_FAILED):
+            state["m38_write_error"] = f"已写入 M14，但雷达未能了结：{error} 再点一次“转M14”不会重复新增。"
     if toast:
         st.toast(radar_session.markdown_literal(toast))
     return finished
 
 
-def _submit(mutator, toast, optimistic=False):
+def _submit(mutator, toast, optimistic=False, before_save=None):
     if not radar_session.is_authenticated(st.session_state, radar_session.credential(st.secrets)[1]):
         st.rerun()
-    radar_session.submit_mutation(st.session_state, mutator, toast, secrets=st.secrets, optimistic=optimistic)
+    radar_session.submit_mutation(st.session_state, mutator, toast, secrets=st.secrets, optimistic=optimistic,
+                                  before_save=before_save)
 
 
 def _round_button(item, suffix="", archived=False):
@@ -175,6 +197,20 @@ def _round_button(item, suffix="", archived=False):
               type="secondary" if restoring else "tertiary",
               help="恢复到待跟踪" if restoring else "标记了结", on_click=change,
               disabled=bool(st.session_state.get("m38_pending")))
+
+
+def _transfer_button(item):
+    """Move one open item to M14: add the todo first, then close it here with a note."""
+    def transfer():
+        at, secrets = now(), st.secrets
+        _submit(lambda doc: radar.apply_user_close(doc, item["id"], at, m14_bridge.TRANSFER_NOTE),
+                f"已转入 M14《{item['title']}》", optimistic=True,
+                before_save=lambda: m14_bridge.transfer_to_m14(item, secrets=secrets))
+        if st.session_state.get("m38_pending"):
+            st.session_state["m38_m14_transfer"] = True
+
+    st.button("转M14", key=f"m38_to14_{item['id']}", help="转为 M14 待办（带上截止日），并在雷达中了结",
+              on_click=transfer, disabled=bool(st.session_state.get("m38_pending")))
 
 
 def _badges(item):
@@ -230,7 +266,7 @@ def _item_details(item, doc, archived):
 
 def _render_item(item, doc):
     archived = item["id"] in doc["archived_tombstones"]
-    toggle, stamp, person, matter = st.columns([0.7, 1.5, 2.2, 9.6], vertical_alignment="center")
+    toggle, stamp, person, matter, action = st.columns([0.7, 1.5, 2.2, 8.6, 1.0], vertical_alignment="center")
     with toggle:
         _round_button(item, archived=archived)
     shown_at = item["closed_at"] if item["status"] in ("done", "merged") else item["last_event_at"]
@@ -241,6 +277,9 @@ def _render_item(item, doc):
     deadline = f" · 截止 {escape(item['deadline'])}" if item["deadline"] else ""
     matter.html(f'<div class="radar-cell"><strong>{escape(item["title"])}</strong>{_badges(item)}'
                 f'<div class="radar-summary">{escape(item["summary"])}{deadline}</div></div>')
+    if item["status"] == "open":
+        with action:
+            _transfer_button(item)
     _item_details(item, doc, archived)
 
 
@@ -443,7 +482,7 @@ def main():
     render_home_link()
     st.title("钉钉事项雷达")
     if require_password():
-        st.caption("日常待办与快捷消项已接入 M14 待办清单（双向实时同步）；本页用于查看完整历史归档、合并重复项与维护群白名单。")
+        st.caption("需要正式排进待办的事项点“转M14”：在 M14 新建一条待办（带上截止日），并在这里了结。")
         if "pages/14_todos.py" in registered_page_paths():
             st.page_link("pages/14_todos.py", label="前往 M14 待办清单 →")
         board(radar.load_config())

@@ -1,4 +1,4 @@
-"""Shared per-browser authentication and cloud state for M14 and M38."""
+"""Per-browser authentication and cloud state for the M38 board."""
 
 from concurrent.futures import Future
 from hashlib import sha256
@@ -38,23 +38,6 @@ def clear_session(session_state):
     for key in list(session_state):
         if key.startswith("m38_"):
             del session_state[key]
-
-
-def try_auto_unlock_from_budget(session_state, secrets=None, environ=None):
-    radar_pw, proof = credential(secrets, environ)
-    if is_authenticated(session_state, proof):
-        return True
-
-    had_auth = "m38_auth" in session_state
-    clear_session(session_state)
-    if had_auth or not session_state.get("todo_authenticated"):
-        return False
-
-    budget_pw = budget_auth.get_budget_password(secrets, environ)
-    if radar_pw and budget_pw and hmac.compare_digest(radar_pw.encode("utf-8"), budget_pw.encode("utf-8")):
-        session_state["m38_auth"] = proof
-        return True
-    return False
 
 
 def markdown_literal(text):
@@ -112,7 +95,8 @@ def finish_write(session_state):
     return True, None, saved["message"]
 
 
-def submit_mutation(session_state, mutator, toast, *, secrets=None, optimistic=True):
+def submit_mutation(session_state, mutator, toast, *, secrets=None, optimistic=True, before_save=None):
+    """Save in the background; before_save runs first and a failure leaves the radar unchanged."""
     if session_state.get("m38_pending"):
         return
     before = session_state["m38_document"]
@@ -129,6 +113,14 @@ def submit_mutation(session_state, mutator, toast, *, secrets=None, optimistic=T
     session_state.pop("m38_write_error", None)
 
     def save():
+        if before_save is not None:
+            try:
+                before_save()
+            except Exception as exc:
+                message = str(exc) if isinstance(exc, (RuntimeError, ValueError)) and str(exc) else ""
+                future.set_result({"ok": False, "code": "local_error",
+                                   "message": message or "前置写入失败，雷达未修改。"})
+                return
         try:
             future.set_result(cloud.mutate_document(
                 mutator, known_document=before, known_sha=before_sha, secrets=secrets,

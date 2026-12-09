@@ -1,17 +1,14 @@
-"""Read-only projections of M38 items for the M14 list and calendar."""
+"""Turn one M38 radar item into an ordinary M14 todo on the shared M14 ledger."""
 
-from datetime import date, datetime, timedelta
-from heapq import merge
+from datetime import date
+import uuid
 
-from utils import dingtalk_radar as radar
+from utils import dingtalk_radar as radar, todo_chat
 
 
-_NO_EVENT_TIME = datetime.min.replace(tzinfo=radar.SHANGHAI_TZ)
-_SEARCH_FIELDS = ("title", "summary", "person", "conversation_name", "user_note", "deadline")
-_CALENDAR_FIELDS = (
-    "id", "title", "summary", "person", "source_type", "conversation_name", "direction", "status",
-    "due_date", "due_time", "last_event_at", "closed_at", "suspected_done",
-)
+_TRANSFER_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "yao_1/M38-to-M14")
+TRANSFER_NOTE = "转入 M14 待办"
+TRANSFER_FAILED = "未能转入 M14，雷达未修改"
 
 
 def parse_radar_deadline(value):
@@ -28,95 +25,32 @@ def parse_radar_deadline(value):
         return "", ""
 
 
-def _event_time(value):
-    return radar.parse_shanghai_time(value) if value else _NO_EVENT_TIME
+def _one_line(value):
+    return " ".join(str(value or "").split())
 
 
-def partition_radar_items(doc, now, *, done_window_days=14, recent_temp_done_limit=5):
-    dated_open, dated_done, temp_open, temp_done = [], [], [], []
-    counts = dict.fromkeys(
-        ("total_open", "dated_open", "temp_open", "incoming_open", "outgoing_open", "suspected_done_open"), 0
-    )
-    followup_alert_count = 0
-    now = radar.parse_shanghai_time(now)
-    since = now - timedelta(days=done_window_days)
-    for item in doc["items"]:
-        status = item.get("status")
-        if status not in ("open", "done"):
-            continue
+def m14_content(item):
+    """Title plus where it came from, kept to one line so M14 stores exactly one todo."""
+    who = _one_line(item.get("person")) or _one_line(item.get("conversation_name"))
+    source = "钉钉" if item.get("source_type") in ("direct", "group") else "M38"
+    return f"{_one_line(item.get('title'))}（{source}·{who}）" if who else f"{_one_line(item.get('title'))}（{source}）"
+
+
+def transfer_request_id(item):
+    """Stable across retries of one click, so an uncertain network result never adds a second todo."""
+    due_date, due_time = parse_radar_deadline(item.get("deadline"))
+    key = "\n".join((str(item["id"]), str(item.get("reopened_at") or ""), m14_content(item), due_date, due_time))
+    return str(uuid.uuid5(_TRANSFER_NAMESPACE, key))
+
+
+def transfer_to_m14(item, *, secrets=None, environ=None, service=None):
+    """Add the todo or raise RuntimeError starting with TRANSFER_FAILED; never a partial result."""
+    try:
         due_date, due_time = parse_radar_deadline(item.get("deadline"))
-        if status == "done":
-            followup_alert_count += bool(item.get("followup_alert"))
-            if not due_date:
-                temp_done.append(item)
-            elif since <= _event_time(item.get("closed_at")) <= now:
-                dated_done.append({**item, "due_date": due_date, "due_time": due_time})
-            continue
-
-        direction = item.get("direction")
-        counts["total_open"] += 1
-        counts["incoming_open"] += direction in ("incoming", "mutual")
-        counts["outgoing_open"] += direction == "outgoing"
-        counts["suspected_done_open"] += bool(item.get("suspected_done"))
-        if due_date:
-            dated_open.append({**item, "due_date": due_date, "due_time": due_time})
-        else:
-            temp_open.append(item)
-
-    temp_open.sort(key=lambda item: (
-        item.get("priority") == "urgent", item.get("direction") != "outgoing",
-        _event_time(item.get("last_event_at")),
-    ), reverse=True)
-    temp_done.sort(key=lambda item: _event_time(item.get("closed_at")), reverse=True)
-    counts["dated_open"], counts["temp_open"] = len(dated_open), len(temp_open)
-    return {
-        "dated_open": dated_open, "dated_done": dated_done, "temp_open": temp_open,
-        "temp_recent_done": temp_done[:max(0, recent_temp_done_limit)],
-        "followup_alert_count": followup_alert_count, "counts": counts,
-    }
-
-
-def filter_radar_items(items, keyword="", direction_filter="全部"):
-    keyword = keyword.strip().casefold()
-    directions = {"待我办": ("incoming", "mutual"), "等回复": ("outgoing", "mutual")}
-    allowed = directions.get(direction_filter)
-    return [
-        item for item in items
-        if (allowed is None or item.get("direction") in allowed)
-        and (direction_filter != "疑似可了结" or item.get("suspected_done"))
-        and (not keyword or any(keyword in str(item.get(field) or "").casefold() for field in _SEARCH_FIELDS))
-    ]
-
-
-def _deadline_key(item):
-    return str(item.get("due_date") or ""), str(item.get("due_time") or "")
-
-
-def merge_main_list_entries(manual_records, radar_dated_entries, *, source_filter="全部"):
-    manual = [{"kind": "manual", "record": record} for record in manual_records] if source_filter != "📡 钉钉" else []
-    if source_filter == "手工待办":
-        return manual
-    dated = sorted(radar_dated_entries, key=lambda item: (
-        item.get("status") != "done", *_deadline_key(item), _event_time(item.get("last_event_at")),
-    ), reverse=True)
-    radar_rows = [
-        {"kind": "radar", "item": item, "due_date": item["due_date"], "due_time": item["due_time"]}
-        for item in dated
-    ]
-    if not radar_rows:
-        return manual
-
-    def display_key(row):
-        item = row["record"] if row["kind"] == "manual" else row["item"]
-        return item.get("status") != "done", *_deadline_key(item)
-
-    # Manual rows are already in this order in get_todos(view="list"). Merge
-    # the two ordered streams so ties retain the original SQL display order.
-    return list(merge(manual, radar_rows, key=display_key, reverse=True))
-
-
-def to_calendar_radar_records(dated_items):
-    return [
-        {field: item.get(field) for field in _CALENDAR_FIELDS}
-        for item in dated_items if item.get("due_date")
-    ]
+        service = service or todo_chat.TodoChatService(secrets=secrets, environ=environ)
+        return service.add(m14_content(item), transfer_request_id(item),
+                           due_date=due_date or None, due_time=due_time or None)
+    except (RuntimeError, ValueError) as exc:
+        raise RuntimeError(f"{TRANSFER_FAILED}：{exc}") from exc
+    except Exception as exc:
+        raise RuntimeError(f"{TRANSFER_FAILED}：暂时无法连接待办仓库。") from exc

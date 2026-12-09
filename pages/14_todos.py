@@ -4,7 +4,6 @@ import re
 import sys
 import tempfile
 from datetime import date, datetime
-from html import escape
 from pathlib import Path
 
 import streamlit as st
@@ -13,10 +12,9 @@ import streamlit as st
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from utils import budget_auth, github_backup_sync, todo_db
-from utils import todo_calendar
-from utils import ui_theme
-from utils import dingtalk_radar as radar, dingtalk_radar_session as radar_session, m14_dingtalk_bridge as radar_bridge
 from utils.todo_backup_validation import validate_todo_backup
+from utils.todo_calendar import render_calendar_html, shift_month
+from utils.ui_theme import render_home_link
 
 
 # A running Cloud session can retain the pre-chat module after the page updates.
@@ -24,18 +22,8 @@ from utils.todo_backup_validation import validate_todo_backup
 if getattr(todo_db, "CHAT_SCHEMA_VERSION", 0) < 2:
     todo_db = importlib.reload(todo_db)
 
+
 st.set_page_config(page_title="待办清单", page_icon="✓", layout="wide")
-
-if getattr(todo_calendar, "TODO_CALENDAR_VERSION", 0) < 2:
-    todo_calendar = importlib.reload(todo_calendar)
-render_calendar_html = todo_calendar.render_calendar_html
-shift_month = todo_calendar.shift_month
-
-if not hasattr(ui_theme, "registered_page_paths"):
-    ui_theme = importlib.reload(ui_theme)
-registered_page_paths = ui_theme.registered_page_paths
-render_home_link = ui_theme.render_home_link
-
 render_home_link()
 
 
@@ -371,13 +359,6 @@ def apply_style():
         }
         .todo-meta { display: flex; flex-wrap: wrap; gap: .5rem; color: var(--colors-ink-muted-48); font-size: .82rem; }
         .todo-pill { padding: .15rem .5rem; border-radius: var(--rounded-pill); background: var(--colors-canvas-parchment); }
-        .m14-radar-row { font-size: .85rem; line-height: 1.4; min-width: 0; overflow-wrap: anywhere; }
-        .m14-radar-row .todo-row-text { display: inline; min-height: 0; }
-        .m14-radar-meta { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; }
-        .m14-radar-badge { font-size: .72rem; padding: 0 .3rem; border-radius: .35rem;
-            background: var(--colors-canvas-parchment, #f5f5f7); }
-        .m14-radar-source { background: #e8f6fa; color: #0e6b82; }
-        .m14-radar-summary { opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         @media (max-width: 720px) {
             [class*="st-key-todo-row-"] [data-testid="stButton"] button,
             [class*="st-key-todo-row-"] div[data-baseweb="input"],
@@ -462,7 +443,7 @@ def load_month_events(month):
     return page["items"]
 
 
-def render_todo_calendar(records, radar_records=()):
+def render_todo_calendar(records):
     today = todo_db.today()
     month = st.session_state.get("todo_calendar_month", today.replace(day=1))
     events = load_month_events(month)
@@ -493,10 +474,8 @@ def render_todo_calendar(records, radar_records=()):
         caption = "按截止日期排列，点击简称展开详情；已完成任务显示中划线；绿色为与 iPhone 日历同步的 M14 日程。"
         if events is None:
             caption += " 日程暂时无法读取。"
-        if radar_records:
-            caption += " 青色为带截止日期的钉钉事项。"
         st.caption(caption)
-        st.html(render_calendar_html(records, month, today=today, events=events or (), radar_records=radar_records))
+        st.html(render_calendar_html(records, month, today=today, events=events or ()))
 
 
 def prepare_todo_edit(record_id):
@@ -629,193 +608,11 @@ def render_todo_record(record):
             )
 
 
-def render_radar_login():
-    password, proof = radar_session.credential(st.secrets)
-    if not proof:
-        return
-    with st.form("m14_radar_login", clear_on_submit=True):
-        supplied = st.text_input("独立访问密码", type="password")
-        if st.form_submit_button("解锁"):
-            if budget_auth.is_budget_password_valid(supplied, password):
-                st.session_state["m38_auth"] = proof
-                st.rerun()
-            st.warning("密码不正确。")
-
-
-def radar_page_link(label):
-    if "pages/37_38_dingtalk_radar.py" in registered_page_paths():
-        st.page_link("pages/37_38_dingtalk_radar.py", label=label)
-
-
-@st.fragment(run_every="0.4s")
-def _watch_radar_pending():
-    state = st.session_state
-    if not state.get("todo_authenticated") or not radar_session.is_authenticated(
-        state, radar_session.credential(st.secrets)[1]
-    ):
-        st.rerun(scope="app")
-    pending = state.get("m38_pending")
-    if pending and pending[0].done():
-        st.rerun(scope="app")
-    if pending:
-        st.caption("正在同步到私有云…")
-
-
-def render_radar_status(counts, now):
-    state = st.session_state
-    status = state.get("m38_status")
-    total, incoming, outgoing, dated = (
-        counts.get(key, 0) for key in ("total_open", "incoming_open", "outgoing_open", "dated_open")
-    )
-    message = f"📡 钉钉待跟进 {total} 条（待我办 {incoming} · 等回复 {outgoing}，其中 {dated} 条带截止日）"
-    if status and not state.get("m38_status_error"):
-        stamp = radar.parse_shanghai_time(status["last_run_at"]).strftime("%H:%M")
-        result = "✓" if status["status"] == "ok" else "失败"
-        message += f" · 最近检查 {stamp} {result}"
-    count_col, link_col = st.columns([4, 1], vertical_alignment="center")
-    count_col.caption(message)
-    with link_col:
-        radar_page_link("管理 M38 / 看归档 →")
-
-    errors = dict.fromkeys(state.get(key) for key in ("m38_document_error", "m38_status_error", "m38_write_error"))
-    for error in errors:
-        if error:
-            st.warning(error)
-    if not state.get("m38_status_error"):
-        try:
-            stale = radar.collector_is_stale(status, now, radar.load_config())
-        except (OSError, ValueError, KeyError, TypeError):
-            st.caption("📡 暂时无法核对钉钉采集器心跳。")
-        else:
-            if stale:
-                st.warning("📡 钉钉采集器可能已停止")
-
-
-def toggle_radar_item(item, checkbox_key):
-    state = st.session_state
-    # The status determines the displayed value, including after a rollback.
-    restoring = item["status"] == "done"
-    checked = state[checkbox_key]
-    del state[checkbox_key]
-    if checked == restoring or not state.get("todo_authenticated") or not radar_session.is_authenticated(
-        state, radar_session.credential(st.secrets)[1]
-    ):
-        return
-    at = datetime.now(radar.SHANGHAI_TZ)
-    if restoring:
-        mutate = lambda doc: radar.apply_user_restore(doc, item["id"], at, archived_item=None)
-    else:
-        mutate = lambda doc: radar.apply_user_close(doc, item["id"], at)
-    verb = "已恢复" if restoring else "已了结"
-    radar_session.submit_mutation(state, mutate, f"{verb}《{item['title']}》", secrets=st.secrets)
-
-
-def render_radar_details(item, dated):
-    with st.expander("对话摘录与详情" if dated else "依据与详情"):
-        if item.get("timeline"):
-            st.caption("最近进展")
-            for entry in reversed(item["timeline"]):
-                stamp = radar.format_display_time(entry["at"])
-                st.text(f"{stamp}  {entry['note']}")
-        if item.get("evidence"):
-            st.caption("对话摘录")
-            for entry in reversed(item["evidence"]):
-                st.text(entry["quote"])
-        if item.get("user_note"):
-            st.caption("备注")
-            st.text(item["user_note"])
-        radar_page_link("去 M38 详情" if dated else "去 M38 详情/编辑")
-
-
-def render_radar_item(item, *, dated=False):
-    done = item["status"] == "done"
-    section = "dated" if dated else "temp"
-    checkbox_key = f"m14_radar_{section}_{item['id']}_{item['status']}"
-    columns = st.columns([0.25, 6, 1.6] if dated else [0.25, 7.6], gap="small", vertical_alignment="center")
-    columns[0].checkbox(
-        "了结钉钉事项", value=done, key=checkbox_key, label_visibility="collapsed",
-        disabled=bool(st.session_state.get("m38_pending")), on_change=toggle_radar_item, args=(item, checkbox_key),
-    )
-    direction = {"incoming": "待我办", "outgoing": "等回复", "mutual": "双向"}[item["direction"]]
-    badges = [direction]
-    for condition, label in (
-        (done, "已了结"), (item.get("priority") == "urgent", "紧急"), (item.get("suspected_done"), "疑似可了结"),
-        (item.get("reopened_at"), "重开"), (item.get("update_count"), f"更新×{item.get('update_count')}"),
-    ):
-        if condition:
-            badges.append(label)
-    badges_html = "".join(f'<span class="m14-radar-badge">{escape(label)}</span>' for label in badges)
-    person = item.get("person") or "—"
-    if item.get("source_type") == "group":
-        person += f" [{item.get('conversation_name') or '群聊'}]"
-    stamp = radar.format_display_time(item.get("closed_at") if done else item.get("last_event_at"))
-    title = escape(item["title"])
-    summary = escape(item.get("summary") or "")
-    title_class = "todo-row-text done" if done else "todo-row-text"
-    if dated:
-        due = " ".join(part for part in (item["due_date"][5:], item["due_time"]) if part)
-        columns[2].html(f'<div class="todo-date-inline">{escape(due)}</div>')
-    with columns[1], st.container(gap="xxsmall"):
-        st.html(
-            '<div class="m14-radar-row"><div class="m14-radar-meta">'
-            f'<span class="m14-radar-badge m14-radar-source">📡 钉钉</span>{badges_html}'
-            f'<strong>{escape(person)}</strong><small>{escape(stamp)}</small></div>'
-            f'<div class="{title_class}">{title}</div>'
-            f'<div class="m14-radar-summary">{summary}</div></div>'
-        )
-        render_radar_details(item, dated)
-
-
-def render_radar_temporary(items, keyword):
-    title_col, filter_col = st.columns([2, 3], vertical_alignment="center")
-    title_col.markdown(f"**📡 钉钉临时沟通（{len(items['temp_open'])} 条未了结）**")
-    with filter_col:
-        direction = st.pills(
-            "沟通方向", ("全部", "待我办", "等回复", "疑似可了结"),
-            default="全部", key="m14_radar_direction", label_visibility="collapsed",
-        ) or "全部"
-    if items["followup_alert_count"]:
-        st.caption(f"⚠️ 有 {items['followup_alert_count']} 条已了结钉钉事项收到新追问，请前往 M38 处理")
-    open_items = radar_bridge.filter_radar_items(items["temp_open"], keyword, direction)
-    recent = radar_bridge.filter_radar_items(items["temp_recent_done"], keyword, direction)
-    if not open_items:
-        st.caption("没有匹配的临时沟通。")
-    for item in open_items[:8]:
-        render_radar_item(item)
-    if rest := open_items[8:]:
-        with st.expander(f"展开其余 {len(rest)} 条临时沟通"):
-            for item in rest:
-                render_radar_item(item)
-    if recent:
-        with st.expander("近期已了结临时沟通（最近 5 条）"):
-            for item in recent:
-                render_radar_item(item)
-
-
 require_todo_auth()
 apply_style()
-refresh = st.button("刷新云端", key="todo_remote_refresh")
-if refresh:
-    radar_session.invalidate_cache(st.session_state)
-refresh_todos_if_needed(refresh=refresh)
+refresh_todos_if_needed(refresh=st.button("刷新云端", key="todo_remote_refresh"))
 
 records_all = todo_db.get_todos(view="all")
-radar_unlocked = radar_session.try_auto_unlock_from_budget(st.session_state, st.secrets)
-radar_items = None
-radar_dated = []
-radar_has_temporary = False
-if radar_unlocked:
-    _, radar_toast, _ = radar_session.finish_write(st.session_state)
-    if radar_toast:
-        st.toast(radar_session.markdown_literal(radar_toast))
-    radar_session.load_cloud(st.session_state, st.secrets)
-    radar_now = datetime.now(radar.SHANGHAI_TZ)
-    radar_doc = st.session_state.get("m38_document")
-    if radar_doc is not None and not st.session_state.get("m38_document_error"):
-        radar_items = radar_bridge.partition_radar_items(radar_doc, radar_now)
-        radar_dated = radar_items["dated_open"] + radar_items["dated_done"]
-        radar_has_temporary = any(radar_items[key] for key in ("temp_open", "temp_recent_done", "followup_alert_count"))
-
 active_count = len([record for record in records_all if not record.get("is_archived")])
 archived_count = len(
     [record for record in records_all if record.get("is_archived") and record.get("status") != "deleted"]
@@ -836,11 +633,7 @@ metric_a.metric("未完成", active_count)
 metric_b.metric("已归档", archived_count)
 metric_c.metric("全部记录", len(records_all))
 
-if radar_unlocked:
-    render_radar_status(radar_items["counts"] if radar_items else {}, radar_now)
-    if st.session_state.get("m38_pending"):
-        _watch_radar_pending()
-render_todo_calendar(records_all, radar_bridge.to_calendar_radar_records(radar_dated))
+render_todo_calendar(records_all)
 
 if st.session_state.pop("todo_save_notice", None) == "synced":
     st.success("待办已保存并同步。")
@@ -878,29 +671,14 @@ with st.container(border=True):
                 st.error(str(exc) or "请输入待办内容后再保存。")
 
 with st.container(border=True):
-    search_col, source_col = st.columns([3, 2], gap="medium", vertical_alignment="bottom")
+    search_col, = st.columns([1], gap="medium", vertical_alignment="bottom")
     with search_col:
         keyword = st.text_input("搜索", placeholder="搜索内容、发布日期、截止日期或时间")
-    source_filter = "全部"
-    if radar_unlocked:
-        with source_col:
-            source_filter = st.radio(
-                "来源", ("全部", "手工待办", "📡 钉钉"), horizontal=True,
-                label_visibility="collapsed", key="m14_todo_source",
-            )
-        if radar_has_temporary and source_filter != "手工待办":
-            render_radar_temporary(radar_items, keyword)
-    else:
-        render_radar_login()
 
     display_records = todo_db.get_todos(keyword=keyword, view="list")
-    filtered_dated_radar = radar_bridge.filter_radar_items(radar_dated, keyword)
-    entries = radar_bridge.merge_main_list_entries(display_records, filtered_dated_radar, source_filter=source_filter)
 
-    if not entries:
+    if not display_records:
         st.info("当前没有匹配的待办。")
-    for entry in entries:
-        if entry["kind"] == "manual":
-            render_todo_record(entry["record"])
-        else:
-            render_radar_item(entry["item"], dated=True)
+    else:
+        for record in display_records:
+            render_todo_record(record)
