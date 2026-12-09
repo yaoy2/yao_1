@@ -15,6 +15,17 @@ from utils.home_theme import apply_home_theme
 
 TOOLS = [
     {
+        "title": "PUBG 仓库",
+        "desc": "记录游戏时间、内容和截图；登记 G币数量与到期时间，越快到期越靠前；记下每天开到和分解的武器，管理成长武器库存。",
+        "tag": "G币到期 · 开箱分解 · 成长武器",
+        "created": "2026_12_09",
+        "page": "pages/38_39_pubg_vault.py",
+        "code": "M39",
+        "icon": "🎒",
+        "accent": "amber",
+        "section": "个人",
+    },
+    {
         "title": "钉钉事项雷达",
         "desc": "跟踪钉钉对话中的待办、回复与追问，核对原文依据并管理事项进展。",
         "tag": "事项跟踪 · 进展 · 原文依据",

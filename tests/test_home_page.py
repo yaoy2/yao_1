@@ -75,7 +75,9 @@ class HomePageTest(unittest.TestCase):
         by_code = {tool["code"]: tool for tool in tools}
         codes = [tool["code"] for tool in tools]
 
-        self.assertEqual(["M38", "M37", "M36", "M35", "M34", "M33", "M32", "M31", "M30", "M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21", "M20", "M19"], codes[:19])
+        self.assertEqual(["M39", "M38", "M37", "M36", "M35", "M34", "M33", "M32", "M31", "M30", "M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21", "M20", "M19"], codes[:20])
+        self.assertEqual("pages/38_39_pubg_vault.py", by_code["M39"]["page"])
+        self.assertEqual("个人", by_code["M39"]["section"])
         self.assertEqual("pages/37_38_dingtalk_radar.py", by_code["M38"]["page"])
         self.assertEqual("钉钉事项雷达", by_code["M38"]["title"])
         self.assertTrue(by_code["M38"]["locked"])
@@ -124,7 +126,7 @@ class HomePageTest(unittest.TestCase):
         blocked_codes = {tool["code"] for tool in tools if tool.get("blocked")}
         self.assertEqual({"M01", "M02", "M03", "M04", "M05", "M11", "M13", "M16", "M17", "M18", "M24"}, blocked_codes)
         self.assertEqual("M01", tools[-1]["code"])
-        self.assertEqual(37, len(tools))
+        self.assertEqual(38, len(tools))
         self.assertEqual(len(namespace["TOOLS"]), len(set(codes)))
 
     def test_homepage_sections_match_approved_apple_nav(self):
@@ -161,7 +163,7 @@ class HomePageTest(unittest.TestCase):
         self.assertEqual(["M38", "M34", "M31", "M30", "M25", "M20", "M15", "M14", "M08", "M06"], admin_codes)
         self.assertNotIn("M18", teaching_codes)
         personal_codes = [tool["code"] for tool in namespace["tools_for_section"](tools, "个人")]
-        self.assertEqual(["M37", "M36", "M35", "M33", "M32"], personal_codes[:5])
+        self.assertEqual(["M39", "M37", "M36", "M35", "M33"], personal_codes[:5])
         self.assertIn("M13", archived_codes)
         self.assertNotIn("M20", archived_codes)
         self.assertIn("M24", archived_codes)
@@ -198,8 +200,8 @@ class HomePageTest(unittest.TestCase):
         homepage_pages = namespace["get_homepage_pages"](namespace["TOOLS"])
         visible = [tool for page in homepage_pages for tool in page]
         archived_codes = ["M24", "M18", "M17", "M16", "M13", "M11", "M05", "M04", "M03", "M02", "M01"]
-        self.assertEqual(["M38", "M37", "M36", "M35", "M34", "M33", "M32", "M31", "M30"], [tool["code"] for tool in homepage_pages[0]])
-        self.assertEqual(["M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21", "M20"], [tool["code"] for tool in homepage_pages[1]])
+        self.assertEqual(["M39", "M38", "M37", "M36", "M35", "M34", "M33", "M32", "M31"], [tool["code"] for tool in homepage_pages[0]])
+        self.assertEqual(["M30", "M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21"], [tool["code"] for tool in homepage_pages[1]])
         self.assertTrue(all(len(page) == 9 for page in homepage_pages[:-1]))
         self.assertTrue(all(not tool.get("blocked") for tool in visible[:-len(archived_codes)]))
         self.assertEqual(archived_codes, [tool["code"] for tool in visible[-len(archived_codes):]])

@@ -67,6 +67,8 @@ data/title_review_rules.json
 data/title_review_cases.json
 data/work_guides.json
 data/mac_buyer_quotes.json
+data/pubg_vault.json
+data/pubg_vault/
 data/dingtalk_radar*.json
 data/dingtalk_radar_archive/
 data/market_review/
