@@ -1,4 +1,5 @@
 from copy import deepcopy
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -43,19 +44,45 @@ def test_empty_ledger_loads_without_writing(monkeypatch):
     assert state["saves"] == 0
 
 
-def test_register_gcoin_from_days_left(monkeypatch):
+def test_register_gcoin_with_game_days_left(monkeypatch):
     app, state = harness(monkeypatch)
     app.run()
-    app.segmented_control(key="m39_gc_mode").set_value("按剩余天数").run()
-    app.number_input[0].set_value(800)
+    assert [label for label in app.segmented_control(key="m39_gc_choice").options] == list(vault.EXPIRY_CHOICES)
+    assert not any(item.label.startswith("来源") for item in app.text_input)
+    app.segmented_control(key="m39_gc_choice").set_value("15天").run()
+    app.number_input[0].set_value(400)
+    submit(app, "登记 G币")
+    assert not app.exception and not app.error
+    entry = state["document"]["gcoins"][0]
+    assert entry["amount"] == 400 and entry["open_ended"] is False and entry["expires_at"].endswith(" 08:00")
+    assert any("已登记 400 G币，15天" in item.value for item in app.success)
+    assert app.metric[0].value == "400"
+
+
+def test_register_gcoin_with_custom_days_requires_a_number(monkeypatch):
+    app, state = harness(monkeypatch)
+    app.run()
+    app.segmented_control(key="m39_gc_choice").set_value("其他天数").run()
+    app.number_input[0].set_value(50)
+    submit(app, "登记 G币")
+    assert state["saves"] == 0 and any("剩余天数" in item.value for item in app.error)
     app.number_input[1].set_value(3)
     submit(app, "登记 G币")
-    assert not app.exception
-    assert state["saves"] == 1
-    entry = state["document"]["gcoins"][0]
-    assert entry["amount"] == 800 and entry["expires_at"] is not None
-    assert any("已登记 800 G币" in item.value for item in app.success)
-    assert app.metric[0].value == "800" and app.metric[1].value == "800"
+    assert state["saves"] == 1 and state["document"]["gcoins"][0]["expires_at"].endswith(" 08:00")
+
+
+def test_gcoin_list_shows_days_left_and_registration_time(monkeypatch):
+    document = vault.empty_document()
+    for amount, choice in ((9880, "31+天"), (500, "7天")):
+        expiry = vault.expiry_from_choice(choice, datetime.fromisoformat(AT))
+        document = vault.add_gcoin(document, amount, expiry["expires_at"], expiry["open_ended"], at=AT)
+    app, _state = harness(monkeypatch, document)
+    app.run()
+    assert not app.exception and not app.error
+    texts = [item.value for item in app.markdown]
+    assert texts.index("### 500") < texts.index("### 9,880")
+    assert any("游戏显示 31+天" in text and "登记 12-09 22:00" in text for text in texts)
+    assert app.metric[0].value == "10,380"
 
 
 def test_decompose_from_inventory_marks_weapons(monkeypatch):

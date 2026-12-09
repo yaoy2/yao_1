@@ -1,5 +1,6 @@
 from datetime import datetime
 from io import BytesIO
+import json
 
 import pytest
 from PIL import Image
@@ -55,6 +56,40 @@ def test_gcoins_sort_soonest_expiry_first_and_hide_expired_or_used():
     assert vault.urgency(live[0], MOMENT) == "red"
     assert vault.urgency(live[1], MOMENT) == "green"
     assert vault.remaining_label(live[2], MOMENT) == "不过期"
+
+
+def test_days_left_map_to_the_game_08_00_expiry_shown_in_the_screenshot():
+    seen = datetime(2026, 12, 9, 22, 58, tzinfo=vault.BEIJING)
+    assert vault.expiry_from_choice("7天", seen) == {"expires_at": "2026-12-17 08:00", "open_ended": False}
+    assert vault.expiry_from_choice("15天", seen) == {"expires_at": "2026-12-25 08:00", "open_ended": False}
+    assert vault.expiry_from_choice("31+天", seen) == {"expires_at": "2027-01-10 08:00", "open_ended": True}
+    assert vault.expiry_from_choice("其他天数", seen, 3)["expires_at"] == "2026-12-13 08:00"
+    morning = datetime(2026, 12, 9, 7, 30, tzinfo=vault.BEIJING)
+    assert vault.expiry_from_choice("7天", morning)["expires_at"] == "2026-12-16 08:00"
+    with pytest.raises(ValueError):
+        vault.expiry_from_choice("其他天数", seen)
+    document = vault.empty_document()
+    for amount, choice in ((9880, "31+天"), (500, "7天"), (400, "15天")):
+        expiry = vault.expiry_from_choice(choice, seen)
+        document = vault.add_gcoin(document, amount, expiry["expires_at"], expiry["open_ended"], at=AT)
+    live, closed = vault.sorted_gcoins(document, seen)
+    assert [entry["amount"] for entry in live] == [500, 400, 9880] and not closed
+    assert [vault.remaining_label(entry, seen) for entry in live] == ["剩 7 天", "剩 15 天", "剩 31+ 天"]
+    assert vault.registered_label(live[0]) == "12-09 22:00"
+    later = datetime(2027, 1, 11, 9, 0, tzinfo=vault.BEIJING)
+    live, closed = vault.sorted_gcoins(document, later)
+    assert [entry["amount"] for entry in live] == [9880]
+    assert vault.remaining_label(live[0], later) == "到期待核对" and vault.urgency(live[0], later) == "orange"
+
+
+def test_first_release_gcoin_rows_are_upgraded_on_read():
+    document = vault.add_gcoin(vault.empty_document(), 100, None, note="旧备注", at=AT)
+    raw = json.loads(vault.serialize(document))
+    entry = raw["gcoins"][0]
+    del entry["open_ended"]
+    entry["source"] = "活动奖励"
+    upgraded = vault.validate_document(vault.upgrade_document(raw))
+    assert upgraded["gcoins"][0]["note"] == "活动奖励；旧备注" and upgraded["gcoins"][0]["open_ended"] is False
 
 
 def test_obtain_then_decompose_moves_inventory_and_keeps_history():

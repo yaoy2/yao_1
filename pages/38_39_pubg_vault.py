@@ -1,5 +1,6 @@
 """Streamlit entry point for M39 PUBG 仓库."""
-from datetime import datetime, time, timedelta
+from datetime import datetime
+import importlib
 
 import streamlit as st
 
@@ -7,11 +8,17 @@ from utils import pubg_vault as vault
 from utils import pubg_vault_sync as cloud
 from utils.ui_theme import render_home_link
 
+# Cloud can rerun an updated page while its worker still holds the previous modules.
+if getattr(vault, "VAULT_VERSION", 0) < 2:
+    vault = importlib.reload(vault)
+if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 2:
+    cloud = importlib.reload(cloud)
+
 
 TAB_NAMES = ("G币", "开箱与分解", "成长武器", "记事")
 TAB_KEY = "m39_tab"
 UPLOAD_TYPES = ["png", "jpg", "jpeg", "webp"]
-GCOIN_MODES = ("按到期日期", "按剩余天数", "不过期")
+KEEP_EXPIRY = "不改"
 WEAPON_HINT = "每行一把，照游戏里的名字写：皮肤 - 枪械，等级可写 Lv.1 或 9/10级，也可不写。"
 
 
@@ -156,41 +163,44 @@ def _summary(document, moment):
 
 def _gcoin_form():
     with st.expander("登记 G币", expanded=not st.session_state["m39_document"]["gcoins"]):
-        mode = st.segmented_control("到期方式", GCOIN_MODES, default=GCOIN_MODES[0], required=True, key="m39_gc_mode")
+        choice = st.segmented_control("游戏里显示的剩余时间", vault.EXPIRY_CHOICES, default=vault.EXPIRY_CHOICES[0],
+                                      required=True, key="m39_gc_choice")
         name = "gc"
         with st.form(f"m39_gc_form_{_nonce(name)}"):
             left, right = st.columns(2)
             amount = left.number_input("G币数量", min_value=1, max_value=10_000_000, step=100, value=None,
                                        placeholder="例如 500")
-            if mode == GCOIN_MODES[0]:
-                day = right.date_input("到期日期", value=vault.today() + timedelta(days=30), format="YYYY-MM-DD")
-                clock = right.time_input("到期时间", value=time(23, 59), step=60)
-            elif mode == GCOIN_MODES[1]:
-                days = right.number_input("还剩几天", min_value=0, max_value=3650, step=1, value=None,
-                                          placeholder="游戏里显示的剩余天数")
-                hours = right.number_input("另加几小时", min_value=0, max_value=23, step=1, value=0)
-            else:
-                right.caption("充值购买的 G币一般不过期，会排在有期限的 G币之后。")
-            source = left.text_input("来源", max_chars=vault.MAX_NAME, placeholder="例如 活动奖励、通行证、充值")
-            note = st.text_input("备注", max_chars=500)
+            days = None
+            note_slot = right
+            if choice == "其他天数":
+                days = right.number_input("剩余天数", min_value=0, max_value=3650, step=1, value=None,
+                                          placeholder="游戏里显示几天就填几")
+                note_slot = st
+            note = note_slot.text_input("备注（可不填）", max_chars=500)
+            st.caption("登记时间自动记为现在。到期按游戏规则推算到当天 08:00；31+天先记最早可能的到期日，"
+                       "进入 30 天后再按游戏里的天数改一次。")
             submitted = st.form_submit_button("登记 G币", type="primary")
     if not submitted:
         return
     if amount is None:
         st.error("请填写 G币数量。")
         return
-    if mode == GCOIN_MODES[0]:
-        expires_at = f"{day.isoformat()} {clock.strftime('%H:%M')}"
-    elif mode == GCOIN_MODES[1]:
-        if days is None:
-            st.error("请填写还剩几天。")
-            return
-        moment = datetime.now(vault.BEIJING) + timedelta(days=int(days), hours=int(hours))
-        expires_at = moment.strftime("%Y-%m-%d %H:%M")
-    else:
-        expires_at = None
-    _finish(persist(lambda document: vault.add_gcoin(document, int(amount), expires_at, source, note),
-                    f"已登记 {int(amount):,} G币。"), name)
+    try:
+        expiry = vault.expiry_from_choice(choice, datetime.now(vault.BEIJING), days)
+    except ValueError as error:
+        st.error(str(error))
+        return
+    _finish(persist(lambda document: vault.add_gcoin(document, int(amount), expiry["expires_at"],
+                                                     expiry["open_ended"], note),
+                    f"已登记 {int(amount):,} G币，{choice}。"), name)
+
+
+def _expiry_text(entry):
+    if entry["expires_at"] is None:
+        return "长期有效"
+    if entry["open_ended"]:
+        return f"最早 {entry['expires_at']} 到期（游戏显示 31+天）"
+    return f"到期 {entry['expires_at']}"
 
 
 def _gcoin_row(entry, moment):
@@ -199,16 +209,25 @@ def _gcoin_row(entry, moment):
     with st.container(border=True):
         amount, detail, action = st.columns([1.2, 4, 0.9], vertical_alignment="center")
         amount.markdown(f"### {entry['amount']:,}")
-        expiry = f"到期 {entry['expires_at']}" if entry["expires_at"] else "长期有效"
-        extra = " · ".join(part for part in (entry["source"], entry["note"]) if part)
-        detail.markdown(f":{color}-badge[{label}] {expiry}" + (f"  \n{extra}" if extra else ""))
+        parts = (_expiry_text(entry), f"登记 {vault.registered_label(entry)}", entry["note"])
+        detail.markdown(f":{color}-badge[{label}] " + " · ".join(part for part in parts if part))
         with action.popover("操作", width="stretch"):
             with st.form(f"m39_gc_edit_{entry['id']}"):
                 new_amount = st.number_input("剩余数量", min_value=1, max_value=10_000_000, value=entry["amount"])
+                new_choice = st.selectbox("按游戏现在显示的剩余时间重算到期", (KEEP_EXPIRY,) + vault.EXPIRY_CHOICES)
+                new_days = st.number_input("其他天数", min_value=0, max_value=3650, step=1, value=None,
+                                           help="上面选「其他天数」时填写")
                 new_note = st.text_input("备注", value=entry["note"], max_chars=500)
                 if st.form_submit_button("保存修改"):
-                    _finish(persist(lambda document: vault.update_gcoin(
-                        document, entry["id"], amount=int(new_amount), note=new_note), "G币已更新。"))
+                    changes = {"amount": int(new_amount), "note": new_note}
+                    try:
+                        if new_choice != KEEP_EXPIRY:
+                            changes.update(vault.expiry_from_choice(new_choice, datetime.now(vault.BEIJING), new_days))
+                    except ValueError as error:
+                        st.error(str(error))
+                    else:
+                        _finish(persist(lambda document: vault.update_gcoin(document, entry["id"], **changes),
+                                        "G币已更新。"))
             target = "有效" if entry["status"] == "已用完" else "已用完"
             if st.button("恢复为有效" if target == "有效" else "标记已用完", key=f"m39_gc_status_{entry['id']}"):
                 _finish(persist(lambda document: vault.update_gcoin(document, entry["id"], status=target),

@@ -1,13 +1,18 @@
 """M39 private ledger and screenshots with compare-and-swap saves and verified read-back."""
 
 import base64
+import importlib
 import json
 import re
 
 from utils import github_backup_sync as sync
 from utils import pubg_vault as vault
 
+# Streamlit Cloud keeps imported modules across reruns; pick up a ledger module from an older deploy.
+if getattr(vault, "VAULT_VERSION", 0) < 2:
+    vault = importlib.reload(vault)
 
+SYNC_MODULE_VERSION = 2
 PRIVATE_REPO = "yaoy2/yao_1-data"
 BRANCH = "main"
 CONFLICT = "其他设备刚更新了 PUBG 仓库，本次未覆盖。"
@@ -40,7 +45,7 @@ def _current(transport, headers):
     decoded, sha = _read(transport, headers, vault.REPO_PATH, vault.MAX_DOCUMENT_BYTES)
     if decoded is None:
         return None, None
-    return vault.validate_document(json.loads(decoded)), sha
+    return vault.validate_document(vault.upgrade_document(json.loads(decoded))), sha
 
 
 def _put(transport, headers, path, data, message, sha=None):

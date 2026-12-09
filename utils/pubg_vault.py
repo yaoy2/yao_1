@@ -9,6 +9,8 @@ import re
 import uuid
 
 
+# Streamlit Cloud can rerun an updated page while its worker still imports the previous module.
+VAULT_VERSION = 2
 REPO_PATH = "data/pubg_vault.json"
 SHOT_DIR = "data/pubg_vault/shots"
 SHOT_PATTERN = re.compile(r"data/pubg_vault/shots/[a-f0-9]{32}\.(png|jpg|webp)")
@@ -26,9 +28,14 @@ EVENT_KINDS = ("开到", "分解")
 WEAPON_STATUSES = ("持有", "已分解")
 GCOIN_STATUSES = ("有效", "已用完")
 DEFAULT_MAX_LEVEL = 10
+# The game shows G-Coin time left in whole days; ">30 days" is shown as "31+天" without a date.
+EXPIRY_CHOICES = ("7天", "15天", "30天", "31+天", "其他天数")
+OPEN_ENDED_DAYS = 31
+# Both dated G-Coin batches in the game list expire at 08:00 Beijing time (00:00 UTC).
+GAME_EXPIRY_HOUR = 8
 
 NOTE_FIELDS = ("id", "at", "title", "content", "shots", "created_at", "updated_at")
-GCOIN_FIELDS = ("id", "amount", "expires_at", "source", "note", "status", "created_at", "updated_at")
+GCOIN_FIELDS = ("id", "amount", "expires_at", "open_ended", "note", "status", "created_at", "updated_at")
 EVENT_FIELDS = ("id", "kind", "date", "items", "note", "shots", "created_at", "updated_at")
 ITEM_FIELDS = ("skin", "gun", "level", "weapon_id")
 WEAPON_FIELDS = ("id", "skin", "gun", "level", "max_level", "status", "obtained_on", "decomposed_on",
@@ -132,7 +139,8 @@ def validate_gcoin(entry):
     _check_record(entry, GCOIN_FIELDS, "G币")
     _require(type(entry["amount"]) is int and 1 <= entry["amount"] <= 10_000_000, "G币数量无效。")
     _check_minute(entry["expires_at"], "G币到期时间", optional=True)
-    _check_text(entry["source"], "G币来源", MAX_NAME)
+    _require(type(entry["open_ended"]) is bool, "G币到期标记无效。")
+    _require(not entry["open_ended"] or entry["expires_at"] is not None, "31+天的 G币需要最早到期时间。")
     _check_text(entry["note"], "G币备注")
     _require(entry["status"] in GCOIN_STATUSES, "G币状态无效。")
     return entry
@@ -192,6 +200,19 @@ def validate_document(document):
     _require(len(ids) == len(set(ids)), "记录编号重复。")
     # An event may keep a link to an inventory row that was later deleted; the history line stays readable.
     _require(len(serialize(document).encode("utf-8")) <= MAX_DOCUMENT_BYTES, "账本超出容量。")
+    return document
+
+
+def upgrade_document(document):
+    """Convert first-release G-Coin rows (with a source field) to the current layout in place."""
+    if type(document) is dict and type(document.get("gcoins")) is list:
+        for entry in document["gcoins"]:
+            if type(entry) is dict and "source" in entry and "open_ended" not in entry:
+                source = entry.pop("source")
+                note = entry.get("note")
+                if type(source) is str and source.strip() and type(note) is str:
+                    entry["note"] = source.strip() + (f"；{note}" if note else "")
+                entry["open_ended"] = False
     return document
 
 
@@ -311,19 +332,41 @@ def delete_record(document, collection, record_id, at=None):
     return _finish(result)
 
 
-def add_gcoin(document, amount, expires_at, source="", note="", at=None):
+def expiry_from_days(days, moment, open_ended=False):
+    """Turn the game's "N天" into the 08:00 expiry it implies; "31+天" keeps the earliest possible one."""
+    _require(type(days) is int and 0 <= days <= 3650, "剩余天数无效。")
+    _require(moment.tzinfo is not None, "登记时间缺少时区。")
+    # The game rounds time left down to whole days, so the expiry is the first 08:00 at or after now + N days.
+    target = moment.astimezone(BEIJING) + timedelta(days=days)
+    expiry = target.replace(hour=GAME_EXPIRY_HOUR, minute=0, second=0, microsecond=0)
+    if expiry < target:
+        expiry += timedelta(days=1)
+    return {"expires_at": expiry.strftime("%Y-%m-%d %H:%M"), "open_ended": open_ended}
+
+
+def expiry_from_choice(choice, moment, custom_days=None):
+    _require(choice in EXPIRY_CHOICES, "剩余时间选项无效。")
+    if choice == "31+天":
+        return expiry_from_days(OPEN_ENDED_DAYS, moment, open_ended=True)
+    if choice == "其他天数":
+        _require(custom_days is not None, "请填写剩余天数。")
+        return expiry_from_days(int(custom_days), moment)
+    return expiry_from_days(int(choice.removesuffix("天")), moment)
+
+
+def add_gcoin(document, amount, expires_at, open_ended=False, note="", at=None):
     result = _commit(document, at)
     stamp = result["updated_at"]
-    result["gcoins"].append({"id": new_id(), "amount": amount, "expires_at": expires_at, "source": source.strip(),
+    result["gcoins"].append({"id": new_id(), "amount": amount, "expires_at": expires_at, "open_ended": open_ended,
                              "note": note.strip(), "status": "有效", "created_at": stamp, "updated_at": stamp})
     return _finish(result)
 
 
 def update_gcoin(document, gcoin_id, at=None, **changes):
-    _require(set(changes) <= {"amount", "expires_at", "source", "note", "status"}, "G币修改字段无效。")
+    _require(set(changes) <= {"amount", "expires_at", "open_ended", "note", "status"}, "G币修改字段无效。")
     result = _commit(document, at)
     entry = _find(result["gcoins"], gcoin_id, "G币")
-    entry.update({key: value.strip() if key in ("source", "note") else value for key, value in changes.items()})
+    entry.update({key: value.strip() if key == "note" else value for key, value in changes.items()})
     entry["updated_at"] = result["updated_at"]
     return _finish(result)
 
@@ -406,12 +449,17 @@ def remaining_label(entry, moment):
     if entry["expires_at"] is None:
         return "不过期"
     left = _expiry_moment(entry) - moment
+    plus = "+" if entry["open_ended"] else ""
     if left.total_seconds() <= 0:
-        return "已过期"
+        return "到期待核对" if entry["open_ended"] else "已过期"
     if left < timedelta(days=1):
         hours = max(1, int(left.total_seconds() // 3600))
-        return f"剩 {hours} 小时"
-    return f"剩 {left.days} 天"
+        return f"剩 {hours}{plus} 小时"
+    return f"剩 {left.days}{plus} 天"
+
+
+def registered_label(entry):
+    return datetime.fromisoformat(entry["created_at"]).astimezone(BEIJING).strftime("%m-%d %H:%M")
 
 
 def urgency(entry, moment):
@@ -422,7 +470,7 @@ def urgency(entry, moment):
         return "blue"
     left = _expiry_moment(entry) - moment
     if left.total_seconds() <= 0:
-        return "gray"
+        return "orange" if entry["open_ended"] else "gray"
     if left <= timedelta(days=3):
         return "red"
     if left <= timedelta(days=7):
@@ -431,7 +479,8 @@ def urgency(entry, moment):
 
 
 def is_live(entry, moment):
-    return entry["status"] == "有效" and (entry["expires_at"] is None or _expiry_moment(entry) > moment)
+    return entry["status"] == "有效" and (entry["expires_at"] is None or entry["open_ended"]
+                                          or _expiry_moment(entry) > moment)
 
 
 def sorted_gcoins(document, moment):
