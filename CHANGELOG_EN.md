@@ -5,6 +5,16 @@
 
 This English change log mirrors the project history maintained in `CHANGELOG_ZH-CN.md`. It keeps the same dated structure and preserves the operational notes that matter for later troubleshooting: what changed, why it changed, what failed or detoured, and how the work was verified.
 
+## v1.0.0 — 2026-12-10
+
+- **Warm Editorial interface**. The homepage, tool pages and native controls share a warm paper palette, terracotta accents and serif headings. The sidebar groups frequently used, administrative, personal and archived entries into compact rows. Archived entries collapse by default. The Streamlit fragment searches by module ID, name or tag and displays matches in one list.
+- **Page structure**. Breadcrumbs and the home action share one row. Five pages with standard password protection share a centered card and retain their individual authentication behavior. The toolbox has six locked modules in total, including M32, which keeps its dedicated bound-book exhibit gate. Small linear lock and retired-state icons replace the navigation emoji.
+- **Versioning**. The first formal release covers 38 entries and displays its version on the homepage, sidebar and project overview. The [versioning guide](docs/guides/versioning.md) defines when to update it.
+- **December 3–9 additions**. M35 gained volatility, drawdown and order-book classification and trading scenarios. M37 added Mac quote ranking and upgrade comparisons. M38 gained incremental DingTalk collection and M14 integration. M39 added PUBG notes, expiring G-Coin and weapon records. Retired modules moved to one lightweight archive. Native links preserve the session, and the workbench reuses session snapshots and defers expensive work.
+- **December 10 M38 change**. Radar items and M14 todos now run independently. The explicit transfer action creates a todo in M14 and closes the source item in M38.
+- **Compatibility and limits**. The dependency range in `requirements.txt` remains `streamlit>=1.57.0,<2.0`. The theme's DOM and CSS selectors were verified on Streamlit 1.61.1. Submit the sidebar filter by pressing Enter or moving focus. The M35 HTML export retains its blue header to preserve the export contract. The deployed interface still needs a visual review.
+- **Validation**. The targeted tests and syntax checks passed. The full suite passed 1,379 tests with the private M06 council-members fixture supplied in isolation. A standard run without the fixture reports two M06 failures. Five M14 tests were skipped because their optional integration dependencies are absent.
+
 ## 2026-12-02
 
 - **Two-way M14 sync with iPhone Reminders and Calendar**: the M14 ledger now syncs with the iPhone through iCloud CalDAV. Todos map to the Reminders list "M14 待办", which needs one extra iCloud CalDAV account on the iPhone (app-specific password, Reminders only). Events map to the iCloud calendar "M14 日程" and appear in the built-in iCloud calendar. Content, due date and time, completion, and new items sync both ways, and China-region iCloud accounts are detected automatically. The phone and the PC each talk only to iCloud, so no shared Wi-Fi, certificate, or VPN is needed. Setup steps are in the [M14 guide](integrations/m14/README.md).

@@ -4,6 +4,8 @@
 
 **English** · [简体中文](README_ZH-CN.md)
 
+**v1.0.0** · [Versioning guide](docs/guides/versioning.md)
+
 [Get started](docs/guides/getting-started.md) · [Module catalog](docs/guides/module-catalog.md) · [Contribute](CONTRIBUTING.md) · [Roadmap](docs/guides/roadmap.md) · [Change log](CHANGELOG_EN.md)
 
 A Python and Streamlit toolbox shaped by everyday work in higher education. It brings notice preparation, teaching assessment, task management, and knowledge capture into one workspace, with reviewable outputs and documented data boundaries.
@@ -37,13 +39,15 @@ For the full toolbox, use `首次安装.bat`, then `启动YaoYao工具箱.bat`. 
 
 ## What is in the repository?
 
-The current catalog has 32 entries: Administration 8, Teaching 1, Personal 13, and archived 10. Twenty-two entries are in current sections. Some are read-only guides or showcases; this is not a count of independent applications.
+The catalog has 38 entries (Administration 10, Teaching 0, Personal 17, Archived 11). Twenty-seven entries are in current sections, including read-only guides and showcases.
+
+The Warm Editorial interface unifies the homepage and tool pages with a paper palette, searchable grouped navigation, breadcrumbs, and consistent password cards.
 
 | Area | Examples | Boundary |
 | --- | --- | --- |
-| Administration | Notice editor, schedule browser, todos, budget ledger, phone transfer, file distribution | M20 shares monthly-report, meeting/attendance and invoice rules with the desktop program in Ding2026; verified invoices use an existing annual invoice folder. Other modules may require credentials or a paired receiver. |
-| Teaching | Historical assessment-workbench guide | M16/M17 pages are retired; workflow and data-location guidance is retained. |
-| Personal | Notes, palettes, concept fables, development showcases, PUBG secret-room maps | Features have distinct storage and backup rules. |
+| Administration | Notices, timetables, M14 todos, budgets, file distribution, M38 DingTalk Matter Radar | M38 can transfer a tracked matter to M14 on demand. M20 shares distribution rules with the Ding2026 desktop program. |
+| Teaching | No current entries | The former assessment workbench and its guide are in Archived. |
+| Personal | Notes, concept fables, M35 market review journal, M37 Mac tracking, M39 PUBG Vault | M35 archives reviews and official policy sources. M37 compares recorded quotes and upgrades. M39 tracks expiring G-Coin, gameplay notes, and weapon inventory. |
 | Archived | Recorder, mail workbench, and grading workflows | Retained for history; not recommended entry points. |
 
 See the [complete module catalog](docs/guides/module-catalog.md) for every ID, entry point, and status. [`hello.py`](hello.py) is the registration source; the documentation check compares the catalog against it.
