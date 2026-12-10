@@ -31,7 +31,7 @@ _STYLE = """
     border-radius: .25rem; padding: .05rem .34rem; font-size: .73rem;
     background: color-mix(in srgb, currentColor 8%, transparent);
 }
-.m37-quote-showcase .m37-tag-pick { background: color-mix(in srgb, #0d9488 18%, transparent); }
+.m37-quote-showcase .m37-tag-pick { background: var(--colors-success-soft, #e4efe9); color: var(--colors-success, #215a42); }
 .m37-quote-showcase table { width: 100%; margin: .35rem 0 0; border-collapse: collapse; }
 .m37-quote-showcase th, .m37-quote-showcase td {
     text-align: left; border: 0; padding: .18rem .38rem .18rem 0; vertical-align: top;
@@ -41,7 +41,7 @@ _STYLE = """
 .m37-quote-showcase .m37-price { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .m37-quote-showcase .m37-time { font-variant-numeric: tabular-nums; }
 .m37-quote-showcase small { display: block; font-size: .68rem; opacity: .82; }
-.m37-quote-showcase .m37-best td:first-child { box-shadow: inset 2px 0 #0d9488; padding-left: .35rem; }
+.m37-quote-showcase .m37-best td:first-child { box-shadow: inset 2px 0 var(--colors-success, #215a42); padding-left: .35rem; }
 @media (max-width: 840px) {
     .m37-quote-showcase .m37-grid { grid-template-columns: minmax(0, 1fr); }
 }

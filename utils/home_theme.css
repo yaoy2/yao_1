@@ -1,34 +1,27 @@
 body:has(.apple-home) [data-testid="stSidebar"],
-body:has(.apple-home) [data-testid="stSidebarCollapsedControl"],
-body:has(.apple-home) [data-testid="collapsedControl"] {
+body:has(.apple-home) [data-testid="stExpandSidebarButton"] {
     display: none !important;
 }
 body:has(.apple-home) header[data-testid="stHeader"],
 body:has(.apple-home) [data-testid="stToolbar"],
-body:has(.apple-home) [data-testid="stDecoration"],
 body:has(.apple-home) [data-testid="stStatusWidget"],
-body:has(.apple-home) #MainMenu,
 body:has(.apple-home) footer {
     display: none !important;
     background: transparent !important;
 }
-body:has(.apple-home) .stApp {
+body:has(.apple-home) [data-testid="stApp"] {
     color: var(--colors-ink);
     background: var(--colors-canvas) !important;
     font-family: var(--font-text);
 }
-body:has(.apple-home) .stApp,
+body:has(.apple-home) [data-testid="stApp"],
 body:has(.apple-home) [data-testid="stAppViewContainer"],
 body:has(.apple-home) [data-testid="stMain"],
 body:has(.apple-home) [data-testid="stMainBlockContainer"],
-body:has(.apple-home) .block-container,
 body:has(.apple-home) [data-testid="stVerticalBlock"],
-body:has(.apple-home) [data-testid="stMarkdownContainer"],
-body:has(.apple-home) [data-testid="stVerticalBlockBorderWrapper"] {
+body:has(.apple-home) [data-testid="stMarkdownContainer"] {
     overflow: visible !important;
 }
-body:has(.apple-home) .block-container,
-body:has(.apple-home) [data-testid="stAppViewBlockContainer"],
 body:has(.apple-home) [data-testid="stMainBlockContainer"] {
     max-width: 100% !important;
     padding: 0 !important;
@@ -50,8 +43,9 @@ body:has(.apple-home) .global-nav {
     top: 0;
     z-index: 40;
     height: 44px;
-    background: rgba(251, 251, 253, 0.92);
-    backdrop-filter: saturate(180%) blur(20px);
+    background: rgba(250, 248, 244, 0.92);
+    border-bottom: 1px solid var(--colors-hairline);
+    backdrop-filter: blur(16px);
     overflow: visible;
 }
 body:has(.apple-home) .global-nav-inner {
@@ -72,8 +66,8 @@ body:has(.apple-home) .brand {
 body:has(.apple-home) .brand-mark {
     width: 18px;
     height: 18px;
-    border-radius: 50%;
-    background: var(--colors-ink);
+    border-radius: 3px;
+    background: var(--colors-primary);
     color: var(--colors-canvas);
     display: grid;
     place-items: center;
@@ -94,7 +88,7 @@ body:has(.apple-home) .nav-cat {
     height: 44px;
     padding: 0 12px;
 }
-body:has(.apple-home) .nav-cat.current { font-weight: 600; }
+body:has(.apple-home) .nav-cat.current { color: var(--colors-primary); font-weight: 600; }
 body:has(.apple-home) .nav-flyout {
     display: none;
     position: absolute;
@@ -162,9 +156,9 @@ body:has(.apple-home) .sub-nav {
     top: 44px;
     z-index: 30;
     height: 52px;
-    background: rgba(245, 245, 247, 0.8);
-    backdrop-filter: saturate(180%) blur(20px);
-    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    background: rgba(250, 248, 244, 0.92);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--colors-hairline);
 }
 body:has(.apple-home) .sub-nav-inner {
     height: 52px;
@@ -223,7 +217,7 @@ body:has(.apple-home) .product-tile h1 {
     line-height: 1.1;
 }
 body:has(.apple-home) .lead-playful {
-    font-family: "Fredoka", "Comic Neue", "Segoe UI Rounded", sans-serif;
+    font-family: var(--font-text);
     font-size: 24px;
     font-weight: 500;
     line-height: 1.3;
@@ -261,12 +255,13 @@ body:has(.apple-home) .store-card {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    background: var(--colors-canvas);
+    background: var(--colors-surface-paper);
     border: 1px solid var(--colors-hairline);
-    border-radius: 14px;
+    border-radius: var(--rounded-lg);
+    box-shadow: var(--shadow-product);
     padding: 16px 18px;
 }
-body:has(.apple-home) .store-card.is-blocked { opacity: 0.62; }
+body:has(.apple-home) .store-card.is-blocked .tool-title { color: var(--colors-ink-muted-80) !important; }
 body:has(.apple-home) .store-meta {
     display: flex;
     align-items: center;
@@ -274,10 +269,14 @@ body:has(.apple-home) .store-meta {
     gap: 8px;
 }
 body:has(.apple-home) .store-code {
-    color: var(--colors-ink-muted-48);
+    padding: 2px 5px;
+    border-radius: 3px;
+    background: var(--colors-primary-soft);
+    color: var(--colors-primary);
     font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.3px;
+    font-variant-numeric: lining-nums tabular-nums;
 }
 body:has(.apple-home) .store-card h3,
 body:has(.apple-home) .store-card .tool-title {
@@ -305,14 +304,21 @@ body:has(.apple-home) .store-card .text-link {
 }
 body:has(.apple-home) .fine { font-size: 12px; color: var(--colors-ink-muted-48); }
 body:has(.apple-home) .tool-lock,
-body:has(.apple-home) .tool-blocked,
-body:has(.apple-home) .tool-lock-spacer {
+body:has(.apple-home) .tool-blocked {
     display: inline-flex;
-    width: 1.1rem;
-    height: 1.1rem;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(1.11rem - 4px);
+    width: .9rem;
+    height: .9rem;
+    margin-inline-start: .35rem;
+    vertical-align: -.08em;
+    color: var(--colors-ink-muted-48);
+}
+body:has(.apple-home) .tool-lock svg,
+body:has(.apple-home) .tool-blocked svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 body:has(.apple-home) .quote-strip.quote {
     display: block;

@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from config.budget_config import BUDGET_YEAR, BUDGET_CATEGORIES, REIMBURSEMENT_STATUSES, UNITS, UNCAPPED_BUDGET_CATEGORIES
 from utils import budget_auth, budget_db, github_backup_sync
+from utils.auth_gate import auth_gate_card
 from utils.data_sync_validation import validate_backup
 from utils.ui_theme import render_home_link
 from utils.department_activity_ui import render_department_activity_budget
@@ -129,31 +130,30 @@ def sync_budget_backup_to_github():
 def require_budget_auth():
     configured_password = budget_auth.get_budget_password(st.secrets, os.environ)
     if not configured_password:
-        st.title("💰 预算速记台账")
-        st.warning("预算台账密码还没有配置。请在 Streamlit secrets 中设置 budget_password，或在本机设置 BUDGET_PASSWORD。")
-        st.stop()
+        with auth_gate_card(code="M08", title="预算速记台账"):
+            st.warning("预算台账密码还没有配置。请在 Streamlit secrets 中设置 budget_password，或在本机设置 BUDGET_PASSWORD。")
+            st.stop()
 
     if st.session_state.get("budget_authenticated"):
         return
 
-    st.title("💰 预算速记台账")
-    st.info("请输入密码后查看和操作预算台账。")
-    with st.form("budget_auth_form"):
-        input_password = st.text_input("预算台账密码", type="password")
-        submitted = st.form_submit_button("进入台账", use_container_width=True)
+    with auth_gate_card(code="M08", title="预算速记台账", note="请输入密码后查看和操作预算台账。"):
+        with st.form("budget_auth_form", border=False):
+            input_password = st.text_input("预算台账密码", type="password")
+            submitted = st.form_submit_button("进入台账", type="primary", use_container_width=True)
 
-    if submitted:
-        if budget_auth.is_budget_password_valid(input_password, configured_password):
-            st.session_state["budget_authenticated"] = True
-            st.rerun()
-        else:
-            st.error("密码不正确，请重新输入。")
+        if submitted:
+            if budget_auth.is_budget_password_valid(input_password, configured_password):
+                st.session_state["budget_authenticated"] = True
+                st.rerun()
+            else:
+                st.error("密码不正确，请重新输入。")
 
     st.stop()
 
 
 require_budget_auth()
-st.title(f"💰 {BUDGET_YEAR}年度预算速记台账")
+st.title(f"{BUDGET_YEAR}年度预算速记台账")
 if st.button("刷新云端", key="budget_remote_refresh") or "budget_remote_load_error" not in st.session_state:
     try:
         load_budget_from_github()

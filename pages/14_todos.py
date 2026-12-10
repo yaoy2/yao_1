@@ -11,10 +11,13 @@ import streamlit as st
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from utils import budget_auth, github_backup_sync, todo_db
+from utils import budget_auth, github_backup_sync, todo_db, ui_theme
+from utils.auth_gate import auth_gate_card
 from utils.todo_backup_validation import validate_todo_backup
 from utils.todo_calendar import render_calendar_html, shift_month
-from utils.ui_theme import render_home_link
+if getattr(ui_theme, "UI_THEME_VERSION", 0) < 6:
+    ui_theme = importlib.reload(ui_theme)
+render_home_link = ui_theme.render_home_link
 
 
 # A running Cloud session can retain the pre-chat module after the page updates.
@@ -33,25 +36,24 @@ DUE_TIME_OPTIONS = ["", "09:30", "10:00", "11:30", "14:00", "17:00"]
 def require_todo_auth():
     configured_password = budget_auth.get_budget_password(st.secrets, os.environ)
     if not configured_password:
-        st.title("✓ 待办清单")
-        st.warning("待办清单密码还没有配置。请在 Streamlit secrets 中设置 budget_password，或在本机设置 BUDGET_PASSWORD。")
-        st.stop()
+        with auth_gate_card(code="M14", title="待办清单"):
+            st.warning("待办清单密码还没有配置。请在 Streamlit secrets 中设置 budget_password，或在本机设置 BUDGET_PASSWORD。")
+            st.stop()
 
     if st.session_state.get("todo_authenticated"):
         return
 
-    st.title("✓ 待办清单")
-    st.info("请输入密码后查看和操作待办清单。")
-    with st.form("todo_auth_form"):
-        input_password = st.text_input("访问密码", type="password")
-        submitted = st.form_submit_button("进入待办清单", use_container_width=True)
+    with auth_gate_card(code="M14", title="待办清单", note="请输入密码后查看和操作待办清单。"):
+        with st.form("todo_auth_form", border=False):
+            input_password = st.text_input("访问密码", type="password")
+            submitted = st.form_submit_button("进入待办清单", type="primary", use_container_width=True)
 
-    if submitted:
-        if budget_auth.is_budget_password_valid(input_password, configured_password):
-            st.session_state["todo_authenticated"] = True
-            st.rerun()
-        else:
-            st.error("密码不正确，请重新输入。")
+        if submitted:
+            if budget_auth.is_budget_password_valid(input_password, configured_password):
+                st.session_state["todo_authenticated"] = True
+                st.rerun()
+            else:
+                st.error("密码不正确，请重新输入。")
 
     st.stop()
 
@@ -621,7 +623,7 @@ archived_count = len(
 st.markdown(
     """
     <div>
-      <div class="todo-title">✓ 待办清单</div>
+      <h1 class="todo-title">待办清单</h1>
       <div class="todo-subtitle">未完成在上，已完成在下；各组按截止时间倒序，无截止日期的放在组末。</div>
     </div>
     """,

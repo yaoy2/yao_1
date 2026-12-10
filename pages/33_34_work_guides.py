@@ -9,6 +9,7 @@ import streamlit as st
 from utils import budget_auth
 from utils import work_guides as guides
 from utils import work_guides_sync as cloud
+from utils.auth_gate import auth_gate_card
 from utils.ui_theme import render_home_link
 
 
@@ -22,21 +23,22 @@ def require_auth():
     password = budget_auth.get_budget_password(st.secrets, os.environ)
     if not password:
         clear_private_session()
-        st.info("工作导航尚未配置访问密码，请沿用工具箱的统一访问密码配置。")
-        st.stop()
+        with auth_gate_card(code="M34", title="工作导航"):
+            st.info("工作导航尚未配置访问密码，请沿用工具箱的统一访问密码配置。")
+            st.stop()
     fingerprint = hashlib.sha256(password.encode("utf-8")).hexdigest()
     if st.session_state.get("m34_authenticated") == fingerprint:
         return
     clear_private_session()
-    st.caption("使用工具箱统一访问密码。")
-    with st.form("m34_login"):
-        entered = st.text_input("访问密码", type="password")
-        submitted = st.form_submit_button("进入工作导航", type="primary")
-    if submitted:
-        if budget_auth.is_budget_password_valid(entered, password):
-            st.session_state["m34_authenticated"] = fingerprint
-            st.rerun()
-        st.error("密码不正确，请重新输入。")
+    with auth_gate_card(code="M34", title="工作导航", note="使用工具箱统一访问密码。"):
+        with st.form("m34_login", border=False):
+            entered = st.text_input("访问密码", type="password")
+            submitted = st.form_submit_button("进入工作导航", type="primary")
+        if submitted:
+            if budget_auth.is_budget_password_valid(entered, password):
+                st.session_state["m34_authenticated"] = fingerprint
+                st.rerun()
+            st.error("密码不正确，请重新输入。")
     st.stop()
 
 
@@ -340,8 +342,8 @@ def workspace():
 def main():
     st.set_page_config(page_title="M34 · 工作导航", page_icon="🧭", layout="wide")
     render_home_link()
-    st.title("🧭 M34 · 工作导航")
     require_auth()
+    st.title("M34 · 工作导航")
     workspace()
 
 

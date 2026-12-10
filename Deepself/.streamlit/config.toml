@@ -1,8 +1,8 @@
 # Match the repository theme when launched from the subproject directory.
 [theme]
 base = "light"
-primaryColor = "#0066cc"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f5f5f7"
-textColor = "#1d1d1f"
+primaryColor = "#b84a27"
+backgroundColor = "#faf8f4"
+secondaryBackgroundColor = "#f2eee6"
+textColor = "#1f1b18"
 font = "sans-serif"

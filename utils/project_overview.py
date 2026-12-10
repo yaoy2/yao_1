@@ -12,7 +12,7 @@ import streamlit as st
 from utils.ui_theme import native_page, registered_page_paths, tool_page_href, tool_query_params
 
 
-PROJECT_OVERVIEW_VERSION = 4
+PROJECT_OVERVIEW_VERSION = 5
 STATUS_LABELS = {"current": "当前入口", "paused": "已暂停", "archived": "已归档"}
 SECTION_LABELS = {"行政": "行政", "教学": "教学", "个人": "个人", "archived": "已归档"}
 UPDATES_PATH = Path(__file__).resolve().parents[1] / "config" / "public_project_updates.json"
@@ -47,7 +47,7 @@ def build_project_rows(tools, *, native=False) -> str:
         state = project_status(tool)
         # Relative paths preserve the hosting prefix, including Cloud's /~/+/ frame.
         href = escape(tool_page_href(tool).lstrip("/"), quote=True)
-        locked = '<span class="overview-badge">🔒 需密码</span>' if tool.get("locked") else ""
+        locked = '<span class="overview-badge">需密码</span>' if tool.get("locked") else ""
         section = SECTION_LABELS.get(tool.get("section"), "")
         action = "查看说明" if state != "current" else "进入项目"
         title = escape(tool["title"])

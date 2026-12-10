@@ -6,7 +6,7 @@ import streamlit as st
 from utils.ui_theme import load_theme_css
 
 
-HOME_THEME_VERSION = 2
+HOME_THEME_VERSION = 3
 
 
 @lru_cache(maxsize=1)

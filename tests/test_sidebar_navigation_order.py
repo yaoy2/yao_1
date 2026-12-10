@@ -1,10 +1,16 @@
 import re
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
+from streamlit.testing.v1 import AppTest
 
 from utils import ui_theme
 from utils.ui_theme import _get_sidebar_tools, _load_homepage_tools
-from unittest.mock import patch
+
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_navigation_cache_refreshes_when_homepage_changes(tmp_path, monkeypatch):
@@ -84,15 +90,15 @@ class _FakeStreamlit:
     def __init__(self):
         self.sidebar = _FakeSidebar()
         self.markdown_calls = []
-        self.container_keys = []
+        self.container_calls = []
         self.button_calls = []
         self.switch_page_calls = []
 
     def markdown(self, body, **kwargs):
         self.markdown_calls.append((body, kwargs))
 
-    def container(self, *, key):
-        self.container_keys.append(key)
+    def container(self, *, key, **kwargs):
+        self.container_calls.append((key, kwargs))
         return _FakeContainer()
 
     def button(self, label, **kwargs):
@@ -114,18 +120,19 @@ def test_retired_tool_shows_cross_to_right_of_title_without_lock(monkeypatch, co
 
     ui_theme.render_sidebar_nav()
 
+    assert len(fake_st.sidebar.markdown_calls) == 1
     nav_body, _kwargs = fake_st.sidebar.markdown_calls[0]
     retired_link = re.search(
-        rf'<a class="custom-nav-item"[^>]*title="{re.escape(code)} · {re.escape(title)}">.*?</a>',
+        rf'<a class="custom-nav-item[^"]*"[^>]*title="{re.escape(code)} · {re.escape(title)}">.*?</a>',
         nav_body,
         re.DOTALL,
     ).group(0)
     assert f'<span class="custom-nav-label">{title}</span>' in retired_link
-    assert '<span class="custom-nav-marks"> ❌</span>' in retired_link
-    assert retired_link.index(f"{title}</span>") < retired_link.index("❌")
-    assert retired_link.count("❌") == 1
+    assert '<span class="custom-nav-marks" title="已停用" aria-label="已停用">×</span>' in retired_link
+    assert retired_link.index(f"{title}</span>") < retired_link.index("×")
+    assert retired_link.count("×") == 1
     assert "🔒" not in retired_link
-    assert "已停用" in retired_link
+    assert "is-locked" not in retired_link and "需密码" not in retired_link
     assert f'href="archived_modules?m={code}"' in retired_link
 
 
@@ -133,15 +140,15 @@ def test_home_link_uses_streamlit_homepage_route(monkeypatch):
     fake_st = _FakeStreamlit()
     monkeypatch.setattr(ui_theme, "st", fake_st)
     monkeypatch.setattr(ui_theme, "_load_homepage_tools", lambda: [])
+    monkeypatch.setattr(ui_theme, "get_script_run_ctx", lambda **kwargs: None)
 
     ui_theme.render_home_link()
 
-    assert fake_st.container_keys == ["home-link-fixed"]
+    assert fake_st.container_calls == [("home-link-fixed", {"horizontal": True, "vertical_alignment": "center"})]
     assert fake_st.button_calls == [
         (
             "回到主页",
             {
-                "icon": "🏠",
                 "width": "content",
             },
         )
@@ -150,9 +157,10 @@ def test_home_link_uses_streamlit_homepage_route(monkeypatch):
     css = "\n".join(body for body, _kwargs in fake_st.markdown_calls)
     assert ".st-key-home-link-fixed" in css
     assert 'href="/"' not in css
+    assert '<div class="page-breadcrumb" aria-label="当前位置">YaoYao</div>' in css
 
 
-def test_sidebar_matches_homepage_apple_visual_tokens(monkeypatch):
+def test_sidebar_matches_homepage_warm_editorial_tokens(monkeypatch):
     fake_st = _FakeStreamlit()
     monkeypatch.setattr(ui_theme, "st", fake_st)
     monkeypatch.setattr(
@@ -178,10 +186,107 @@ def test_sidebar_matches_homepage_apple_visual_tokens(monkeypatch):
 
     css = "\n".join(body for body, _kwargs in fake_st.markdown_calls)
     assert '[data-testid="stSidebar"] .custom-nav-item' in css
-    assert '--font-text: "SF Pro Text", "Inter"' in css
+    assert '--font-text: "PingFang SC", "Inter"' in css
     assert 'font-family: var(--font-text)' in css
-    assert "#f5f5f7" in css
-    assert "#1d1d1f" in css
-    assert "#0066cc" in css
+    for token in ("#b84a27", "#faf8f4", "#f2eee6", "#1f1b18", "#6f665b", "#9b2242"):
+        assert token in css
+    assert "SimSun" not in css
     assert "rgba(57, 223, 247" not in css
     assert "!important" in css
+
+
+@pytest.mark.parametrize(("script", "params", "section", "code", "title"), [
+    ("14_todos.py", {}, "行政", "M14", "待办清单"),
+    ("archived_modules.py", {"m": "M17"}, "已归档", "M17", "教学评分工作台"),
+    ("archived_modules.py", {"m": "missing"}, "已归档", "", "已归档模块"),
+    ("project_overview.py", {}, "导航", "索引", "项目总览"),
+])
+def test_breadcrumb_matches_page_metadata(tmp_path, monkeypatch, script, params, section, code, title):
+    fake_st = _FakeStreamlit()
+    fake_st.query_params = params
+    context = SimpleNamespace(
+        page_script_hash="active",
+        pages_manager=SimpleNamespace(get_pages=lambda: {
+            "active": {"script_path": str(tmp_path / "pages" / script), "url_pathname": script[:-3]},
+        }),
+    )
+    monkeypatch.setattr(ui_theme, "st", fake_st)
+    monkeypatch.setattr(ui_theme, "get_script_run_ctx", lambda **kwargs: context)
+
+    ui_theme.render_home_link(include_sidebar=False)
+
+    crumb = fake_st.markdown_calls[-1][0]
+    assert all(label in crumb for label in ("YaoYao", section, code, title))
+    assert ('class="breadcrumb-code"' in crumb) == bool(code)
+    assert "<a " not in crumb and "href=" not in crumb
+
+
+def test_fallback_groups_are_compact_and_query_free(monkeypatch, tmp_path):
+    fake_st = _FakeStreamlit()
+    script = tmp_path / "pages" / "archived_modules.py"
+    context = SimpleNamespace(
+        page_script_hash="active",
+        pages_manager=SimpleNamespace(get_pages=lambda: {"active": {"script_path": str(script)}}),
+    )
+    monkeypatch.setattr(ui_theme, "st", fake_st)
+    monkeypatch.setattr(ui_theme, "get_script_run_ctx", lambda **kwargs: context)
+
+    ui_theme.render_sidebar_nav()
+
+    [(html, _)] = fake_st.sidebar.markdown_calls
+    headings = ["项目总览", ">置顶常用<", ">行政<", ">个人<", ">已归档 (11)<"]
+    assert [html.index(label) for label in headings] == sorted(html.index(label) for label in headings)
+    assert '<details class="custom-nav-archive">' in html
+    before_archive, archive = html.split('<details class="custom-nav-archive">')
+    assert before_archive.count('title="M14 · ') == 1
+    assert archive.count('href="archived_modules?m=') == 11
+    assert html.count("YaoYao 工具箱") == 1
+    assert "v1.0.0 · 2026-12-10" in html
+
+
+def _sidebar_codes(block):
+    return [link.proto.label.split("`")[1] for link in block.get("page_link")]
+
+
+def test_registered_sidebar_groups_and_filter_render_flat_matches():
+    app = AppTest.from_file(str(ROOT / "hello.py"), default_timeout=10).run()
+    app.switch_page("pages/22_23_docker_monitor.py").run()
+    assert not app.exception
+    assert [item.value for item in app.sidebar.markdown if "custom-nav-section" in item.value] == [
+        f'<div class="custom-nav-section">{label}</div>' for label in ("置顶常用", "行政", "个人")
+    ]
+    assert _sidebar_codes(app.sidebar)[:11] == [
+        "索引", "M15", "M14", "M08", "M06", "M38", "M34", "M31", "M30", "M25", "M20",
+    ]
+    (archived,) = app.sidebar.expander
+    assert archived.label == "已归档 (11)" and not archived.proto.expanded
+    assert _sidebar_codes(archived) == ["M24", "M18", "M17", "M16", "M13", "M11", "M05", "M04", "M03", "M02", "M01"]
+
+    for query, expected in ((" m17 ", ["M17"]), ("教学评分工作台", ["M17"]), ("已停用", ["M17", "M16", "M11"])):
+        app.sidebar.text_input(key="sidebar_nav_filter").set_value(query).run()
+        assert not app.exception
+        assert not app.sidebar.expander
+        assert _sidebar_codes(app.sidebar) == ["索引", *expected]
+        assert not any("custom-nav-section" in element.value for element in app.sidebar.markdown)
+
+    app.sidebar.text_input(key="sidebar_nav_filter").set_value("unmatched-filter").run()
+    assert _sidebar_codes(app.sidebar) == ["索引"]
+    assert any("没有匹配的模块" in item.value for item in app.sidebar.caption)
+
+    app.switch_page("pages/project_overview.py").run()
+    assert not app.exception
+    assert not app.sidebar.text_input
+
+
+def test_registered_sidebar_opens_archive_and_marks_only_selected_entry():
+    app = AppTest.from_file(str(ROOT / "hello.py"), default_timeout=10).run()
+    app.switch_page("pages/archived_modules.py")
+    app.query_params["m"] = "M17"
+    app.run()
+    assert not app.exception
+    (archived,) = app.sidebar.expander
+    assert archived.proto.expanded
+    selected = [item.value for item in archived.markdown if "is-current" in item.value]
+    assert len(selected) == 1 and 'href="archived_modules?m=M17"' in selected[0]
+    breadcrumb = next(item.value for item in app.main.markdown if item.value.startswith('<div class="page-breadcrumb"'))
+    assert "M17" in breadcrumb and "教学评分工作台" in breadcrumb

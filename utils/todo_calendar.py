@@ -23,41 +23,41 @@ CALENDAR_CSS = """
     font-weight: 600;
     line-height: 2.4rem;
 }
-.todo-calendar { color: var(--colors-ink, #1d1d1f); font-size: .82rem; }
+.todo-calendar { color: var(--colors-ink, #1f1b18); font-size: .82rem; font-variant-numeric: lining-nums tabular-nums; }
 .todo-calendar-scroll { overflow-x: auto; }
 .todo-calendar-grid {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     min-width: 560px;
     gap: 1px;
-    border: 1px solid var(--colors-hairline, #e0e0e0);
+    border: 1px solid var(--colors-hairline, #e6dfd3);
     border-radius: 8px;
     overflow: hidden;
-    background: var(--colors-hairline, #e0e0e0);
+    background: var(--colors-hairline, #e6dfd3);
 }
 .todo-calendar-weekday {
     padding: .3rem;
     text-align: center;
-    color: var(--colors-ink-muted-48, #6e6e73);
-    background: var(--colors-canvas-parchment, #f5f5f7);
+    color: var(--colors-ink-muted-48, #6f665b);
+    background: var(--colors-canvas-parchment, #f2eee6);
 }
 .todo-calendar-day {
     min-width: 0;
     min-height: 66px;
     padding: .3rem;
-    background: var(--colors-canvas, #fff);
+    background: var(--colors-canvas, #faf8f4);
 }
-.todo-calendar-day.empty { background: var(--colors-surface-pearl, #fafafc); }
-.todo-calendar-day.today { box-shadow: inset 0 0 0 1px var(--colors-primary, #0066cc); }
+.todo-calendar-day.empty { background: var(--colors-surface-pearl, #f6f2ea); }
+.todo-calendar-day.today { box-shadow: inset 0 0 0 1px var(--colors-primary, #b84a27); }
 .todo-calendar-date { display: block; padding: 0 .2rem .15rem; font-size: .75rem; }
-.todo-calendar-day.today .todo-calendar-date { color: var(--colors-primary, #0066cc); font-weight: 600; }
+.todo-calendar-day.today .todo-calendar-date { color: var(--colors-primary, #b84a27); font-weight: 600; }
 .todo-calendar .todo-calendar-task { margin: .15rem 0 0; }
 .todo-calendar .todo-calendar-task > summary {
     display: block;
     padding: .22rem .3rem;
     border-radius: 4px;
-    background: var(--colors-primary-soft, #eef5fc);
-    color: var(--colors-primary, #0066cc);
+    background: var(--colors-primary-soft, #f9efe9);
+    color: var(--colors-primary, #b84a27);
     cursor: pointer;
     list-style: none;
     line-height: 1.4;
@@ -67,11 +67,11 @@ CALENDAR_CSS = """
 }
 .todo-calendar .todo-calendar-task > summary::-webkit-details-marker { display: none; }
 .todo-calendar .todo-calendar-task.done > summary {
-    background: var(--colors-canvas-parchment, #f5f5f7);
-    color: var(--colors-ink-muted-48, #6e6e73);
+    background: var(--colors-canvas-parchment, #f2eee6);
+    color: var(--colors-ink-muted-48, #6f665b);
 }
 .todo-calendar .todo-calendar-task.done .todo-calendar-name { text-decoration: line-through; }
-.todo-calendar summary:focus-visible { outline: 2px solid var(--colors-primary, #0066cc); outline-offset: -2px; }
+.todo-calendar summary:focus-visible { outline: 2px solid var(--colors-primary, #b84a27); outline-offset: -2px; }
 .todo-calendar .todo-calendar-task[open] > summary { white-space: normal; overflow-wrap: anywhere; }
 .todo-calendar-detail {
     padding: .4rem .3rem;
@@ -79,17 +79,17 @@ CALENDAR_CSS = """
     overflow: auto;
     overflow-wrap: anywhere;
     line-height: 1.5;
-    border-bottom: 1px solid var(--colors-hairline, #e0e0e0);
+    border-bottom: 1px solid var(--colors-hairline, #e6dfd3);
 }
 .todo-calendar-content { white-space: pre-wrap; margin-bottom: .35rem; }
-.todo-calendar-meta { color: var(--colors-ink-muted-48, #6e6e73); font-size: .75rem; }
+.todo-calendar-meta { color: var(--colors-ink-muted-48, #6f665b); font-size: .75rem; }
 .todo-calendar .todo-calendar-event > summary {
-    background: var(--colors-success-soft, #e9f6ee);
-    color: var(--colors-success, #1d7a3f);
+    background: var(--colors-success-soft, #e4efe9);
+    color: var(--colors-success, #215a42);
 }
-.todo-calendar-event-time { font-variant-numeric: tabular-nums; margin-right: .25rem; }
+.todo-calendar-event-time { margin-right: .25rem; }
 .todo-calendar-undated { margin-top: .5rem; }
-.todo-calendar-undated > summary { cursor: pointer; color: var(--colors-ink-muted-48, #6e6e73); }
+.todo-calendar-undated > summary { cursor: pointer; color: var(--colors-ink-muted-48, #6f665b); }
 .todo-calendar-undated-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .35rem; }
 </style>
 """

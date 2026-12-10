@@ -14,9 +14,10 @@ import streamlit as st
 from scripts import dingtalk_radar_sync as collector
 from utils import budget_auth, dingtalk_radar as radar, dingtalk_radar_sync as cloud
 from utils import dingtalk_radar_session as radar_session, m14_dingtalk_bridge as m14_bridge, ui_theme
+from utils.auth_gate import auth_gate_card
 from utils.dingtalk_radar_session import get_radar_password
 
-if not hasattr(ui_theme, "registered_page_paths"):
+if getattr(ui_theme, "UI_THEME_VERSION", 0) < 6:
     ui_theme = importlib.reload(ui_theme)
 registered_page_paths = ui_theme.registered_page_paths
 render_home_link = ui_theme.render_home_link
@@ -39,7 +40,7 @@ CSS = """
 .st-key-radar_recent button[data-testid="stBaseButton-tertiary"] {
     width: 28px !important; height: 28px !important; min-height: 28px !important; min-width: 28px !important;
     padding: 0 !important; border-radius: 50% !important;
-    border: 2px solid #64748b !important; background: #ffffff !important;
+    border: 2px solid #6f665b !important; background: #ffffff !important;
     color: transparent !important; transition: all .15s ease;
     display: inline-flex !important; align-items: center !important; justify-content: center !important;
 }
@@ -47,7 +48,7 @@ CSS = """
 .st-key-radar_list button[data-testid="stBaseButton-tertiary"]:hover,
 .st-key-radar_recent button[kind="tertiary"]:hover,
 .st-key-radar_recent button[data-testid="stBaseButton-tertiary"]:hover {
-    border-color: #16a34a !important; background: #ecfdf5 !important; color: #16a34a !important;
+    border-color: #215a42 !important; background: #e4efe9 !important; color: #215a42 !important;
 }
 .st-key-radar_list button[kind="secondary"],
 .st-key-radar_list button[data-testid="stBaseButton-secondary"],
@@ -55,7 +56,7 @@ CSS = """
 .st-key-radar_recent button[data-testid="stBaseButton-secondary"] {
     width: 28px !important; height: 28px !important; min-height: 28px !important; min-width: 28px !important;
     padding: 0 !important; border-radius: 50% !important;
-    border: 2px solid #16a34a !important; background: #16a34a !important;
+    border: 2px solid #215a42 !important; background: #215a42 !important;
     color: #ffffff !important; transition: all .15s ease;
     display: inline-flex !important; align-items: center !important; justify-content: center !important;
 }
@@ -63,7 +64,7 @@ CSS = """
 .st-key-radar_list button[data-testid="stBaseButton-secondary"]:hover,
 .st-key-radar_recent button[kind="secondary"]:hover,
 .st-key-radar_recent button[data-testid="stBaseButton-secondary"]:hover {
-    border-color: #15803d !important; background: #15803d !important; color: #ffffff !important;
+    border-color: #1a4734 !important; background: #1a4734 !important; color: #ffffff !important;
 }
 .st-key-radar_list button[kind="tertiary"] p,
 .st-key-radar_list button[data-testid="stBaseButton-tertiary"] p,
@@ -82,19 +83,22 @@ CSS = """
 .st-key-radar_list [class*="st-key-m38_to14_"] button[kind] {
     width: auto !important; min-width: 0 !important; height: 26px !important; min-height: 26px !important;
     padding: 0 .45rem !important; border-radius: .4rem !important;
-    border: 1px solid #0e6b82 !important; background: #e8f6fa !important; color: #0e6b82 !important;
+    border: 1px solid var(--colors-success, #215a42) !important;
+    background: var(--colors-success-soft, #e4efe9) !important; color: var(--colors-success, #215a42) !important;
 }
 .st-key-radar_list [class*="st-key-m38_to14_"] button[kind]:hover {
-    border-color: #0e6b82 !important; background: #0e6b82 !important; color: #ffffff !important;
+    border-color: var(--colors-success, #215a42) !important;
+    background: var(--colors-success, #215a42) !important; color: #ffffff !important;
 }
 .st-key-radar_list [class*="st-key-m38_to14_"] button[kind] p {
     margin: 0 !important; font-size: .75rem !important; font-weight: 600 !important;
     white-space: nowrap; color: inherit !important;
 }
 .radar-cell {font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere;}
-.radar-time {white-space: nowrap; font-size: .78rem;}
+.radar-time {white-space: nowrap; font-size: .78rem; font-variant-numeric: lining-nums tabular-nums;}
 .radar-badge {display: inline-block; font-size: .68rem; white-space: nowrap;
-    padding: 0 .3rem; margin-left: .18rem; border-radius: .35rem; background: rgba(0, 143, 167, .16);}
+    padding: 0 .3rem; margin-left: .18rem; border-radius: .35rem;
+    background: var(--colors-success-soft, #e4efe9); color: var(--colors-success, #215a42);}
 .radar-summary {opacity: .75; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;}
 @media(max-width: 640px) {
     .st-key-radar_list [data-testid="stHorizontalBlock"] {gap: .3rem;}
@@ -114,16 +118,17 @@ def require_password():
     if radar_session.is_authenticated(st.session_state, proof):
         return True
     radar_session.clear_session(st.session_state)
-    if not proof:
-        st.error("请先配置钉钉事项雷达密码。")
-        return False
-    with st.form("radar_login", clear_on_submit=True):
-        supplied = st.text_input("访问密码", type="password")
-        if st.form_submit_button("解锁"):
-            if budget_auth.is_budget_password_valid(supplied, password):
-                st.session_state["m38_auth"] = proof
-                st.rerun()
-            st.error("密码不正确。")
+    with auth_gate_card(code="M38", title="钉钉事项雷达"):
+        if not proof:
+            st.error("请先配置钉钉事项雷达密码。")
+            return False
+        with st.form("radar_login", clear_on_submit=True, border=False):
+            supplied = st.text_input("访问密码", type="password")
+            if st.form_submit_button("解锁", type="primary"):
+                if budget_auth.is_budget_password_valid(supplied, password):
+                    st.session_state["m38_auth"] = proof
+                    st.rerun()
+                st.error("密码不正确。")
     return False
 
 
@@ -480,8 +485,8 @@ def board(config):
 def main():
     st.set_page_config(page_title="钉钉事项雷达", page_icon="📡", layout="wide")
     render_home_link()
-    st.title("钉钉事项雷达")
     if require_password():
+        st.title("钉钉事项雷达")
         st.caption("需要正式排进待办的事项点“转M14”：在 M14 新建一条待办（带上截止日），并在这里了结。")
         if "pages/14_todos.py" in registered_page_paths():
             st.page_link("pages/14_todos.py", label="前往 M14 待办清单 →")

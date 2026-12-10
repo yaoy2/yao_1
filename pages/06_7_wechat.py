@@ -36,7 +36,7 @@ def apply_custom_styling():
             margin-right: 4px;
         }
         .tag-link { background: var(--colors-primary-soft); color: var(--colors-primary); }
-        .tag-file { background: #fef3e0; color: #e67e22; }
+        .tag-file { background: var(--colors-warning-soft); color: var(--colors-warning); }
         </style>
     """, unsafe_allow_html=True)
 

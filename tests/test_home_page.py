@@ -15,6 +15,7 @@ def load_homepage_bits():
         "sort_tool_key",
         "tools_for_section",
         "HOME_SECTIONS",
+        "SECTION_DISPLAY",
         "build_tool_status_icon_html",
     }
     selected = [
@@ -32,7 +33,7 @@ def load_homepage_bits():
 
 
 class HomePageTest(unittest.TestCase):
-    def test_home_page_uses_apple_shell_not_command_center(self):
+    def test_home_page_uses_warm_editorial_shell(self):
         page_source = (Path(__file__).resolve().parents[1] / "hello.py").read_text(encoding="utf-8")
         theme_source = (Path(__file__).resolve().parents[1] / "utils" / "ui_theme.py").read_text(encoding="utf-8")
         streamlit_config = (Path(__file__).resolve().parents[1] / ".streamlit" / "config.toml").read_text(encoding="utf-8")
@@ -44,7 +45,12 @@ class HomePageTest(unittest.TestCase):
         self.assertIn("Don't worry. Be happy.", page_source)
         self.assertIn("lead-playful", page_source)
         home_css = Path(__file__).resolve().parents[1] / "utils" / "home_theme.css"
-        self.assertIn('"Segoe UI Rounded", sans-serif', home_css.read_text(encoding="utf-8"))
+        styles = home_css.read_text(encoding="utf-8")
+        self.assertIn("rgba(250, 248, 244, 0.92)", styles)
+        self.assertIn("background: var(--colors-surface-paper)", styles)
+        self.assertIn("font-variant-numeric: lining-nums tabular-nums", styles)
+        self.assertNotIn("SimSun", styles)
+        self.assertIn("YaoYao's Space · v{escape(get_app_version())}", page_source)
         self.assertNotIn("fonts.googleapis.com", page_source)
         self.assertNotIn("fonts.gstatic.com", page_source)
         self.assertIn("apple-home", page_source)
@@ -129,11 +135,12 @@ class HomePageTest(unittest.TestCase):
         self.assertEqual(38, len(tools))
         self.assertEqual(len(namespace["TOOLS"]), len(set(codes)))
 
-    def test_homepage_sections_match_approved_apple_nav(self):
+    def test_homepage_sections_match_approved_nav(self):
         _page_source, namespace = load_homepage_bits()
         tools = namespace["TOOLS"]
         by_code = {tool["code"]: tool for tool in tools}
         self.assertEqual(["行政", "教学", "个人", "archived"], list(namespace["HOME_SECTIONS"]))
+        self.assertEqual("已归档", namespace["SECTION_DISPLAY"]["archived"])
         self.assertEqual("行政", by_code["M15"]["section"])
         self.assertEqual("行政", by_code["M31"]["section"])
         self.assertEqual("行政", by_code["M30"]["section"])
@@ -216,7 +223,11 @@ class HomePageTest(unittest.TestCase):
                 self.assertEqual("已停用", tool["tag"])
                 self.assertEqual("right", tool["blocked_mark_position"])
                 icon = namespace["build_tool_status_icon_html"](tool)
-                self.assertIn("❌", icon)
+                self.assertIn('class="tool-blocked"', icon)
+                self.assertIn('title="暂不开放"', icon)
+                self.assertIn('aria-label="已停用"', icon)
+                self.assertIn("<svg", icon)
+                self.assertNotIn("tool-lock", icon)
                 self.assertNotIn("🔒", icon)
 
 

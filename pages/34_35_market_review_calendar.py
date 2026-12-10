@@ -11,6 +11,7 @@ import time
 import streamlit as st
 
 from utils import budget_auth
+from utils.auth_gate import auth_gate_card
 from utils import market_review as review
 from utils import market_review_sync as cloud
 from utils.ui_theme import render_home_link
@@ -29,27 +30,27 @@ PAGE_CSS = """
   gap: 8px 14px;
   padding: 9px 14px;
   border-radius: 10px;
-  border: 1px solid #d7e7dc;
-  background: #f4faf6;
+  border: 1px solid #cfe5d8;
+  background: #e4f2ea;
   margin-bottom: 10px;
   font-size: 12.5px;
-  color: #1f3d2b;
+  color: #1f6b47;
 }
 .m35-seal-bar.is-invalid {
-  border-color: #f3c6c6;
-  background: #fef2f2;
-  color: #991b1b;
+  border-color: #fcebef;
+  background: #fcebef;
+  color: #a62639;
 }
 .m35-seal-meta {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 11.5px;
-  color: #4b5563;
+  color: var(--colors-ink-muted-80);
 }
 .m35-header-card {
   padding: 13px 16px;
   border-radius: 12px;
-  border: 1px solid #e5e5ea;
-  background: #ffffff;
+  border: 1px solid var(--colors-hairline);
+  background: var(--colors-surface-paper);
   margin-bottom: 10px;
 }
 .m35-header-top {
@@ -63,8 +64,8 @@ PAGE_CSS = """
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   font-weight: 600;
-  color: #0066cc;
-  background: #eef5ff;
+  color: #3d4c53;
+  background: #edf1f2;
   padding: 2px 8px;
   border-radius: 6px;
 }
@@ -72,13 +73,13 @@ PAGE_CSS = """
   margin: 2px 0 4px 0;
   font-size: 19px;
   font-weight: 650;
-  color: #1d1d1f;
+  color: var(--colors-ink);
   line-height: 1.3;
 }
 .m35-subtitle {
   margin: 0;
   font-size: 12.5px;
-  color: #515154;
+  color: var(--colors-ink-muted-80);
   line-height: 1.5;
 }
 .m35-tags {
@@ -89,9 +90,9 @@ PAGE_CSS = """
 }
 .m35-tag {
   font-size: 11px;
-  color: #4b5563;
-  background: #f5f5f7;
-  border: 1px solid #e5e5ea;
+  color: var(--colors-ink-muted-80);
+  background: var(--colors-surface-pearl);
+  border: 1px solid var(--colors-hairline);
   padding: 1px 7px;
   border-radius: 999px;
 }
@@ -103,16 +104,16 @@ PAGE_CSS = """
   border-radius: 999px;
   white-space: nowrap;
 }
-.m35-pill-bullish, .m35-pill-true { background: #e6f4ea; color: #137333; }
-.m35-pill-bearish, .m35-pill-false { background: #fce8e6; color: #b91c1c; }
-.m35-pill-cautious, .m35-pill-warn { background: #fef3c7; color: #92400e; }
-.m35-pill-neutral { background: #eef2ff; color: #1d4ed8; }
+.m35-pill-bullish, .m35-pill-true { background: #e4f2ea; color: #1f6b47; }
+.m35-pill-bearish, .m35-pill-false { background: #fcebef; color: #a62639; }
+.m35-pill-cautious, .m35-pill-warn { background: var(--colors-warning-soft, #faecd8); color: var(--colors-warning, #9a5514); }
+.m35-pill-neutral { background: #edf1f2; color: #3d4c53; }
 .m35-playbook-box {
   padding: 12px 14px;
   border-radius: 12px;
-  border: 1px solid #cfe0f5;
-  border-left: 4px solid #0066cc;
-  background: #f8fbff;
+  border: 1px solid var(--colors-hairline-strong);
+  border-left: 4px solid #3d4c53;
+  background: #edf1f2;
   margin-bottom: 12px;
 }
 .m35-playbook-head {
@@ -126,12 +127,12 @@ PAGE_CSS = """
 .m35-playbook-title {
   font-size: 14.5px;
   font-weight: 700;
-  color: #12243b;
+  color: var(--colors-ink);
 }
 .m35-playbook-summary {
   margin: 0 0 9px 0;
   font-size: 12.5px;
-  color: #334155;
+  color: #3d4c53;
   line-height: 1.5;
 }
 .m35-metric-grid {
@@ -143,8 +144,8 @@ PAGE_CSS = """
 .m35-metric-card {
   padding: 8px 10px;
   border-radius: 8px;
-  border: 1px solid #dbe5f0;
-  background: #ffffff;
+  border: 1px solid var(--colors-hairline);
+  background: var(--colors-surface-paper);
   font-size: 12px;
 }
 .m35-metric-top {
@@ -154,10 +155,10 @@ PAGE_CSS = """
   gap: 6px;
   margin-bottom: 4px;
 }
-.m35-metric-name { font-weight: 700; color: #1d1d1f; font-size: 12.5px; }
-.m35-metric-time { font-size: 10.5px; color: #6e6e73; }
-.m35-sig-bull { color: #137333; font-size: 11.5px; line-height: 1.45; }
-.m35-sig-bear { color: #b91c1c; font-size: 11.5px; line-height: 1.45; }
+.m35-metric-name { font-weight: 700; color: var(--colors-ink); font-size: 12.5px; }
+.m35-metric-time { font-size: 10.5px; color: var(--colors-ink-muted-48); }
+.m35-sig-bull { color: #1f6b47; font-size: 11.5px; line-height: 1.45; }
+.m35-sig-bear { color: #a62639; font-size: 11.5px; line-height: 1.45; }
 .m35-scen-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -169,8 +170,8 @@ PAGE_CSS = """
 .m35-scen-card {
   padding: 9px 11px;
   border-radius: 9px;
-  border: 1px solid #dbe5f0;
-  background: #ffffff;
+  border: 1px solid var(--colors-hairline);
+  background: var(--colors-surface-paper);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -182,7 +183,7 @@ PAGE_CSS = """
   gap: 4px 6px;
   margin-bottom: 5px;
 }
-.m35-scen-title { font-weight: 700; color: #1d1d1f; font-size: 12.5px; }
+.m35-scen-title { font-weight: 700; color: var(--colors-ink); font-size: 12.5px; }
 .m35-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -195,8 +196,8 @@ PAGE_CSS = """
 .m35-mini-card {
   padding: 11px 13px;
   border-radius: 10px;
-  border: 1px solid #e5e5ea;
-  background: #ffffff;
+  border: 1px solid var(--colors-hairline);
+  background: var(--colors-surface-paper);
 }
 .m35-mini-card-head {
   display: flex;
@@ -208,20 +209,20 @@ PAGE_CSS = """
   margin: 0;
   font-size: 13.5px;
   font-weight: 650;
-  color: #1d1d1f;
+  color: var(--colors-ink);
   line-height: 1.35;
 }
 .m35-mini-card p {
   margin: 0;
   font-size: 12.5px;
-  color: #424245;
+  color: var(--colors-ink-muted-80);
   line-height: 1.55;
 }
 .m35-row-card {
   padding: 10px 13px;
   border-radius: 10px;
-  border: 1px solid #e5e5ea;
-  background: #ffffff;
+  border: 1px solid var(--colors-hairline);
+  background: var(--colors-surface-paper);
   margin-bottom: 8px;
 }
 .m35-row-head {
@@ -232,16 +233,16 @@ PAGE_CSS = """
   gap: 6px 10px;
   margin-bottom: 4px;
 }
-.m35-row-title { font-size: 13.5px; font-weight: 650; color: #1d1d1f; }
-.m35-row-body { font-size: 12.5px; color: #3a3a3c; line-height: 1.55; margin: 2px 0 0 0; }
+.m35-row-title { font-size: 13.5px; font-weight: 650; color: var(--colors-ink); }
+.m35-row-body { font-size: 12.5px; color: var(--colors-ink-muted-80); line-height: 1.55; margin: 2px 0 0 0; }
 .m35-policy-card {
   display: grid;
   grid-template-columns: 122px minmax(0, 1fr);
   gap: 14px;
   padding: 13px 15px;
-  border: 1px solid #d8e3ee;
+  border: 1px solid var(--colors-hairline);
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--colors-surface-paper);
   margin-bottom: 10px;
 }
 @media (max-width: 680px) {
@@ -249,25 +250,25 @@ PAGE_CSS = """
 }
 .m35-policy-stamp {
   padding-right: 10px;
-  border-right: 1px solid #d8e3ee;
+  border-right: 1px solid var(--colors-hairline);
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 680px) {
-  .m35-policy-stamp { border-right: 0; border-bottom: 1px solid #d8e3ee; padding: 0 0 6px 0; }
+  .m35-policy-stamp { border-right: 0; border-bottom: 1px solid var(--colors-hairline); padding: 0 0 6px 0; }
 }
-.m35-policy-num { font-size: 11.5px; font-weight: 700; color: #08685f; display: block; }
-.m35-policy-time { font-size: 14px; font-weight: 700; color: #172940; display: block; margin: 2px 0; }
-.m35-policy-note { font-size: 11px; color: #4f6379; display: block; }
-.m35-policy-source { font-size: 11.5px; color: #4f6379; margin: 0 0 2px 0; }
-.m35-policy-title { font-size: 14.5px; font-weight: 700; color: #172940; margin: 0 0 4px 0; line-height: 1.4; }
-.m35-policy-ctx { font-size: 12px; color: #4f6379; margin: 0 0 8px 0; }
+.m35-policy-num { font-size: 11.5px; font-weight: 700; color: #3d4c53; display: block; }
+.m35-policy-time { font-size: 14px; font-weight: 700; color: var(--colors-ink); display: block; margin: 2px 0; }
+.m35-policy-note { font-size: 11px; color: #3d4c53; display: block; }
+.m35-policy-source { font-size: 11.5px; color: #3d4c53; margin: 0 0 2px 0; }
+.m35-policy-title { font-size: 14.5px; font-weight: 700; color: var(--colors-ink); margin: 0 0 4px 0; line-height: 1.4; }
+.m35-policy-ctx { font-size: 12px; color: #3d4c53; margin: 0 0 8px 0; }
 .m35-policy-quote {
   margin: 0 0 8px 0;
   padding: 8px 11px;
-  border-left: 3px solid #2b9487;
-  background: #edf6f4;
+  border-left: 3px solid #3d4c53;
+  background: #edf1f2;
   border-radius: 0 6px 6px 0;
-  color: #173d39;
+  color: #3d4c53;
   font-size: 13.5px;
   font-weight: 500;
   line-height: 1.55;
@@ -280,22 +281,22 @@ PAGE_CSS = """
   margin-top: 8px;
   font-size: 12px;
 }
-.m35-policy-links a { color: #145787; text-decoration: none; }
+.m35-policy-links a { color: #3d4c53; text-decoration: none; }
 .m35-policy-links a:hover { text-decoration: underline; }
 .m35-policy-links a.primary-link {
   display: inline-block;
   padding: 3px 9px;
   border-radius: 5px;
-  background: #145787;
-  color: #ffffff;
+  background: #3d4c53;
+  color: var(--colors-surface-paper);
   font-weight: 600;
 }
 .m35-table-wrap {
   width: 100%;
   overflow-x: auto;
-  border: 1px solid #e5e5ea;
+  border: 1px solid var(--colors-hairline);
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--colors-surface-paper);
   margin: 6px 0 10px 0;
 }
 .m35-table {
@@ -306,27 +307,27 @@ PAGE_CSS = """
 }
 .m35-table th {
   text-align: left;
-  background: #f5f5f7;
-  color: #515154;
+  background: var(--colors-surface-pearl);
+  color: var(--colors-ink-muted-80);
   font-weight: 600;
   padding: 7px 9px;
-  border-bottom: 1px solid #e5e5ea;
+  border-bottom: 1px solid var(--colors-hairline);
   white-space: nowrap;
 }
 .m35-table td {
   padding: 7px 9px;
-  border-bottom: 1px solid #f0f0f3;
-  color: #1d1d1f;
+  border-bottom: 1px solid var(--colors-hairline);
+  color: var(--colors-ink);
   vertical-align: top;
 }
 .m35-table tr:last-child td { border-bottom: none; }
 .m35-note {
   padding: 8px 11px;
-  border-left: 3px solid #0066cc;
-  background: #f5f8fc;
+  border-left: 3px solid #3d4c53;
+  background: #edf1f2;
   border-radius: 0 8px 8px 0;
   font-size: 12px;
-  color: #3a3a3c;
+  color: var(--colors-ink-muted-80);
   line-height: 1.55;
   margin-bottom: 12px;
 }
@@ -334,33 +335,33 @@ PAGE_CSS = """
   text-align: center;
   font-size: 11px;
   font-weight: 600;
-  color: #6e6e73;
+  color: var(--colors-ink-muted-48);
   padding: 2px 0 4px 0;
 }
 .m35-cal-empty {
   text-align: center;
   font-size: 12px;
-  color: #b0b0b8;
+  color: var(--colors-ink-muted-48);
   padding: 6px 0;
   border-radius: 6px;
-  background: #fafafa;
-  border: 1px solid #f0f0f2;
+  background: var(--colors-surface-pearl);
+  border: 1px solid var(--colors-hairline);
 }
 .m35-cal-outside {
   text-align: center;
   font-size: 11px;
-  color: #d2d2d7;
+  color: var(--colors-hairline-strong);
   padding: 6px 0;
 }
 .m35-source-row {
   padding: 8px 11px;
-  border: 1px solid #e5e5ea;
+  border: 1px solid var(--colors-hairline);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--colors-surface-paper);
   margin-bottom: 6px;
   font-size: 12.5px;
 }
-.m35-source-row a { color: #0066cc; text-decoration: none; }
+.m35-source-row a { color: #3d4c53; text-decoration: none; }
 .m35-source-row a:hover { text-decoration: underline; }
 .m35-kpi-strip {
   display: grid;
@@ -374,14 +375,14 @@ PAGE_CSS = """
 .m35-kpi {
   padding: 9px 11px;
   border-radius: 9px;
-  border: 1px solid #e5e5ea;
-  background: #ffffff;
+  border: 1px solid var(--colors-hairline);
+  background: var(--colors-surface-paper);
 }
-.m35-kpi-label { font-size: 11px; color: #6e6e73; }
+.m35-kpi-label { font-size: 11px; color: var(--colors-ink-muted-48); }
 .m35-kpi-val {
   font-size: 18px;
   font-weight: 700;
-  color: #1d1d1f;
+  color: var(--colors-ink);
   font-variant-numeric: tabular-nums;
 }
 </style>
@@ -398,29 +399,33 @@ def require_auth():
     password = budget_auth.get_budget_password(st.secrets, os.environ)
     if not password:
         clear_private_session()
-        st.info("市场复盘日志尚未配置访问密码，请沿用工具箱的统一访问密码配置。")
-        st.stop()
+        with auth_gate_card(code="M35", title="市场复盘日志"):
+            st.info("市场复盘日志尚未配置访问密码，请沿用工具箱的统一访问密码配置。")
+            st.stop()
     fingerprint = hashlib.sha256(password.encode("utf-8")).hexdigest()
     current = st.session_state.get("m35_authenticated")
     if isinstance(current, str) and hmac.compare_digest(current, fingerprint):
         return
     clear_private_session()
-    st.caption("使用工具箱统一访问密码。本模块从私有数据仓库读取已封存复盘与政策原文，历史原档只读不可篡改。")
-    with st.form("m35_login"):
-        entered = st.text_input("访问密码", type="password")
-        submitted = st.form_submit_button("进入市场复盘日志", type="primary")
-    if submitted:
-        now = time.monotonic()
-        failures = [at for at in st.session_state.get("_m35_auth_failures", []) if now - at < 60]
-        if len(failures) >= 5:
-            st.error("本次会话尝试次数较多，请一分钟后再试。")
-        elif budget_auth.is_budget_password_valid(entered, password):
-            st.session_state["m35_authenticated"] = fingerprint
-            st.session_state.pop("_m35_auth_failures", None)
-            st.rerun()
-        else:
-            st.session_state["_m35_auth_failures"] = [*failures, now]
-            st.error("密码不正确，请重新输入。")
+    with auth_gate_card(
+        code="M35", title="市场复盘日志",
+        note="使用工具箱统一访问密码。本模块从私有数据仓库读取已封存复盘与政策原文，历史原档只读不可篡改。",
+    ):
+        with st.form("m35_login", border=False):
+            entered = st.text_input("访问密码", type="password")
+            submitted = st.form_submit_button("进入市场复盘日志", type="primary")
+        if submitted:
+            now = time.monotonic()
+            failures = [at for at in st.session_state.get("_m35_auth_failures", []) if now - at < 60]
+            if len(failures) >= 5:
+                st.error("本次会话尝试次数较多，请一分钟后再试。")
+            elif budget_auth.is_budget_password_valid(entered, password):
+                st.session_state["m35_authenticated"] = fingerprint
+                st.session_state.pop("_m35_auth_failures", None)
+                st.rerun()
+            else:
+                st.session_state["_m35_auth_failures"] = [*failures, now]
+                st.error("密码不正确，请重新输入。")
     st.stop()
 
 
@@ -546,7 +551,7 @@ def _render_policy_card_html(item, *, show_date=True):
             if ev.get("link_url")
             else ""
         )
-        ev_html = f'<div style="font-size:11.5px;color:#4f6379;margin-top:5px;">{escape(ev["text"])}{ev_link}</div>'
+        ev_html = f'<div style="font-size:11.5px;color:#3d4c53;margin-top:5px;">{escape(ev["text"])}{ev_link}</div>'
 
     kws_html = "".join(f'<span class="m35-tag">#{escape(k)}</span>' for k in item.get("keywords", []))
     sha_short = item.get("quote_sha256", "")[:10]
@@ -680,7 +685,7 @@ def _render_seal_and_header(entry, integrity):
     wf = p.get("workflow_review")
     if wf and wf.get("participants"):
         wf_chips = "".join(
-            f'<span class="m35-tag" style="background:#eef5fb;color:#145787;">'
+            f'<span class="m35-tag" style="background:#edf1f2;color:#3d4c53;">'
             f'{escape(part["stage"])}：{escape(part["model"])}（{escape(part["status"])}）</span>'
             for part in wf["participants"]
         )
@@ -722,8 +727,8 @@ def _render_tactical_playbook(payload):
             '<div class="m35-scen-card">'
             f'<div class="m35-scen-head"><span class="m35-scen-title">{escape(sc["code"])} · {escape(sc["name"])}</span>{prob_pill}</div>'
             f'<div><strong>触发：</strong>{escape(sc["trigger"])}</div>'
-            f'<div style="color:#475569;"><strong>定性：</strong>{escape(sc["verdict"])}</div>'
-            f'<div style="color:#12243b;"><strong>应对：</strong>{escape(sc["action"])}</div>'
+            f'<div style="color:#3d4c53;"><strong>定性：</strong>{escape(sc["verdict"])}</div>'
+            f'<div style="color:var(--colors-ink);"><strong>应对：</strong>{escape(sc["action"])}</div>'
             '</div>'
         )
 
@@ -770,8 +775,8 @@ def _render_overview_tab(payload):
                 f'<div class="m35-row-head"><span class="m35-row-title">{escape(h["window"])}</span>'
                 f'{_pill(h["label"], h.get("tone", "neutral"))}</div>'
                 f'<p class="m35-row-body">{escape(h["thesis"])}</p>'
-                f'<p class="m35-row-body" style="color:#166534;"><strong>支撑：</strong>{escape(drivers)}</p>'
-                f'<p class="m35-row-body" style="color:#991b1b;"><strong>压制：</strong>{escape(risks)}</p>'
+                f'<p class="m35-row-body" style="color:#1f6b47;"><strong>支撑：</strong>{escape(drivers)}</p>'
+                f'<p class="m35-row-body" style="color:#a62639;"><strong>压制：</strong>{escape(risks)}</p>'
                 '</div>',
                 unsafe_allow_html=True,
             )
@@ -781,12 +786,12 @@ def _render_overview_tab(payload):
         st.markdown("**重点赛道与个股分化矩阵**")
         for s in sectors:
             meta_line = f'估值位置：{escape(s["valuation_context"])}' if s.get("valuation_context") else ""
-            bound_line = f'<p class="m35-row-body" style="color:#515154;"><strong>操作边界：</strong>{escape(s["boundary"])}</p>' if s.get("boundary") else ""
+            bound_line = f'<p class="m35-row-body" style="color:var(--colors-ink-muted-80);"><strong>操作边界：</strong>{escape(s["boundary"])}</p>' if s.get("boundary") else ""
             st.markdown(
                 '<div class="m35-row-card">'
                 f'<div class="m35-row-head"><span class="m35-row-title">{escape(s["sector"])} · {escape(s["representative"])}</span>'
                 f'{_pill(s["stance"], s.get("tone", "neutral"))}</div>'
-                f'<p class="m35-row-body" style="color:#6e6e73;font-size:11.5px;">{meta_line}</p>'
+                f'<p class="m35-row-body" style="color:var(--colors-ink-muted-48);font-size:11.5px;">{meta_line}</p>'
                 f'<p class="m35-row-body">{escape(s["logic"])}</p>'
                 f'{bound_line}'
                 '</div>',
@@ -814,7 +819,7 @@ def _render_data_and_checks_tab(payload):
                 '<div class="m35-row-card">'
                 f'<div class="m35-row-head"><span class="m35-row-title">{escape(chk["chain"])}</span>'
                 f'{_pill(chk["verdict"], chk.get("verdict_tone", "warn"))}</div>'
-                f'<p class="m35-row-body" style="color:#6e6e73;"><strong>原论点：</strong>{escape(chk["claim"])}</p>'
+                f'<p class="m35-row-body" style="color:var(--colors-ink-muted-48);"><strong>原论点：</strong>{escape(chk["claim"])}</p>'
                 f'<p class="m35-row-body"><strong>核查结论：</strong>{escape(chk["finding"])}</p>'
                 '</div>',
                 unsafe_allow_html=True,
@@ -897,9 +902,9 @@ def _render_predictions_tab(entry, verification_doc):
     st.markdown(
         '<div class="m35-kpi-strip">'
         f'<div class="m35-kpi"><div class="m35-kpi-label">封存预测指标</div><div class="m35-kpi-val">{len(preds)}</div></div>'
-        f'<div class="m35-kpi"><div class="m35-kpi-label">已命中 / 部分命中</div><div class="m35-kpi-val" style="color:#137333;">{counts["hit"]} / {counts["partial"]}</div></div>'
-        f'<div class="m35-kpi"><div class="m35-kpi-label">已证伪</div><div class="m35-kpi-val" style="color:#b91c1c;">{counts["miss"]}</div></div>'
-        f'<div class="m35-kpi"><div class="m35-kpi-label">待验证 / 观察中</div><div class="m35-kpi-val" style="color:#1d4ed8;">{counts["pending"]}</div></div>'
+        f'<div class="m35-kpi"><div class="m35-kpi-label">已命中 / 部分命中</div><div class="m35-kpi-val" style="color:#1f6b47;">{counts["hit"]} / {counts["partial"]}</div></div>'
+        f'<div class="m35-kpi"><div class="m35-kpi-label">已证伪</div><div class="m35-kpi-val" style="color:#a62639;">{counts["miss"]}</div></div>'
+        f'<div class="m35-kpi"><div class="m35-kpi-label">待验证 / 观察中</div><div class="m35-kpi-val" style="color:#3d4c53;">{counts["pending"]}</div></div>'
         '</div>',
         unsafe_allow_html=True,
     )
@@ -918,9 +923,9 @@ def _render_predictions_tab(entry, verification_doc):
             f'<div class="m35-row-head"><span class="m35-row-title">[{escape(pred["id"])}] {escape(pred["category"])} · {escape(pred["horizon"])}</span>'
             f'{_pill(status, _status_tone(status))}</div>'
             f'<p class="m35-row-body"><strong>原始判断：</strong>{escape(pred["statement"])}</p>'
-            f'<p class="m35-row-body" style="color:#515154;"><strong>观测指标：</strong>{escape(pred["metric"])}</p>'
-            f'<p class="m35-row-body" style="color:#166534;"><strong>命中标准：</strong>{escape(pred["pass_criteria"])}</p>'
-            f'<p class="m35-row-body" style="color:#991b1b;"><strong>证伪标准：</strong>{escape(pred["fail_criteria"])}</p>'
+            f'<p class="m35-row-body" style="color:var(--colors-ink-muted-80);"><strong>观测指标：</strong>{escape(pred["metric"])}</p>'
+            f'<p class="m35-row-body" style="color:#1f6b47;"><strong>命中标准：</strong>{escape(pred["pass_criteria"])}</p>'
+            f'<p class="m35-row-body" style="color:#a62639;"><strong>证伪标准：</strong>{escape(pred["fail_criteria"])}</p>'
             '</div>',
             unsafe_allow_html=True,
         )
@@ -991,8 +996,8 @@ def _render_sources_tab(entry, verification_doc, policy_items):
                 '<div class="m35-source-row">'
                 f'<div><strong>[{escape(src["id"])}] {escape(src["title"])}</strong> '
                 f'{_pill(src["status"], "true")} '
-                f'<span style="color:#6e6e73;font-size:11.5px;">{escape(src["publisher"])} · 核验于 {escape(src["verified_on"])}{link_html}</span></div>'
-                f'<div style="color:#3a3a3c;margin-top:3px;">{escape(src["key_fact"])}</div>'
+                f'<span style="color:var(--colors-ink-muted-48);font-size:11.5px;">{escape(src["publisher"])} · 核验于 {escape(src["verified_on"])}{link_html}</span></div>'
+                f'<div style="color:var(--colors-ink-muted-80);margin-top:3px;">{escape(src["key_fact"])}</div>'
                 '</div>',
                 unsafe_allow_html=True,
             )
@@ -1127,9 +1132,9 @@ def _render_prediction_scorecard(index_doc):
     st.markdown(
         '<div class="m35-kpi-strip">'
         f'<div class="m35-kpi"><div class="m35-kpi-label">累计可证伪预测</div><div class="m35-kpi-val">{len(rows)}</div></div>'
-        f'<div class="m35-kpi"><div class="m35-kpi-label">已命中 / 部分命中</div><div class="m35-kpi-val" style="color:#137333;">{hit} / {partial}</div></div>'
-        f'<div class="m35-kpi"><div class="m35-kpi-label">已证伪</div><div class="m35-kpi-val" style="color:#b91c1c;">{miss}</div></div>'
-        f'<div class="m35-kpi"><div class="m35-kpi-label">观察中</div><div class="m35-kpi-val" style="color:#1d4ed8;">{pending}</div></div>'
+        f'<div class="m35-kpi"><div class="m35-kpi-label">已命中 / 部分命中</div><div class="m35-kpi-val" style="color:#1f6b47;">{hit} / {partial}</div></div>'
+        f'<div class="m35-kpi"><div class="m35-kpi-label">已证伪</div><div class="m35-kpi-val" style="color:#a62639;">{miss}</div></div>'
+        f'<div class="m35-kpi"><div class="m35-kpi-label">观察中</div><div class="m35-kpi-val" style="color:#3d4c53;">{pending}</div></div>'
         '</div>',
         unsafe_allow_html=True,
     )
@@ -1148,7 +1153,7 @@ def _render_prediction_scorecard(index_doc):
                 f'<div class="m35-row-head"><span class="m35-row-title">{escape(item["date"])} · {escape(pred["category"])}（{escape(pred["horizon"])}）</span>'
                 f'{_pill(item["status"], _status_tone(item["status"]))}</div>'
                 f'<p class="m35-row-body">{escape(pred["statement"])}</p>'
-                f'<p class="m35-row-body" style="color:#6e6e73;font-size:11.5px;">命中：{escape(pred["pass_criteria"])} ｜ 证伪：{escape(pred["fail_criteria"])}</p>'
+                f'<p class="m35-row-body" style="color:var(--colors-ink-muted-48);font-size:11.5px;">命中：{escape(pred["pass_criteria"])} ｜ 证伪：{escape(pred["fail_criteria"])}</p>'
                 '</div>',
                 unsafe_allow_html=True,
             )
@@ -1198,10 +1203,9 @@ def _render_search_view(index_doc):
 def main():
     st.set_page_config(page_title="M35 · 市场复盘日志", page_icon="📅", layout="wide")
     render_home_link()
-    st.markdown(PAGE_CSS, unsafe_allow_html=True)
-
-    st.markdown("### 📅 M35 · 市场复盘日志")
     require_auth()
+    st.markdown(PAGE_CSS, unsafe_allow_html=True)
+    st.title("M35 · 市场复盘日志")
     _apply_pending_navigation()
 
     index_doc = _ensure_index()
@@ -1245,7 +1249,7 @@ def main():
                 '<div class="m35-mini-card">'
                 f'<div class="m35-mini-card-head">{_pill(step_badge, "neutral")}'
                 f'<h4>{escape(step["stage"])}</h4></div>'
-                f'<p style="font-weight:600;color:#145787;margin-bottom:3px;">{escape(step["model"])}</p>'
+                f'<p style="font-weight:600;color:#3d4c53;margin-bottom:3px;">{escape(step["model"])}</p>'
                 f'<p>{escape(step["duty"])}</p>'
                 '</div>',
                 unsafe_allow_html=True,

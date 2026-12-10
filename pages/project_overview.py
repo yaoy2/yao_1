@@ -8,9 +8,9 @@ import streamlit as st
 
 from utils import project_overview, ui_theme
 
-if getattr(ui_theme, "UI_THEME_VERSION", 0) < 5:
+if getattr(ui_theme, "UI_THEME_VERSION", 0) < 6:
     ui_theme = importlib.reload(ui_theme)
-if getattr(project_overview, "PROJECT_OVERVIEW_VERSION", 0) < 4:
+if getattr(project_overview, "PROJECT_OVERVIEW_VERSION", 0) < 5:
     project_overview = importlib.reload(project_overview)
 
 from utils.project_overview import (
@@ -23,6 +23,7 @@ from utils.project_overview import (
     render_project_rows,
 )
 from utils.ui_theme import _load_homepage_tools, render_home_link
+from utils.version import get_app_version
 
 
 st.set_page_config(page_title="项目总览 · YaoYao", page_icon="🗂️", layout="wide")
@@ -43,7 +44,7 @@ st.markdown(
     '<div class="overview-summary">'
     f'<span>共 <strong>{len(tools)}</strong> 个入口</span>'
     + "".join(f'<span>{label} <strong>{counts[key]}</strong></span>' for key, label in STATUS_LABELS.items())
-    + '</div>',
+    + f'<span class="overview-badge">v{get_app_version()}</span></div>',
     unsafe_allow_html=True,
 )
 

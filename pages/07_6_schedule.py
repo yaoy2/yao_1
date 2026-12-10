@@ -169,7 +169,7 @@ def build_grid_html(grid, teacher_category_map, period_times) -> str:
         for d in WEEKDAYS:
             items = grid[d][p]
             if not items:
-                row.append("<td style='color:#94a3b8;'>-</td>")
+                row.append("<td style='color:var(--colors-ink-muted-48);'>-</td>")
             else:
                 cell_unique: dict[tuple, dict] = {}
                 for rec in items:

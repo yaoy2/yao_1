@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
-from utils import todo_db
+from utils import todo_db, ui_theme
 from tests.test_todo_db import patched_todo_storage
 
 
@@ -23,7 +23,7 @@ class TodoPageCompatTest(unittest.TestCase):
                     break
             if isinstance(node, (ast.If, ast.Assign)):
                 statements.append(node)
-        namespace = {"importlib": importlib, "todo_db": todo_db}
+        namespace = {"importlib": importlib, "todo_db": todo_db, "ui_theme": ui_theme}
         exec(compile(ast.Module(body=statements, type_ignores=[]), str(page), "exec"), namespace)
         return namespace["todo_db"]
 

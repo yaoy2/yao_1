@@ -5,13 +5,14 @@ from urllib.parse import quote
 import streamlit as st
 
 from utils import home_theme, ui_theme
-if getattr(ui_theme, "UI_THEME_VERSION", 0) < 5:
+if getattr(ui_theme, "UI_THEME_VERSION", 0) < 6:
     ui_theme = importlib.reload(ui_theme)
 from utils.ui_theme import _streamlit_page_href as build_streamlit_page_href
 # Refresh legacy Cloud imports so stylesheet changes become visible immediately.
-if getattr(home_theme, "HOME_THEME_VERSION", 0) < 2:
+if getattr(home_theme, "HOME_THEME_VERSION", 0) < 3:
     home_theme = importlib.reload(home_theme)
 from utils.home_theme import apply_home_theme
+from utils.version import get_app_version
 
 TOOLS = [
     {
@@ -442,7 +443,7 @@ SECTION_DISPLAY = {
     "行政": "行政",
     "教学": "教学",
     "个人": "个人",
-    "archived": "archived",
+    "archived": "已归档",
 }
 
 def sort_tool_key(tool):
@@ -493,11 +494,18 @@ def build_tool_title_html(tool):
 
 
 def build_tool_status_icon_html(tool):
-    if tool.get("locked"):
-        return '<span class="tool-lock" title="需要密码访问" aria-label="需要密码访问">🔒</span>'
     if tool.get("blocked"):
-        return '<span class="tool-blocked" title="暂不开放" aria-label="暂不开放">❌</span>'
-    return '<span class="tool-lock-spacer" aria-hidden="true"></span>'
+        return (
+            '<span class="tool-blocked" title="暂不开放" aria-label="已停用" role="img">'
+            '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg></span>'
+        )
+    if tool.get("locked"):
+        return (
+            '<span class="tool-lock" title="需要密码访问" aria-label="需要密码访问" role="img">'
+            '<svg viewBox="0 0 16 16" aria-hidden="true">'
+            '<path d="M5 7V5a3 3 0 0 1 6 0v2M3.5 7h9v7h-9z"/></svg></span>'
+        )
+    return ""
 
 
 def _flyout_html(section, tools):
@@ -507,11 +515,10 @@ def _flyout_html(section, tools):
     rows = []
     for tool in items:
         href = escape(ui_theme.tool_page_href(tool), quote=True)
-        mark = " ❌" if tool.get("blocked") else ""
         rows.append(
             f'<a href="{href}" target="_self">'
             f'<span class="fly-code">{escape(tool["code"])}</span>'
-            f'{escape(tool["title"])}{mark}'
+            f'{escape(tool["title"])}{build_tool_status_icon_html(tool)}'
             "</a>"
         )
     return "".join(rows)
@@ -522,7 +529,7 @@ def build_nav_html(current_section, tools):
     flyouts = []
     for section, _copy in HOME_SECTIONS.items():
         current = " current" if section == current_section else ""
-        label = "archived" if section == "archived" else section
+        label = SECTION_DISPLAY[section]
         cats.append(
             f'<a class="nav-cat{current}" data-section="{escape(section)}" '
             f'href="{escape(build_section_href(section), quote=True)}" target="_self">{escape(label)}</a>'
@@ -577,10 +584,10 @@ def build_store_html(current_section, tools):
         href = escape(ui_theme.tool_page_href(tool), quote=True)
         blocked = " is-blocked" if tool.get("blocked") else ""
         status = ""
-        if tool.get("locked"):
-            status = '<span class="status">需要密码</span>'
-        elif tool.get("blocked"):
+        if tool.get("blocked"):
             status = '<span class="status">暂不开放</span>'
+        elif tool.get("locked"):
+            status = '<span class="status">需要密码</span>'
         cards.append(
             f'<article class="store-card span-{span}{blocked}" id="module-{escape(tool["code"])}">'
             f'<div class="store-meta"><span class="store-code">{escape(tool["code"])}</span>{status}</div>'
@@ -650,7 +657,7 @@ def render_home():
         {build_store_html(current_section, TOOLS)}
         <section class="quote quote-strip">
           <h2>前方没有胜利，挺住意味一切</h2>
-          <span class="fine">YaoYao Command Center</span>
+          <span class="fine">YaoYao's Space · v{escape(get_app_version())}</span>
         </section>
       </main>
     </div>

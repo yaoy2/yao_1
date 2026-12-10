@@ -1,5 +1,6 @@
 import ast
 import re
+from contextlib import nullcontext
 from functools import lru_cache
 from html import escape
 from pathlib import Path
@@ -8,10 +9,14 @@ from urllib.parse import quote, urlencode
 import streamlit as st
 from streamlit.runtime.scriptrunner import get_script_run_ctx
 
+from utils.version import version_badge_text
 
-UI_THEME_VERSION = 5
+
+UI_THEME_VERSION = 6
 ARCHIVE_PAGE = "pages/archived_modules.py"
+_OVERVIEW = {"section": "导航", "code": "索引", "title": "项目总览", "page": "pages/project_overview.py"}
 _PINNED_SIDEBAR_CODES = {"M15", "M14", "M08", "M06"}
+_BRAND = '<div class="custom-nav-title"><span class="custom-nav-brand-mark">Y</span>YaoYao 工具箱</div>'
 
 
 def _load_homepage_tools():
@@ -102,70 +107,158 @@ def native_page(script_path, url_path):
     return st.Page(script_path, url_path=url_path)
 
 
+def _current_page_meta(tools, *, read_archive_query=True):
+    meta = {"section": "", "code": "", "title": "", "url_pathname": "", "page": "",
+            "is_archive": False, "is_overview": False}
+    context = get_script_run_ctx(suppress_warning=True)
+    if context is None:
+        return meta
+    current = context.pages_manager.get_pages().get(context.page_script_hash, {})
+    if not current.get("script_path"):
+        return meta
+    page = "pages/" + Path(current["script_path"]).name
+    meta.update(page=page, url_pathname=current.get("url_pathname", ""))
+    if page == _OVERVIEW["page"]:
+        meta.update(_OVERVIEW, is_overview=True)
+    elif page == ARCHIVE_PAGE:
+        code = st.query_params.get("m") if read_archive_query else None
+        tool = next((item for item in tools if item.get("page") == page and item.get("code") == code), None)
+        meta.update(is_archive=True, section="已归档", code=tool["code"] if tool else "",
+                    title=tool["title"] if tool else "已归档模块")
+    else:
+        tool = next((item for item in tools if item.get("page") == page), None)
+        if tool:
+            meta.update(section=tool.get("section", ""), code=tool["code"], title=tool["title"])
+    return meta
+
+
+def _sidebar_groups(tools):
+    groups = {"置顶常用": [], "行政": [], "个人": [], "已归档": []}
+    for tool in tools:
+        if tool.get("blocked"):
+            groups["已归档"].append(tool)
+        elif tool.get("code") in _PINNED_SIDEBAR_CODES:
+            groups["置顶常用"].append(tool)
+        elif tool.get("section") == "行政":
+            groups["行政"].append(tool)
+        else:
+            groups["个人"].append(tool)
+    return groups
+
+
+def _section_html(label):
+    return f'<div class="custom-nav-section">{label}</div>'
+
+
+def _footer_html():
+    return f'<div class="custom-nav-footer">{version_badge_text()}</div>'
+
+
+def _item_html(tool, *, active=False):
+    title = escape(str(tool.get("title", "")))
+    code = escape(str(tool.get("code", "")))
+    href = "project_overview" if tool is _OVERVIEW else escape(tool_page_href(tool), quote=True)
+    classes = "custom-nav-item" + (" is-current" if active else "")
+    status = ""
+    if tool.get("blocked"):
+        classes += " is-blocked"
+        status = '<span class="custom-nav-marks" title="已停用" aria-label="已停用">×</span>'
+    elif tool.get("locked"):
+        classes += " is-locked"
+        status = '<span class="custom-nav-marks" title="需密码" aria-label="需密码"></span>'
+    return (
+        f'<a class="{classes}" href="{href}" target="_self" title="{code} · {title}">'
+        f'<span class="custom-nav-code">{code}</span>'
+        f'<span class="custom-nav-label">{title}</span>{status}</a>'
+    )
+
+
+def _is_current(tool, current, registered):
+    route = registered.get(tool.get("page"))
+    same_page = current["url_pathname"] == route[1] if route else tool.get("page") == current["page"]
+    return same_page and (tool.get("page") != ARCHIVE_PAGE or tool.get("code") == current["code"])
+
+
+def _render_nav_item(tool, registered, current):
+    active = _is_current(tool, current, registered)
+    route = registered.get(tool.get("page"))
+    # Native same-page archive links leave the address bar unchanged for new parameters.
+    use_native = route and not (current["is_archive"] and tool.get("page") == ARCHIVE_PAGE)
+    with st.container(key="sidebar-nav-current", gap=None) if active else nullcontext():
+        if not use_native:
+            st.markdown(_item_html(tool, active=active), unsafe_allow_html=True)
+            return
+        code, title = tool["code"], tool["title"]
+        mark = " *×*" if tool.get("blocked") else ""
+        lock_key = f"sidebar-nav-lock-{code}" if tool.get("locked") and not tool.get("blocked") else None
+        with st.container(key=lock_key, gap=None) if lock_key else nullcontext():
+            tag = tool.get("tag", "用途 · 状态 · 简要更新")
+            st.page_link(native_page(*route), label=f"`{code}` **{title}**{mark}",
+                         help=f"{code} · {title} — {tag}", width="stretch",
+                         query_params=tool_query_params(tool))
+
+
+def _render_registered_sidebar(tools, registered, current):
+    with st.container(key="sidebar-page-links", gap=None):
+        st.markdown(_BRAND, unsafe_allow_html=True)
+        _render_nav_item(_OVERVIEW, registered, current)
+        query = ""
+        if not current["is_overview"]:
+            query = st.text_input("筛选模块", placeholder="搜编号或名称…", label_visibility="collapsed",
+                                  key="sidebar_nav_filter").strip().casefold()
+        if query:
+            matches = [tool for tool in tools if any(
+                query in str(tool.get(key, "")).casefold() for key in ("code", "title", "tag")
+            )]
+            for tool in matches:
+                _render_nav_item(tool, registered, current)
+            if not matches:
+                st.caption("没有匹配的模块")
+        else:
+            groups = _sidebar_groups(tools)
+            archived = groups.pop("已归档")
+            for label, group in groups.items():
+                if group:
+                    st.markdown(_section_html(label), unsafe_allow_html=True)
+                    for tool in group:
+                        _render_nav_item(tool, registered, current)
+            if archived:
+                with st.expander(f"已归档 ({len(archived)})", expanded=current["is_archive"]):
+                    for tool in archived:
+                        _render_nav_item(tool, registered, current)
+        st.markdown(_footer_html(), unsafe_allow_html=True)
+
+
+_fragment = getattr(st, "fragment", None)
+if _fragment:
+    _render_registered_sidebar = _fragment(_render_registered_sidebar)
+
+
 def render_sidebar_nav() -> None:
     _inject_theme()
-    tools = _load_homepage_tools()
+    tools = _get_sidebar_tools(_load_homepage_tools())
     if not tools:
         return
-    ordered_tools = _get_sidebar_tools(tools)
-
-    def marks(tool):
-        lock = " 🔒" if tool.get("locked") else ""
-        blocked_on_right = tool.get("blocked_mark_position") == "right"
-        blocked_mark = "❌ " if tool.get("blocked") and not blocked_on_right else ""
-        blocked_suffix = " ❌" if tool.get("blocked") and blocked_on_right else ""
-        return blocked_mark, lock + blocked_suffix
-
-    def item_html(tool):
-        title = escape(str(tool.get("title", "")))
-        code = escape(str(tool.get("code", "")))
-        tag = escape(str(tool.get("tag", "")))
-        href = escape(tool_page_href(tool), quote=True)
-        prefix, suffix = marks(tool)
-        return (
-            f'<a class="custom-nav-item" href="{href}" target="_self" title="{code} · {title}">'
-            f'<span class="custom-nav-code">{code}</span>'
-            f'<span class="custom-nav-main"><strong><span class="custom-nav-marks">{prefix}</span>'
-            f'<span class="custom-nav-label">{title}</span>'
-            f'<span class="custom-nav-marks">{suffix}</span></strong><em>{tag}</em></span>'
-            "</a>"
-        )
-
-    brand = '<div class="custom-nav-title"><span class="custom-nav-brand-mark">Y</span>YaoYao 工具箱</div>'
-    overview = '''
-        <a class="custom-nav-item" href="project_overview" target="_self" title="项目总览">
-          <span class="custom-nav-code">索引</span>
-          <span class="custom-nav-main"><strong>项目总览</strong><em>用途 · 状态 · 简要更新</em></span>
-        </a>
-    '''
-    sections = '<div class="custom-nav-section">全部模块</div>'
     registered = registered_page_paths()
-    if not registered:
-        nav_html = "".join(item_html(tool) for tool in ordered_tools)
-        st.sidebar.markdown(brand + overview + sections + nav_html, unsafe_allow_html=True)
+    current = _current_page_meta(tools, read_archive_query=bool(registered))
+    if registered:
+        with st.sidebar:
+            _render_registered_sidebar(tools, registered, current)
         return
 
-    context = get_script_run_ctx(suppress_warning=True)
-    current_page = context.pages_manager.get_pages().get(context.page_script_hash, {})
-    archive_page = registered.get(ARCHIVE_PAGE)
-    # Streamlit leaves the address bar unchanged on same-page links with new parameters.
-    on_archive_page = archive_page and current_page.get("url_pathname") == archive_page[1]
-    with st.sidebar.container(key="sidebar-page-links"):
-        st.markdown(brand, unsafe_allow_html=True)
-        if "pages/project_overview.py" in registered:
-            st.page_link(native_page(*registered["pages/project_overview.py"]),
-                         label="`索引` **项目总览** *用途 · 状态 · 简要更新*")
-        else:
-            st.markdown(overview, unsafe_allow_html=True)
-        st.markdown(sections, unsafe_allow_html=True)
-        for tool in ordered_tools:
-            if tool["page"] in registered and not (on_archive_page and tool["page"] == ARCHIVE_PAGE):
-                prefix, suffix = marks(tool)
-                st.page_link(native_page(*registered[tool["page"]]),
-                             label=f"`{tool['code']}` **{prefix}{tool['title']}{suffix}** *{tool['tag']}*",
-                             query_params=tool_query_params(tool))
-            else:
-                st.markdown(item_html(tool), unsafe_allow_html=True)
+    groups = _sidebar_groups(tools)
+    archived = groups.pop("已归档")
+    parts = [_BRAND, _item_html(_OVERVIEW, active=current["is_overview"])]
+    for label, group in groups.items():
+        if group:
+            parts.append(_section_html(label))
+            parts.extend(_item_html(tool, active=_is_current(tool, current, {})) for tool in group)
+    if archived:
+        parts.append(f'<details class="custom-nav-archive"><summary>已归档 ({len(archived)})</summary>')
+        parts.extend(_item_html(tool) for tool in archived)
+        parts.append("</details>")
+    parts.append(_footer_html())
+    st.sidebar.markdown("".join(parts), unsafe_allow_html=True)
 
 
 @lru_cache(maxsize=1)
@@ -194,8 +287,18 @@ def apply_global_theme(*, include_sidebar: bool = True) -> None:
 def render_home_link(*, include_sidebar: bool = True) -> None:
     """Initialize a toolbox page before authentication, then render its home control."""
     apply_global_theme(include_sidebar=include_sidebar)
-    with st.container(key="home-link-fixed"):
-        if st.button("回到主页", icon="🏠", width="content"):
+    current = _current_page_meta(_load_homepage_tools())
+    crumbs = ["YaoYao"]
+    divider = '<span class="breadcrumb-divider" aria-hidden="true">/</span>'
+    if current["section"]:
+        crumbs.append(escape(current["section"]))
+    if current["title"]:
+        code = f'<span class="breadcrumb-code">{escape(current["code"])}</span> ' if current["code"] else ""
+        crumbs.append(f'{code}<span class="breadcrumb-title">{escape(current["title"])}</span>')
+    with st.container(key="home-link-fixed", horizontal=True, vertical_alignment="center"):
+        st.markdown(f'<div class="page-breadcrumb" aria-label="当前位置">{divider.join(crumbs)}</div>',
+                    unsafe_allow_html=True)
+        if st.button("回到主页", width="content"):
             st.switch_page("hello.py")
 
 

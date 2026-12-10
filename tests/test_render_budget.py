@@ -7,8 +7,8 @@ from unittest.mock import Mock
 from tests.test_page_cloud_refresh import page_session, submit_record
 
 
-# Leave approximately 20% headroom over the measured one-record renders.
-MARKDOWN_LIMIT = {"memo": 38_000, "budget": 35_000, "todo": 36_000}
+# Release acceptance ceilings for one-record renders.
+MARKDOWN_LIMIT = {"memo": 34_200, "budget": 31_500, "todo": 32_400}
 
 
 def test_read_only_reruns_stay_local_and_leave_data_untouched(page_session, monkeypatch):

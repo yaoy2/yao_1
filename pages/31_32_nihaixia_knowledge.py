@@ -58,7 +58,7 @@ def require_auth():
         clear_private_session()
     masthead()
     st.caption("使用工具箱统一访问密码进入展厅。")
-    with st.form("m32_login"):
+    with st.container(key="m32_login"), st.form("m32_login"):
         st.text_input("访问密码", type="password", key="m32_password")
         st.form_submit_button("进入知识库", type="primary", on_click=submit_access, args=(password, fingerprint))
     if st.session_state.get("m32_denied"):
