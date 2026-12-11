@@ -5,11 +5,11 @@ from urllib.parse import quote
 import streamlit as st
 
 from utils import home_theme, ui_theme
-if getattr(ui_theme, "UI_THEME_VERSION", 0) < 6:
+if getattr(ui_theme, "UI_THEME_VERSION", 0) < 7:
     ui_theme = importlib.reload(ui_theme)
 from utils.ui_theme import _streamlit_page_href as build_streamlit_page_href
 # Refresh legacy Cloud imports so stylesheet changes become visible immediately.
-if getattr(home_theme, "HOME_THEME_VERSION", 0) < 3:
+if getattr(home_theme, "HOME_THEME_VERSION", 0) < 4:
     home_theme = importlib.reload(home_theme)
 from utils.home_theme import apply_home_theme
 from utils.version import get_app_version

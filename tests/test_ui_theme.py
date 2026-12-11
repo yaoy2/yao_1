@@ -1,6 +1,7 @@
 """Theme integration checks without a server, accounts, or production writes."""
 
 import ast
+import os
 import re
 import tomllib
 from pathlib import Path
@@ -63,11 +64,28 @@ def test_independent_apps_use_the_theme_without_toolbox_navigation():
 def test_theme_is_emitted_on_each_rerun_while_css_reads_are_cached(monkeypatch):
     calls = []
     monkeypatch.setattr(ui_theme, "st", SimpleNamespace(markdown=lambda body, **kw: calls.append(body)))
+    ui_theme._read_theme_css.cache_clear()
     ui_theme.apply_global_theme(include_sidebar=False)
     ui_theme.apply_global_theme(include_sidebar=False)
     assert len(calls) == 2
     assert calls[0] == calls[1]
-    assert ui_theme.load_theme_css.cache_info().hits > 0
+    assert ui_theme._read_theme_css.cache_info().hits > 0
+
+
+def test_theme_css_refreshes_when_same_size_file_changes(tmp_path, monkeypatch):
+    (tmp_path / "theme_tokens.css").write_text(":root { --accent: red; }", encoding="utf-8")
+    path = tmp_path / "ui_theme.css"
+    path.write_text("body { color: red; }", encoding="utf-8")
+    monkeypatch.setattr(ui_theme, "__file__", str(tmp_path / "ui_theme.py"))
+    ui_theme._read_theme_css.cache_clear()
+    try:
+        assert ui_theme.load_theme_css() == ":root { --accent: red; }\nbody { color: red; }"
+        original_stat = path.stat()
+        path.write_text("body { color: tan; }", encoding="utf-8")
+        os.utime(path, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns + 1_000_000))
+        assert ui_theme.load_theme_css() == ":root { --accent: red; }\nbody { color: tan; }"
+    finally:
+        ui_theme._read_theme_css.cache_clear()
 
 
 def test_homepage_uses_same_shell_and_scopes_its_layout(monkeypatch):

@@ -12,7 +12,7 @@ from streamlit.runtime.scriptrunner import get_script_run_ctx
 from utils.version import version_badge_text
 
 
-UI_THEME_VERSION = 6
+UI_THEME_VERSION = 7
 ARCHIVE_PAGE = "pages/archived_modules.py"
 _OVERVIEW = {"section": "导航", "code": "索引", "title": "项目总览", "page": "pages/project_overview.py"}
 _PINNED_SIDEBAR_CODES = {"M15", "M14", "M08", "M06"}
@@ -262,13 +262,19 @@ def render_sidebar_nav() -> None:
 
 
 @lru_cache(maxsize=1)
+def _read_theme_css(file_keys):
+    return "\n".join(path.read_text(encoding="utf-8") for path, _, _ in file_keys)
+
+
 def load_theme_css() -> str:
-    """Read immutable bundled styles once per process, never cache UI rendering."""
+    """Cache bundled styles by file mtime and size so CSS edits apply without a restart."""
     directory = Path(__file__).parent
-    return "\n".join(
-        (directory / name).read_text(encoding="utf-8")
-        for name in ("theme_tokens.css", "ui_theme.css")
-    )
+    keys = []
+    for name in ("theme_tokens.css", "ui_theme.css"):
+        path = directory / name
+        stat = path.stat()
+        keys.append((path, stat.st_mtime_ns, stat.st_size))
+    return _read_theme_css(tuple(keys))
 
 
 def _inject_theme() -> None:

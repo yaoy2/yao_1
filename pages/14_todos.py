@@ -15,7 +15,7 @@ from utils import budget_auth, github_backup_sync, todo_db, ui_theme
 from utils.auth_gate import auth_gate_card
 from utils.todo_backup_validation import validate_todo_backup
 from utils.todo_calendar import render_calendar_html, shift_month
-if getattr(ui_theme, "UI_THEME_VERSION", 0) < 6:
+if getattr(ui_theme, "UI_THEME_VERSION", 0) < 7:
     ui_theme = importlib.reload(ui_theme)
 render_home_link = ui_theme.render_home_link
 

@@ -17,7 +17,7 @@ from utils import dingtalk_radar_session as radar_session, m14_dingtalk_bridge a
 from utils.auth_gate import auth_gate_card
 from utils.dingtalk_radar_session import get_radar_password
 
-if getattr(ui_theme, "UI_THEME_VERSION", 0) < 6:
+if getattr(ui_theme, "UI_THEME_VERSION", 0) < 7:
     ui_theme = importlib.reload(ui_theme)
 registered_page_paths = ui_theme.registered_page_paths
 render_home_link = ui_theme.render_home_link
