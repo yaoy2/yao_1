@@ -260,9 +260,17 @@ def test_registered_sidebar_groups_and_filter_render_flat_matches():
     ]
     (archived,) = app.sidebar.expander
     assert archived.label == "已归档 (11)" and not archived.proto.expanded
-    assert _sidebar_codes(archived) == ["M24", "M18", "M17", "M16", "M13", "M11", "M05", "M04", "M03", "M02", "M01"]
+    assert not _sidebar_codes(archived)
+    app.session_state["sidebar_archive"] = True
+    app.run()
+    assert _sidebar_codes(app.sidebar.expander[0]) == [
+        "M24", "M18", "M17", "M16", "M13", "M11", "M05", "M04", "M03", "M02", "M01",
+    ]
 
-    for query, expected in ((" m17 ", ["M17"]), ("教学评分工作台", ["M17"]), ("已停用", ["M17", "M16", "M11"])):
+    for query, expected in (
+        (" m17 ", ["M17"]), ("教学评分工作台", ["M17"]), ("已停用", ["M17", "M16", "M11"]),
+        ("m20  月报", ["M20"]), ("需密码 待办 M14", ["M14"]), ("已暂停", ["M28"]),
+    ):
         app.sidebar.text_input(key="sidebar_nav_filter").set_value(query).run()
         assert not app.exception
         assert not app.sidebar.expander
@@ -276,6 +284,15 @@ def test_registered_sidebar_groups_and_filter_render_flat_matches():
     app.switch_page("pages/project_overview.py").run()
     assert not app.exception
     assert not app.sidebar.text_input
+
+
+@pytest.mark.parametrize("page", ["pages/project_overview.py", "pages/22_23_docker_monitor.py"])
+def test_page_and_sidebar_share_one_catalog_read(page):
+    app = AppTest.from_file(str(ROOT / "hello.py"), default_timeout=10)
+    with patch.object(ui_theme, "_load_homepage_tools", wraps=_load_homepage_tools) as load:
+        app.switch_page(page).run()
+        assert not app.exception
+        load.assert_called_once_with()
 
 
 def test_registered_sidebar_opens_archive_and_marks_only_selected_entry():

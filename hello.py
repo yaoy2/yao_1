@@ -5,11 +5,12 @@ from urllib.parse import quote
 import streamlit as st
 
 from utils import home_theme, ui_theme
-if getattr(ui_theme, "UI_THEME_VERSION", 0) < 7:
+from utils.tool_catalog import PINNED_CODES, SECTION_LABELS, filter_projects, project_status, tool_order
+
+if getattr(ui_theme, "UI_THEME_VERSION", 0) < 8:
     ui_theme = importlib.reload(ui_theme)
-from utils.ui_theme import _streamlit_page_href as build_streamlit_page_href
 # Refresh legacy Cloud imports so stylesheet changes become visible immediately.
-if getattr(home_theme, "HOME_THEME_VERSION", 0) < 4:
+if getattr(home_theme, "HOME_THEME_VERSION", 0) < 5:
     home_theme = importlib.reload(home_theme)
 from utils.home_theme import apply_home_theme
 from utils.version import get_app_version
@@ -432,35 +433,9 @@ TOOLS = [
     },
 ]
 
-HOME_SECTIONS = {
-    "行政": "学院事务在这里归位。",
-    "教学": "评分相关的工作台。",
-    "个人": "给自己留的工具、笔记和视觉参考。",
-    "archived": "已经停用的项目，只作对照，不再启用。",
-}
-
-SECTION_DISPLAY = {
-    "行政": "行政",
-    "教学": "教学",
-    "个人": "个人",
-    "archived": "已归档",
-}
-
-def sort_tool_key(tool):
-    code = str(tool.get("code", "M0")).removeprefix("M")
-    try:
-        module_number = int(code)
-    except ValueError:
-        module_number = 0
-    return module_number
-
 
 def get_homepage_tools(tools):
-    return sorted(
-        tools,
-        key=lambda tool: (not bool(tool.get("blocked")), sort_tool_key(tool)),
-        reverse=True,
-    )
+    return sorted(tools, key=tool_order)
 
 
 def get_homepage_pages(tools, page_size=9):
@@ -472,25 +447,16 @@ def get_homepage_pages(tools, page_size=9):
     return pages or [[]]
 
 
-def tools_for_section(tools, section):
-    ordered_tools = get_homepage_tools(tools)
-    if section == "archived":
-        return [tool for tool in ordered_tools if tool.get("blocked")]
-    return [
-        tool
-        for tool in ordered_tools
-        if not tool.get("blocked") and tool.get("section") == section
-    ]
+def group_homepage_tools(tools):
+    groups = {section: [] for section in SECTION_LABELS}
+    for tool in get_homepage_tools(tools):
+        section = "archived" if tool.get("blocked") else tool["section"]
+        groups[section].append(tool)
+    return groups
 
 
 def build_section_href(section):
     return f"?section={quote(section)}"
-
-
-def build_tool_title_html(tool):
-    href = escape(ui_theme.tool_page_href(tool), quote=True)
-    title = escape(tool["title"])
-    return f'<a class="tool-title" href="{href}" target="_self">{title}</a>'
 
 
 def build_tool_status_icon_html(tool):
@@ -499,6 +465,8 @@ def build_tool_status_icon_html(tool):
             '<span class="tool-blocked" title="暂不开放" aria-label="已停用" role="img">'
             '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg></span>'
         )
+    if tool.get("paused"):
+        return '<span class="tool-paused">已暂停</span>'
     if tool.get("locked"):
         return (
             '<span class="tool-lock" title="需要密码访问" aria-label="需要密码访问" role="img">'
@@ -508,159 +476,134 @@ def build_tool_status_icon_html(tool):
     return ""
 
 
-def _flyout_html(section, tools):
-    items = tools_for_section(tools, section)
+def _flyout_html(items):
     if not items:
-        return '<p class="nav-flyout-empty">这一栏还没有模块</p>'
-    rows = []
-    for tool in items:
-        href = escape(ui_theme.tool_page_href(tool), quote=True)
-        rows.append(
-            f'<a href="{href}" target="_self">'
-            f'<span class="fly-code">{escape(tool["code"])}</span>'
-            f'{escape(tool["title"])}{build_tool_status_icon_html(tool)}'
-            "</a>"
-        )
-    return "".join(rows)
+        return '<p class="nav-flyout-empty">暂无开放模块</p>'
+    return "".join(
+        f'<a href="{escape(ui_theme.tool_page_href(tool))}" target="_self">'
+        f'<span class="fly-code">{escape(tool["code"])}</span>'
+        f'<span>{escape(tool["title"])}</span>{build_tool_status_icon_html(tool)}</a>'
+        for tool in items
+    )
 
 
-def build_nav_html(current_section, tools):
+def build_nav_html(current_section, groups):
     cats = ['<a class="nav-cat" href="project_overview" target="_self">总览</a>']
-    flyouts = []
-    for section, _copy in HOME_SECTIONS.items():
-        current = " current" if section == current_section else ""
-        label = SECTION_DISPLAY[section]
+    for section, items in groups.items():
+        active = ' aria-current="page"' if section == current_section else ""
+        label = escape(SECTION_LABELS[section])
         cats.append(
-            f'<a class="nav-cat{current}" data-section="{escape(section)}" '
-            f'href="{escape(build_section_href(section), quote=True)}" target="_self">{escape(label)}</a>'
-        )
-        flyouts.append(
-            f'<div class="nav-flyout fly-{escape(section)}">'
-            f'<div class="nav-flyout-inner">'
-            f'<div class="nav-flyout-kicker">探索 {escape(label)}</div>'
-            f'<div class="nav-flyout-list">{_flyout_html(section, tools)}</div>'
+            '<div class="nav-group">'
+            f'<a class="nav-cat" href="{build_section_href(section)}" target="_self"{active}>{label}</a>'
+            '<div class="nav-flyout">'
+            f'<div class="nav-flyout-list">{_flyout_html(items)}</div>'
             "</div></div>"
         )
     return (
-        '<header class="global-nav">'
-        '<div class="global-nav-inner">'
-        '<a class="brand" href="/" target="_self"><span class="brand-mark">Y</span>YaoYao\'s Space</a>'
-        f'<nav class="nav-links">{"".join(cats)}</nav>'
-        '<div class="nav-tools">'
-        '<a class="icon-btn" href="#modules" target="_self" aria-label="浏览模块">⌕</a>'
-        "</div></div>"
-        f'{"".join(flyouts)}'
-        "</header>"
+        '<header class="global-nav"><div class="global-nav-inner">'
+        '<a class="brand" href="./" target="_self"><span class="brand-mark">Y</span>YaoYao\'s Space</a>'
+        f'<nav class="nav-links" aria-label="模块分类">{"".join(cats)}</nav>'
+        '<a class="browse-link" href="#modules" target="_self">浏览模块 ↓</a>'
+        "</div></header>"
     )
 
 
-# 积木式网格：6 列，每行宽度不对称（4+2 / 3+3 / 2+4 循环），行行铺满，外框保持矩形
-BENTO_ROW_PATTERN = ((4, 2), (3, 3), (2, 4))
+def build_quick_links(by_code):
+    links = []
+    for code in PINNED_CODES:
+        tool = by_code.get(code)
+        if tool and project_status(tool) == "current":
+            links.append(
+                f'<a href="{escape(ui_theme.tool_page_href(tool))}" target="_self">'
+                f'<span class="quick-code">{code}</span>{escape(tool["title"])}'
+                f'{build_tool_status_icon_html(tool)}</a>'
+            )
+    return f'<nav class="quick-links" aria-label="置顶常用">{"".join(links)}</nav>'
 
 
-def bento_spans(count, columns=6):
-    spans = []
-    remaining = count
-    row_index = 0
-    while remaining > 0:
-        row = BENTO_ROW_PATTERN[row_index % len(BENTO_ROW_PATTERN)]
-        if remaining >= len(row):
-            spans.extend(row)
-            remaining -= len(row)
-        else:
-            spans.append(columns)
-            remaining = 0
-        row_index += 1
-    return spans
-
-
-def build_store_html(current_section, tools):
-    section_tools = tools_for_section(tools, current_section)
-    title = SECTION_DISPLAY.get(current_section, current_section)
-    copy = HOME_SECTIONS.get(current_section, "")
-    spans = bento_spans(len(section_tools))
+def build_store_html(tools):
     cards = []
-    for tool, span in zip(section_tools, spans):
-        href = escape(ui_theme.tool_page_href(tool), quote=True)
-        blocked = " is-blocked" if tool.get("blocked") else ""
-        status = ""
-        if tool.get("blocked"):
-            status = '<span class="status">暂不开放</span>'
-        elif tool.get("locked"):
-            status = '<span class="status">需要密码</span>'
+    for tool in tools:
+        code = escape(tool["code"])
+        state = project_status(tool)
+        action = "打开" if state == "current" else "查看说明"
         cards.append(
-            f'<article class="store-card span-{span}{blocked}" id="module-{escape(tool["code"])}">'
-            f'<div class="store-meta"><span class="store-code">{escape(tool["code"])}</span>{status}</div>'
-            f"<h3>{build_tool_title_html(tool)}{build_tool_status_icon_html(tool)}</h3>"
-            f"<p>{escape(tool['desc'])}</p>"
-            f'<a class="text-link" href="{href}" target="_self">'
-            f'{"查看说明" if tool.get("blocked") else "打开"}</a>'
-            "</article>"
+            f'<article class="store-card is-{state}" id="module-{code}">'
+            f'<a class="card-link" href="{escape(ui_theme.tool_page_href(tool))}" target="_self">'
+            f'<div class="store-meta"><span class="store-code">{code}</span>'
+            f'<h3>{escape(tool["title"])}</h3>{build_tool_status_icon_html(tool)}'
+            f'<span class="card-action">{action} <span aria-hidden="true">→</span></span></div>'
+            f'<p>{escape(tool["desc"])}</p></a></article>'
         )
-    body = "".join(cards) or '<div class="empty">没有匹配的模块</div>'
-    return (
-        f'<section class="store" id="modules">'
-        f'<div class="store-lock"><div class="store-head"><div>'
-        f"<h2>{escape(title)}</h2>"
-        f'<p>{escape(copy)} · {len(section_tools)} 个模块</p>'
-        f"</div></div>"
-        f'<div class="card-grid">{body}</div>'
-        "</div></section>"
-    )
+    return f'<div class="card-grid">{"".join(cards)}</div>'
 
 
 def resolve_home_section(raw_value):
     if isinstance(raw_value, list):
-        raw_value = raw_value[0] if raw_value else "行政"
-    section = str(raw_value or "行政")
-    if section not in HOME_SECTIONS:
-        return "行政"
-    return section
+        raw_value = raw_value[0] if raw_value else None
+    return raw_value if raw_value in SECTION_LABELS else "行政"
+
+
+@st.fragment
+def render_catalog(section, section_tools):
+    heading, search = st.columns([1, 1], vertical_alignment="center", gap="small")
+    query = search.text_input(
+        "搜索全部模块", key="home_search", label_visibility="collapsed", icon=":material/search:",
+        placeholder="搜索全部模块，如 M20 月报、待办",
+    ).strip()
+    items = filter_projects(TOOLS, query) if query else section_tools
+    title = "搜索结果" if query else SECTION_LABELS[section]
+    heading.markdown(
+        f'<h2 class="store-head" id="modules">{escape(title)}<span>{len(items)} 个模块</span></h2>',
+        unsafe_allow_html=True,
+    )
+    if items:
+        st.markdown(build_store_html(items), unsafe_allow_html=True)
+    elif query:
+        st.info("没有匹配的模块。试试更短的关键词，或清空搜索框返回当前分类。")
+    else:
+        st.markdown(
+            '<div class="empty">当前分类暂无开放模块。'
+            f'<a href="{build_section_href("archived")}" target="_self">查看已归档模块 →</a></div>',
+            unsafe_allow_html=True,
+        )
 
 
 def render_home():
-    st.set_page_config(
-        page_title="YaoYao's Space",
-        page_icon="⚡",
-        layout="wide",
-    )
-
+    st.set_page_config(page_title="YaoYao's Space", page_icon="⚡", layout="wide")
     apply_home_theme()
-
-    current_section = resolve_home_section(st.query_params.get("section", "行政"))
-    display_title = SECTION_DISPLAY.get(current_section, current_section)
-
+    section = resolve_home_section(st.query_params.get("section"))
+    groups = group_homepage_tools(TOOLS)
+    by_code = {tool["code"]: tool for tool in TOOLS}
+    with st.container(key="home-nav", gap=None):
+        st.markdown(f'<div class="apple-home">{build_nav_html(section, groups)}</div>', unsafe_allow_html=True)
     st.markdown(
         f"""
-    <div class="apple-home">
-      {build_nav_html(current_section, TOOLS)}
-      <div class="sub-nav">
-        <div class="sub-nav-inner store-lock">
-          <div class="sub-title">{escape(display_title)}</div>
-          <div class="sub-actions">
-            <a href="#modules" target="_self">浏览模块</a>
-            <span class="sub-divider sub-divider-browse" aria-hidden="true">·</span>
-            <a class="sub-newspaper" href="{escape(build_streamlit_page_href('pages/27_28_newspaper.py'), quote=True)}" target="_self">Newspaper</a>
-            <span class="sub-divider" aria-hidden="true">·</span>
-            <a class="pill pill-primary pill-sm" href="#modules" target="_self">进入工作台</a>
-          </div>
-        </div>
-      </div>
-      <main>
-        <section class="product-tile product-tile-light">
-          <div class="text-lock">
-            <div class="eyebrow">Yao · Campus · AI Operations</div>
-            <h1>学院行政智能中枢</h1>
-            <p class="lead lead-playful">Don't worry. Be happy.</p>
-          </div>
+        <section class="product-tile">
+          <div class="eyebrow">Yao · Campus · AI Operations</div>
+          <h1>学院行政智能中枢</h1>
+          <p class="lead-playful">Don't worry. Be happy.</p>
+          {build_quick_links(by_code)}
         </section>
-        {build_store_html(current_section, TOOLS)}
-        <section class="quote quote-strip">
+        """,
+        unsafe_allow_html=True,
+    )
+    with st.container(key="home-catalog", gap="small"):
+        render_catalog(section, groups[section])
+
+    newspaper = by_code.get("M28")
+    newspaper_link = ""
+    if newspaper:
+        newspaper_link = (
+            f'<a href="{escape(ui_theme.tool_page_href(newspaper))}" target="_self">'
+            f'{escape(newspaper["title"])} {build_tool_status_icon_html(newspaper)}</a>'
+        )
+    st.markdown(
+        f"""
+        <section class="quote-strip">
           <h2>前方没有胜利，挺住意味一切</h2>
-          <span class="fine">YaoYao's Space · v{escape(get_app_version())}</span>
+          <div class="fine">YaoYao's Space · v{escape(get_app_version())} {newspaper_link}</div>
         </section>
-      </main>
-    </div>
         """,
         unsafe_allow_html=True,
     )

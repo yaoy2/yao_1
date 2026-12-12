@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from utils.styles import load_css
 from utils.ui_theme import render_home_link
 
 
@@ -13,181 +14,59 @@ st.set_page_config(
     layout="wide",
 )
 render_home_link()
-
+st.markdown(f"<style>{load_css('showcase.css')}</style>", unsafe_allow_html=True)
 st.markdown(
     """
-    <style>
-        .m22-shell {
-            color: var(--colors-ink);
-            background: var(--colors-canvas);
-        }
-        .m22-hero {
-            padding: 1.1rem 1.2rem;
-            margin-bottom: .85rem;
-            border: 1px solid var(--colors-hairline);
-            border-radius: var(--rounded-lg);
-            background: var(--colors-canvas);
-        }
-        .m22-kicker {
-            color: var(--colors-primary);
-            font-size: .76rem;
-            font-weight: 600;
-            letter-spacing: .08em;
-            text-transform: uppercase;
-        }
-        .m22-hero h1 {
-            margin: .28rem 0 .35rem;
-            color: var(--colors-ink);
-            font-size: clamp(1.55rem, 3vw, 2.15rem);
-        }
-        .m22-hero p {
-            max-width: 880px;
-            margin: 0;
-            color: var(--colors-ink-muted-48);
-            line-height: 1.65;
-        }
-        .m22-badges {
-            display: flex;
-            flex-wrap: wrap;
-            gap: .38rem;
-            margin-top: .75rem;
-        }
-        .m22-badge {
-            padding: .2rem .55rem;
-            border: 1px solid var(--colors-hairline);
-            border-radius: 999px;
-            color: var(--colors-primary);
-            background: var(--colors-canvas);
-            font-size: .75rem;
-            font-weight: 600;
-        }
-        .m22-section-title {
-            margin: 1.05rem 0 .55rem;
-            color: var(--colors-ink);
-            font-size: 1.04rem;
-            font-weight: 600;
-        }
-        .m22-grid {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: .65rem;
-        }
-        .m22-card {
-            padding: .8rem .85rem;
-            border: 1px solid var(--colors-hairline);
-            border-radius: var(--rounded-lg);
-            background: var(--colors-canvas);
-        }
-        .m22-card.sol, .m22-card.luna, .m22-card.gpt { border-top: 3px solid var(--colors-primary); }
-        .m22-card small {
-            color: var(--colors-ink-muted-48);
-            font-size: .7rem;
-            font-weight: 600;
-            letter-spacing: .05em;
-        }
-        .m22-card h3 {
-            margin: .25rem 0 .38rem;
-            color: var(--colors-ink);
-            font-size: 1rem;
-        }
-        .m22-card p {
-            margin: 0;
-            color: var(--colors-ink-muted-48);
-            font-size: .86rem;
-            line-height: 1.55;
-        }
-        .m22-routes {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: .65rem;
-        }
-        .m22-limit {
-            display: grid;
-            grid-template-columns: 1.05fr 1fr;
-            gap: .65rem;
-            margin-top: .65rem;
-        }
-        .m22-note {
-            padding: .78rem .85rem;
-            border: 1px solid var(--colors-hairline);
-            border-radius: var(--rounded-lg);
-            background: var(--colors-canvas);
-            color: var(--colors-ink-muted-48);
-            font-size: .84rem;
-            line-height: 1.58;
-        }
-        .m22-note strong, .m22-hero strong { color: var(--colors-ink); }
-        .m22-shell code {
-            padding: .08em .3em;
-            border-radius: 4px;
-            color: var(--colors-primary);
-            background: var(--colors-canvas-parchment);
-        }
-        .m22-public {
-            margin-top: .8rem;
-            padding: .82rem .9rem;
-            border: 1px solid var(--colors-hairline);
-            border-radius: var(--rounded-lg);
-            background: var(--colors-canvas);
-            color: var(--colors-ink-muted-48);
-            line-height: 1.58;
-        }
-        .m22-public strong { color: var(--colors-ink); }
-        .m22-public a { color: var(--colors-primary); }
-        @media (max-width: 850px) {
-            .m22-grid, .m22-routes, .m22-limit { grid-template-columns: 1fr; }
-        }
-        </style>
-    <div class="m22-shell">
-      <section class="m22-hero">
-        <div class="m22-kicker">M22 · PUBLIC SKILL SHOWCASE · 2026-09-06 更新</div>
+    <div class="showcase">
+      <section class="showcase-intro">
+        <div class="showcase-kicker">M22 · PUBLIC SKILL SHOWCASE · 2026-09-06 更新</div>
         <h1>🧭 Planner-Executor</h1>
         <p>从固定串联转向按任务分工：小改由主 Agent 直接完成，明确且执行量大的工作交给 Luna 或 Grok，强模型集中解决关键不确定性。目标是降低<strong>完成合格任务的总成本</strong>；总 token 不保证减少。</p>
-        <div class="m22-badges">
-          <span class="m22-badge">GPT / Luna</span>
-          <span class="m22-badge">Codex / Grok</span>
-          <span class="m22-badge">按任务选路</span>
-          <span class="m22-badge">计入交接与返工</span>
-          <span class="m22-badge">展示页只读</span>
+        <div class="showcase-tags">
+          <span>GPT / Luna</span>
+          <span>Codex / Grok</span>
+          <span>按任务选路</span>
+          <span>计入交接与返工</span>
+          <span>展示页只读</span>
         </div>
       </section>
 
-      <div class="m22-section-title">开放选型时，先判断分工是否值得</div>
-      <section class="m22-grid">
-        <article class="m22-card sol">
+      <h2 class="showcase-section">开放选型时，先判断分工是否值得</h2>
+      <section class="showcase-grid">
+        <article>
           <small>SMALL CHANGE · DIRECT</small>
           <h3>小改，直接完成</h3>
           <p>目标明确、范围小，主 Agent 就地修改并做相称检查。为少量工作安排多轮调查和交接，可能比执行本身更贵。</p>
         </article>
-        <article class="m22-card luna">
+        <article>
           <small>LUNA / GROK · EXECUTE</small>
           <h3>执行量大，明确委派</h3>
           <p>需求清楚、执行量足以覆盖交接成本时，交给 Luna 或 Grok。主控给出目标、范围、约束和通过条件，不先通读完整调用链、逐行设计实现再交接。</p>
         </article>
-        <article class="m22-card gpt">
+        <article>
           <small>STRONG MODEL · RESOLVE</small>
           <h3>关键不确定性，再升级</h3>
           <p>架构取舍、难定位的问题或重要审查需要更强判断时，集中解决具体疑点。非必要不额外安排网页规划或网页审查。</p>
         </article>
       </section>
 
-      <div class="m22-section-title">两条协作路线，服从用户明确指令</div>
-      <section class="m22-routes">
-        <article class="m22-card luna">
+      <h2 class="showcase-section">两条协作路线，服从用户明确指令</h2>
+      <section class="showcase-grid pair">
+        <article>
           <small>GPT / LUNA</small>
           <h3>精简交接 → Luna 执行 → 相称验收</h3>
           <p>说“用 Luna 执行”即可走执行路线；需要网页规划或用户明确要求时，再由 GPT 网页处理规划。明确指定模型、网页或“仅规划”时按该指令执行；仅规划到方案为止。</p>
         </article>
-        <article class="m22-card gpt">
+        <article>
           <small>CODEX / GROK</small>
           <h3>具体方案获批 → Grok 执行 → Codex 验收</h3>
           <p>说“用 Grok 执行”，由 Codex 定向，Grok CLI 实施。Grok 的方案、修改范围和测试命令审批保留；完成后返回摘要与可检查证据，必要时做有边界的修复。</p>
         </article>
       </section>
 
-      <section class="m22-limit">
-        <div class="m22-note"><strong>成本记完整</strong><br>主控 + 交接 + 执行 + 返工 + 验收都计入。模型单价、缓存、等待和修复都会影响结果；不能只看执行者 token 或一次 CLI 报价。</div>
-        <div class="m22-note"><strong>技能怎样触发</strong><br><code>$gpt-planner-luna-executor</code> 或“让 GPT 去做”用于 GPT/Luna 协作；<code>$codex-grok-builder</code> 用于 Grok 编码。普通任务不会自动把项目材料发往网页。</div>
+      <section class="showcase-grid pair">
+        <div class="showcase-note"><strong>成本记完整</strong><br>主控 + 交接 + 执行 + 返工 + 验收都计入。模型单价、缓存、等待和修复都会影响结果；不能只看执行者 token 或一次 CLI 报价。</div>
+        <div class="showcase-note"><strong>技能怎样触发</strong><br><code>$gpt-planner-luna-executor</code> 或“让 GPT 去做”用于 GPT/Luna 协作；<code>$codex-grok-builder</code> 用于 Grok 编码。普通任务不会自动把项目材料发往网页。</div>
       </section>
     </div>
     """,
@@ -261,7 +140,7 @@ with st.expander("展开历史流程与本次修正（只读）"):
 
 st.markdown(
     """
-    <div class="m22-shell"><div class="m22-public">
+    <div class="showcase"><div class="showcase-note">
       <strong>公开源码与迁移入口</strong><br>
       <a href="https://github.com/yaoy2/yao_1/tree/main/gpt-planner-luna-executor" target="_blank" rel="noopener noreferrer">GPT/Luna 协作 Skill ↗</a>
       &nbsp; · &nbsp;

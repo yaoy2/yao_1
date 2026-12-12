@@ -79,6 +79,9 @@ def test_sidebar_uses_native_links_to_enter_archive_and_anchors_within_it():
     app = AppTest.from_file(str(ROOT / "hello.py"))
     app.switch_page("pages/project_overview.py").run()
     assert not app.exception
+    assert not app.sidebar.expander[0].get("page_link")
+    app.session_state["sidebar_archive"] = True
+    app.run()
     links = [link.proto for link in app.sidebar.get("page_link") if link.proto.page == "archived_modules"]
     assert {link.query_string for link in links} == {f"m={code}" for code in CODES}
     assert all(link.page_script_hash and not link.external for link in links)

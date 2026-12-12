@@ -70,6 +70,7 @@ class DockerMonitorShowcaseTest(unittest.TestCase):
                 {
                     "st.set_page_config",
                     "render_home_link",
+                    "load_css",
                     "st.markdown",
                     "st.title",
                     "st.expander",

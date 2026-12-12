@@ -1,12 +1,15 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
 from utils.awesome_design_md import (
     REPOSITORY_ROOT,
     discover_designs,
+    filter_designs,
     heading_names,
     split_frontmatter,
 )
@@ -49,6 +52,29 @@ class AwesomeDesignMdTest(unittest.TestCase):
             items = discover_designs(root)
             self.assertEqual(["valid"], [item["slug"] for item in items])
 
+    def test_cache_refreshes_only_changed_files_and_preserves_independent_records(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            for slug in ("first", "second"):
+                folder = root / "design-md" / slug
+                folder.mkdir(parents=True)
+                (folder / "DESIGN.md").write_text("---\nname: Red\n---\n", encoding="utf-8")
+            with patch.object(Path, "read_text", autospec=True, side_effect=Path.read_text) as read:
+                items = discover_designs(root)
+                items[0]["title"] = "Changed by caller"
+                self.assertEqual("Red", discover_designs(root)[0]["title"])
+                self.assertEqual(2, read.call_count)
+                first = items[0]["design_path"]
+                initial = first.stat()
+                first.write_text("---\nname: Tan\n---\n", encoding="utf-8")
+                os.utime(first, ns=(initial.st_atime_ns, initial.st_mtime_ns + 1_000_000))
+                (first.parent / "README.md").touch()
+                updated = discover_designs(root)
+                self.assertEqual(3, read.call_count)
+                self.assertEqual(["Tan", "Red"], [item["title"] for item in updated])
+                self.assertTrue(updated[0]["readme_path"].exists())
+                self.assertEqual(["first"], list(filter_designs(updated, " FIRST  tan ")))
+
     def test_m21_page_renders_the_bundled_catalog_without_a_machine_path(self):
         app = AppTest.from_file(str(PAGE), default_timeout=10)
         app.run()
@@ -60,6 +86,13 @@ class AwesomeDesignMdTest(unittest.TestCase):
         self.assertIn("仓库来源：assets/awesome-design-md/design-md/", captions)
         self.assertIn("/DESIGN.md", captions)
         self.assertNotIn(str(ROOT), captions)
+        app.text_input[0].set_value("no-such-design-xyz").run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.selectbox)
+        self.assertTrue(app.info)
+        app.text_input[0].set_value("Apple").run()
+        self.assertFalse(app.exception)
+        self.assertIn("apple", app.selectbox[0].value)
 
 
 if __name__ == "__main__":

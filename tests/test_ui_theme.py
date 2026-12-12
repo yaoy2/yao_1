@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from utils import home_theme, ui_theme
+from utils import home_theme, styles, ui_theme
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,20 +64,20 @@ def test_independent_apps_use_the_theme_without_toolbox_navigation():
 def test_theme_is_emitted_on_each_rerun_while_css_reads_are_cached(monkeypatch):
     calls = []
     monkeypatch.setattr(ui_theme, "st", SimpleNamespace(markdown=lambda body, **kw: calls.append(body)))
-    ui_theme._read_theme_css.cache_clear()
+    styles._read_theme_css.cache_clear()
     ui_theme.apply_global_theme(include_sidebar=False)
     ui_theme.apply_global_theme(include_sidebar=False)
     assert len(calls) == 2
     assert calls[0] == calls[1]
-    assert ui_theme._read_theme_css.cache_info().hits > 0
+    assert styles._read_theme_css.cache_info().hits > 0
 
 
 def test_theme_css_refreshes_when_same_size_file_changes(tmp_path, monkeypatch):
     (tmp_path / "theme_tokens.css").write_text(":root { --accent: red; }", encoding="utf-8")
     path = tmp_path / "ui_theme.css"
     path.write_text("body { color: red; }", encoding="utf-8")
-    monkeypatch.setattr(ui_theme, "__file__", str(tmp_path / "ui_theme.py"))
-    ui_theme._read_theme_css.cache_clear()
+    monkeypatch.setattr(styles, "__file__", str(tmp_path / "styles.py"))
+    styles._read_theme_css.cache_clear()
     try:
         assert ui_theme.load_theme_css() == ":root { --accent: red; }\nbody { color: red; }"
         original_stat = path.stat()
@@ -85,7 +85,7 @@ def test_theme_css_refreshes_when_same_size_file_changes(tmp_path, monkeypatch):
         os.utime(path, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns + 1_000_000))
         assert ui_theme.load_theme_css() == ":root { --accent: red; }\nbody { color: tan; }"
     finally:
-        ui_theme._read_theme_css.cache_clear()
+        styles._read_theme_css.cache_clear()
 
 
 def test_homepage_uses_same_shell_and_scopes_its_layout(monkeypatch):
@@ -94,12 +94,25 @@ def test_homepage_uses_same_shell_and_scopes_its_layout(monkeypatch):
     home_theme.apply_home_theme()
     assert ui_theme.load_theme_css() in calls[0]
     css_path = Path(home_theme.__file__).with_name("home_theme.css")
-    css_stat = css_path.stat()
-    css = home_theme._home_css(css_path, css_stat.st_mtime_ns, css_stat.st_size)
+    css = css_path.read_text(encoding="utf-8")
+    assert css in calls[0]
     for selector in re.findall(r"([^{}]+)\{", css):
         if selector.strip().startswith("@"):
             continue
         assert all(part.strip().startswith("body:has(.apple-home)") for part in selector.split(","))
+
+
+def test_home_and_overview_styles_cache_separately_and_pick_up_edits(tmp_path, monkeypatch):
+    monkeypatch.setattr(styles, "__file__", str(tmp_path / "styles.py"))
+    for name in ("theme_tokens.css", "ui_theme.css", "home_theme.css", "project_overview.css"):
+        (tmp_path / name).write_text(name, encoding="utf-8")
+    initial = ui_theme.load_theme_css("home_theme.css")
+    assert "home_theme.css" in initial
+    assert styles.load_css("project_overview.css") == "project_overview.css"
+    assert "home_theme.css" not in ui_theme.load_theme_css()
+    assert ui_theme.load_theme_css("home_theme.css") == initial
+    (tmp_path / "home_theme.css").write_text("updated", encoding="utf-8")
+    assert ui_theme.load_theme_css("home_theme.css").endswith("updated")
 
 
 def test_navigation_keeps_one_sidebar_and_no_legacy_dark_skin():
@@ -116,7 +129,9 @@ def test_navigation_keeps_one_sidebar_and_no_legacy_dark_skin():
         if target == "hello.py":
             assert not links and not app.sidebar.markdown
         else:
-            assert len(links) >= 35
+            active_count = sum(not tool.get("blocked") for tool in ui_theme._load_homepage_tools())
+            assert len(links) == active_count + 1  # Includes the project overview
+            assert not app.sidebar.expander[0].get("page_link")
             assert sum("YaoYao 工具箱" in item.value for item in app.sidebar.markdown) == 1
             assert any(link.proto.page == "project_overview" and link.proto.page_script_hash for link in links)
 

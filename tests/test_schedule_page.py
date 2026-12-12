@@ -10,9 +10,9 @@ from unittest.mock import Mock
 from bs4 import BeautifulSoup
 from streamlit.testing.v1 import AppTest
 
-from tests.test_home_page import load_homepage_bits
 from utils import github_backup_sync
 from utils.schedule_docx import is_physical_education
+from utils.ui_theme import _load_homepage_tools
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,6 +87,28 @@ def load_schedule_functions():
     return namespace
 
 
+def test_council_filter_handles_missing_roster_and_late_joint_lessons(tmp_path):
+    page = load_schedule_functions()
+    roster = tmp_path / "council_members.json"
+    page["COUNCIL_MEMBERS_PATH"] = roster
+    joint = {"teachers": ["示例甲", "示例乙"], "weekday": "星期一", "start_period": 13, "end_period": 14}
+    other = dict(joint, teachers=["示例甲"])
+    assert page["load_council_members"]() == set()
+    assert not page["record_matches_filter"](joint, "院务会")
+
+    roster.write_text(json.dumps({"members": ["示例乙"]}), encoding="utf-8")
+    assert page["load_council_members"]() == {"示例乙"}
+    grid = page["build_period_grid"]([joint, other], "院务会")
+    assert grid["星期一"][13] == grid["星期一"][14] == [joint]
+    assert page["build_period_grid"]([joint, other], "全部教师")["星期一"][14] == [joint, other]
+
+
+def test_existing_m06_entry_is_updated_without_adding_another_module():
+    entry, = [tool for tool in _load_homepage_tools() if tool["code"] == "M06"]
+    assert entry["title"] == "课表查询-2026-2027-1"
+    assert entry["page"] == "pages/07_6_schedule.py"
+
+
 @unittest.skipUnless((ROOT / "data" / "schedule_cache.json").exists(), "课表数据在私有数据仓库，本地未同步")
 class SchedulePageTest(unittest.TestCase):
     def setUp(self):
@@ -122,10 +144,14 @@ class SchedulePageTest(unittest.TestCase):
         self.assertEqual(("熊亮宇", "星期三", 1, 2), (completed[0]["teacher_label"], completed[0]["weekday"], completed[0]["start_period"], completed[0]["end_period"]))
         self.assertIn("最新表未列节次", self.page["_card_html"](completed[0]))
 
+    @unittest.skipUnless((ROOT / "data" / "council_members.json").is_file(), "本地未同步私有院务会名单")
     def test_council_members_come_from_private_data_file(self):
         members = self.page["load_council_members"]()
         self.assertIn("郭洋", members)
         self.assertNotIn("李娇阳", members)
+        council = [r for r in self.records if self.page["record_matches_filter"](r, "院务会", members)]
+        self.assertTrue(council)
+        self.assertTrue(all(set(r["teachers"]) & members for r in council))
         self.page["_load_cache"] = lambda path: None
         self.assertEqual(set(), self.page["load_council_members"]())
 
@@ -133,7 +159,7 @@ class SchedulePageTest(unittest.TestCase):
         self.page["_load_cache"] = lambda path: [{"term": "2025-2026-2"}, {"course": "旧课表"}]
         self.assertEqual([], self.page["load_schedule_records"]())
 
-    def test_teacher_and_council_filters_keep_late_lessons(self):
+    def test_teacher_filters_keep_late_lessons(self):
         grid = self.page["build_period_grid"](self.records, "全部教师")
         for record in self.records:
             for period in range(record["start_period"], record["end_period"] + 1):
@@ -141,9 +167,6 @@ class SchedulePageTest(unittest.TestCase):
         self.assertTrue(any(grid[day][14] for day in self.page["WEEKDAYS"]))
         teacher_grid = self.page["build_period_grid"](self.records, "高静")
         self.assertTrue(all("高静" in r["teachers"] for day in teacher_grid.values() for items in day.values() for r in items))
-        council = [r for r in self.records if self.page["record_matches_filter"](r, "院务会")]
-        self.assertTrue(council)
-        self.assertTrue(all(set(r["teachers"]) & self.page["load_council_members"]() for r in council))
 
     def test_grid_keeps_m06_layout_and_separate_week_room_details(self):
         first = dict(self.records[0], teachers=["示例教师"], teacher_label="示例教师", course="同一课程", weekday="星期四", start_period=6, end_period=8, week_text="1-8周", classroom="F3102", class_group="第一班")
@@ -168,12 +191,6 @@ class SchedulePageTest(unittest.TestCase):
         self.assertNotIn("<script>", card)
         self.assertIn("&lt;script&gt;", card)
         self.assertIn("原表信息已省略", card)
-
-    def test_existing_m06_entry_is_updated_without_adding_another_module(self):
-        _source, namespace = load_homepage_bits()
-        entry = next(tool for tool in namespace["TOOLS"] if tool["code"] == "M06")
-        self.assertEqual("课表查询-2026-2027-1", entry["title"])
-        self.assertEqual("pages/07_6_schedule.py", entry["page"])
 
 
 if __name__ == "__main__":

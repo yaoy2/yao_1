@@ -2,15 +2,14 @@
 
 from collections import Counter
 import importlib
-from pathlib import Path
 
 import streamlit as st
 
 from utils import project_overview, ui_theme
 
-if getattr(ui_theme, "UI_THEME_VERSION", 0) < 7:
+if getattr(ui_theme, "UI_THEME_VERSION", 0) < 8:
     ui_theme = importlib.reload(ui_theme)
-if getattr(project_overview, "PROJECT_OVERVIEW_VERSION", 0) < 5:
+if getattr(project_overview, "PROJECT_OVERVIEW_VERSION", 0) < 6:
     project_overview = importlib.reload(project_overview)
 
 from utils.project_overview import (
@@ -22,19 +21,45 @@ from utils.project_overview import (
     project_status,
     render_project_rows,
 )
-from utils.ui_theme import _load_homepage_tools, render_home_link
+from utils.styles import load_css
+from utils.ui_theme import _load_homepage_tools, registered_page_paths, render_home_link
 from utils.version import get_app_version
 
 
-st.set_page_config(page_title="项目总览 · YaoYao", page_icon="🗂️", layout="wide")
-render_home_link()
+@st.fragment
+def render_catalog(tools):
+    search_col, section_col, status_col = st.columns([3, 1, 1])
+    query = search_col.text_input("搜索项目", icon=":material/search:", placeholder="输入编号、项目名或用途，如 M20 月报")
+    section = section_col.selectbox(
+        "分类", ["all", *SECTION_LABELS], format_func=lambda value: SECTION_LABELS.get(value, "全部分类")
+    )
+    status = status_col.selectbox(
+        "状态", ["all", *STATUS_LABELS], format_func=lambda value: STATUS_LABELS.get(value, "全部状态")
+    )
+    selected = filter_projects(tools, query, section, status)
+    if not selected:
+        st.info("没有匹配的项目，可以缩短关键词或切换分类、状态。")
+        return
+    registered = registered_page_paths()
+    if section != "all" or status != "all" or query.strip():
+        st.caption(f"找到 {len(selected)} 个入口")
+        render_project_rows(selected, registered=registered)
+        return
+    current = [tool for tool in selected if not tool.get("blocked")]
+    archived = [tool for tool in selected if tool.get("blocked")]
+    render_project_rows(current, registered=registered)
+    if archived:
+        archive = st.expander(f"已归档的 {len(archived)} 个入口", key="overview_archive", on_change="rerun")
+        if archive.open:
+            with archive:
+                render_project_rows(archived, key="overview-page-links-archived", registered=registered)
 
-css_path = Path(__file__).resolve().parents[1] / "utils" / "project_overview.css"
-st.markdown(f"<style>{css_path.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
-st.title("项目总览")
-st.caption("先看用途和状态，再进入需要的项目。这里整理工具箱公开展示的功能介绍与简要更新。")
 
 tools = _load_homepage_tools()
+st.set_page_config(page_title="项目总览 · YaoYao", page_icon="🗂️", layout="wide")
+render_home_link(tools=tools)
+st.markdown(f"<style>{load_css('project_overview.css')}</style>", unsafe_allow_html=True)
+st.title("项目总览")
 if not tools:
     st.warning("项目清单暂时无法读取，请稍后重试。")
     st.stop()
@@ -50,27 +75,7 @@ st.markdown(
 
 projects_tab, updates_tab = st.tabs(["项目清单", "简要更新"])
 with projects_tab:
-    search_col, section_col, status_col = st.columns([3, 1, 1])
-    query = search_col.text_input("搜索项目", placeholder="项目名、编号或用途，如 M20、月报、通知")
-    section = section_col.selectbox(
-        "分类", ["all", *SECTION_LABELS], format_func=lambda value: SECTION_LABELS.get(value, "全部分类")
-    )
-    status = status_col.selectbox(
-        "状态", ["all", *STATUS_LABELS], format_func=lambda value: STATUS_LABELS.get(value, "全部状态")
-    )
-    selected = filter_projects(tools, query, section, status)
-    st.caption(f"找到 {len(selected)} 个入口。部分项目提供说明或需要本机组件，具体条件见项目介绍。")
-    if not selected:
-        st.info("没有匹配的项目，可以缩短关键词或切换分类、状态。")
-    elif section == "all" and status == "all" and not query.strip():
-        current = [tool for tool in selected if project_status(tool) != "archived"]
-        archived = [tool for tool in selected if project_status(tool) == "archived"]
-        render_project_rows(current)
-        if archived:
-            with st.expander(f"已归档的 {len(archived)} 个入口"):
-                render_project_rows(archived, key="overview-page-links-archived")
-    else:
-        render_project_rows(selected)
+    render_catalog(tools)
 
 with updates_tab:
     try:

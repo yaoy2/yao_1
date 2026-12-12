@@ -80,6 +80,11 @@ def test_overview_page_filters_offline_and_exposes_navigation(monkeypatch):
     monkeypatch.setattr("requests.sessions.Session.request", no_network)
     app = AppTest.from_file(str(ROOT / "pages/project_overview.py"), default_timeout=10).run()
     assert not app.exception
+    assert _rows(app).count('<article class="overview-row">') == sum(
+        not tool.get("blocked") for tool in _load_homepage_tools()
+    )
+    app.session_state["overview_archive"] = True
+    app.run()
     assert _rows(app).count('<article class="overview-row">') == len(_load_homepage_tools())
     assert 'href="project_overview"' in app.sidebar.markdown[0].value
     assert not app.get("page_link")
@@ -101,7 +106,11 @@ def test_overview_uses_native_links_when_the_target_is_registered():
     app = AppTest.from_file(str(ROOT / "hello.py"), default_timeout=10)
     app.switch_page("pages/project_overview.py").run()
     assert not app.exception
-    assert len(app.main.get("page_link")) >= 35
+    assert len(app.main.get("page_link")) == sum(not tool.get("blocked") for tool in _load_homepage_tools())
+    assert not app.main.expander[0].get("page_link")
+    app.session_state["overview_archive"] = True
+    app.run()
+    assert len(app.main.get("page_link")) == len(_load_homepage_tools())
     app.text_input[0].set_value("m20 月报").run()
 
     assert not app.exception

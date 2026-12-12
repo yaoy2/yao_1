@@ -9,18 +9,19 @@ from urllib.parse import quote, urlencode
 import streamlit as st
 from streamlit.runtime.scriptrunner import get_script_run_ctx
 
+from utils.styles import load_theme_css
+from utils.tool_catalog import PINNED_CODES, matching_tools, tool_order
 from utils.version import version_badge_text
 
 
-UI_THEME_VERSION = 7
+UI_THEME_VERSION = 8
 ARCHIVE_PAGE = "pages/archived_modules.py"
 _OVERVIEW = {"section": "导航", "code": "索引", "title": "项目总览", "page": "pages/project_overview.py"}
-_PINNED_SIDEBAR_CODES = {"M15", "M14", "M08", "M06"}
 _BRAND = '<div class="custom-nav-title"><span class="custom-nav-brand-mark">Y</span>YaoYao 工具箱</div>'
 
 
 def _load_homepage_tools():
-    hello_path = Path(__file__).resolve().parents[1] / "hello.py"
+    hello_path = Path(__file__).parent.parent / "hello.py"
     try:
         version = hello_path.stat()
         tools = _parse_homepage_tools(hello_path, version.st_mtime_ns, version.st_size)
@@ -33,35 +34,24 @@ def _load_homepage_tools():
 @lru_cache(maxsize=1)
 def _parse_homepage_tools(hello_path, modified_ns, size):
     """Refresh the navigation only when its source file changes."""
-    try:
-        module = ast.parse(hello_path.read_text(encoding="utf-8"))
-    except Exception:
-        return []
+    module = ast.parse(hello_path.read_text(encoding="utf-8"))
     for node in module.body:
         if not isinstance(node, ast.Assign):
             continue
         if not any(isinstance(target, ast.Name) and target.id == "TOOLS" for target in node.targets):
             continue
-        try:
-            return ast.literal_eval(node.value)
-        except Exception:
-            return []
+        tools = ast.literal_eval(node.value)
+        if isinstance(tools, list) and all(isinstance(tool, dict) for tool in tools):
+            return tools
+        return []
     return []
 
 
-def _nav_sort_key(tool):
-    code = str(tool.get("code", "M0")).removeprefix("M")
-    try:
-        module_number = int(code)
-    except ValueError:
-        module_number = 0
-    return (tool.get("code") in _PINNED_SIDEBAR_CODES, not bool(tool.get("blocked")), module_number)
-
-
 def _get_sidebar_tools(tools):
-    return sorted(tools, key=_nav_sort_key, reverse=True)
+    return sorted(tools, key=lambda tool: (tool.get("code") not in PINNED_CODES, tool_order(tool)))
 
 
+@lru_cache(maxsize=128)
 def _streamlit_page_href(page_path):
     page_name = Path(str(page_path)).name
     match = re.match(r"([0-9]*)[_ -]*(.*)\.py$", page_name)
@@ -76,10 +66,10 @@ def tool_query_params(tool):
 
 
 def tool_page_href(tool):
-    href = _streamlit_page_href(tool.get("page", ""))
+    # Relative targets keep the deployment prefix, including Cloud's /~/+/ frame.
+    href = _streamlit_page_href(tool.get("page", "")).lstrip("/")
     params = tool_query_params(tool)
-    # Keep archive links relative so embedded and base-path deployments retain their prefix.
-    return f"{href.lstrip('/')}?{urlencode(params)}" if params else href
+    return f"{href}?{urlencode(params)}" if params else href
 
 
 def registered_page_paths():
@@ -133,14 +123,14 @@ def _current_page_meta(tools, *, read_archive_query=True):
 
 
 def _sidebar_groups(tools):
-    groups = {"置顶常用": [], "行政": [], "个人": [], "已归档": []}
+    groups = {"置顶常用": [], "行政": [], "教学": [], "个人": [], "已归档": []}
     for tool in tools:
         if tool.get("blocked"):
             groups["已归档"].append(tool)
-        elif tool.get("code") in _PINNED_SIDEBAR_CODES:
+        elif tool.get("code") in PINNED_CODES:
             groups["置顶常用"].append(tool)
-        elif tool.get("section") == "行政":
-            groups["行政"].append(tool)
+        elif tool.get("section") in ("行政", "教学"):
+            groups[tool["section"]].append(tool)
         else:
             groups["个人"].append(tool)
     return groups
@@ -154,8 +144,13 @@ def _footer_html():
     return f'<div class="custom-nav-footer">{version_badge_text()}</div>'
 
 
+def _sidebar_title(tool):
+    title = str(tool.get("title", ""))
+    return f"{title}（已暂停）" if tool.get("paused") and not tool.get("blocked") else title
+
+
 def _item_html(tool, *, active=False):
-    title = escape(str(tool.get("title", "")))
+    title = escape(_sidebar_title(tool))
     code = escape(str(tool.get("code", "")))
     href = "project_overview" if tool is _OVERVIEW else escape(tool_page_href(tool), quote=True)
     classes = "custom-nav-item" + (" is-current" if active else "")
@@ -188,7 +183,7 @@ def _render_nav_item(tool, registered, current):
         if not use_native:
             st.markdown(_item_html(tool, active=active), unsafe_allow_html=True)
             return
-        code, title = tool["code"], tool["title"]
+        code, title = tool["code"], _sidebar_title(tool)
         mark = " *×*" if tool.get("blocked") else ""
         lock_key = f"sidebar-nav-lock-{code}" if tool.get("locked") and not tool.get("blocked") else None
         with st.container(key=lock_key, gap=None) if lock_key else nullcontext():
@@ -204,12 +199,10 @@ def _render_registered_sidebar(tools, registered, current):
         _render_nav_item(_OVERVIEW, registered, current)
         query = ""
         if not current["is_overview"]:
-            query = st.text_input("筛选模块", placeholder="搜编号或名称…", label_visibility="collapsed",
-                                  key="sidebar_nav_filter").strip().casefold()
+            query = st.text_input("筛选模块", placeholder="搜编号、名称或用途", label_visibility="collapsed",
+                                  icon=":material/search:", key="sidebar_nav_filter").strip()
         if query:
-            matches = [tool for tool in tools if any(
-                query in str(tool.get(key, "")).casefold() for key in ("code", "title", "tag")
-            )]
+            matches = matching_tools(tools, query)
             for tool in matches:
                 _render_nav_item(tool, registered, current)
             if not matches:
@@ -223,9 +216,14 @@ def _render_registered_sidebar(tools, registered, current):
                     for tool in group:
                         _render_nav_item(tool, registered, current)
             if archived:
-                with st.expander(f"已归档 ({len(archived)})", expanded=current["is_archive"]):
-                    for tool in archived:
-                        _render_nav_item(tool, registered, current)
+                archive = st.expander(
+                    f"已归档 ({len(archived)})", expanded=current["is_archive"],
+                    key="sidebar_archive", on_change="rerun",
+                )
+                if archive.open:
+                    with archive:
+                        for tool in archived:
+                            _render_nav_item(tool, registered, current)
         st.markdown(_footer_html(), unsafe_allow_html=True)
 
 
@@ -234,13 +232,14 @@ if _fragment:
     _render_registered_sidebar = _fragment(_render_registered_sidebar)
 
 
-def render_sidebar_nav() -> None:
+def render_sidebar_nav(*, tools=None, current=None) -> None:
     _inject_theme()
-    tools = _get_sidebar_tools(_load_homepage_tools())
+    tools = _get_sidebar_tools(_load_homepage_tools() if tools is None else tools)
     if not tools:
         return
     registered = registered_page_paths()
-    current = _current_page_meta(tools, read_archive_query=bool(registered))
+    if current is None:
+        current = _current_page_meta(tools, read_archive_query=bool(registered))
     if registered:
         with st.sidebar:
             _render_registered_sidebar(tools, registered, current)
@@ -261,22 +260,6 @@ def render_sidebar_nav() -> None:
     st.sidebar.markdown("".join(parts), unsafe_allow_html=True)
 
 
-@lru_cache(maxsize=1)
-def _read_theme_css(file_keys):
-    return "\n".join(path.read_text(encoding="utf-8") for path, _, _ in file_keys)
-
-
-def load_theme_css() -> str:
-    """Cache bundled styles by file mtime and size so CSS edits apply without a restart."""
-    directory = Path(__file__).parent
-    keys = []
-    for name in ("theme_tokens.css", "ui_theme.css"):
-        path = directory / name
-        stat = path.stat()
-        keys.append((path, stat.st_mtime_ns, stat.st_size))
-    return _read_theme_css(tuple(keys))
-
-
 def _inject_theme() -> None:
     # Streamlit rebuilds the style element on each rerun and page change.
     st.markdown(f"<style>\n{load_theme_css()}\n</style>", unsafe_allow_html=True)
@@ -290,10 +273,15 @@ def apply_global_theme(*, include_sidebar: bool = True) -> None:
         _inject_theme()
 
 
-def render_home_link(*, include_sidebar: bool = True) -> None:
+def render_home_link(*, include_sidebar: bool = True, tools=None) -> None:
     """Initialize a toolbox page before authentication, then render its home control."""
-    apply_global_theme(include_sidebar=include_sidebar)
-    current = _current_page_meta(_load_homepage_tools())
+    if tools is None:
+        tools = _load_homepage_tools()
+    current = _current_page_meta(tools)
+    if include_sidebar:
+        render_sidebar_nav(tools=tools, current=current)
+    else:
+        _inject_theme()
     crumbs = ["YaoYao"]
     divider = '<span class="breadcrumb-divider" aria-hidden="true">/</span>'
     if current["section"]:

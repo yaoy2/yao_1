@@ -1,21 +1,11 @@
-from functools import lru_cache
-from pathlib import Path
-
 import streamlit as st
 
-from utils import ui_theme
+from utils.styles import load_theme_css
 
 
-HOME_THEME_VERSION = 4
-
-
-@lru_cache(maxsize=1)
-def _home_css(path: Path, modified_ns: int, size: int) -> str:
-    return path.read_text(encoding="utf-8")
+HOME_THEME_VERSION = 5
 
 
 def apply_home_theme() -> None:
-    path = Path(__file__).with_name("home_theme.css")
-    version = path.stat()
-    css = ui_theme.load_theme_css() + "\n" + _home_css(path, version.st_mtime_ns, version.st_size)
+    css = load_theme_css("home_theme.css")
     st.markdown(f"<style>\n{css}\n</style>", unsafe_allow_html=True)

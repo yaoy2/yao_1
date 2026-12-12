@@ -9,54 +9,32 @@ from pathlib import Path
 
 import streamlit as st
 
+from utils.tool_catalog import SECTION_LABELS, STATUS_LABELS, filter_projects, project_status
 from utils.ui_theme import native_page, registered_page_paths, tool_page_href, tool_query_params
 
 
-PROJECT_OVERVIEW_VERSION = 5
-STATUS_LABELS = {"current": "当前入口", "paused": "已暂停", "archived": "已归档"}
-SECTION_LABELS = {"行政": "行政", "教学": "教学", "个人": "个人", "archived": "已归档"}
+PROJECT_OVERVIEW_VERSION = 6
 UPDATES_PATH = Path(__file__).resolve().parents[1] / "config" / "public_project_updates.json"
 
 
-def project_status(tool: dict) -> str:
-    if tool.get("blocked"):
-        return "archived"
-    return "paused" if tool.get("paused") else "current"
-
-
-def filter_projects(tools, query="", section="all", status="all") -> list[dict]:
-    terms = query.casefold().split()
-    result = []
-    for tool in tools:
-        state = project_status(tool)
-        if section != "all" and tool.get("section") != section:
-            continue
-        if status != "all" and state != status:
-            continue
-        searchable = " ".join(
-            str(tool.get(key, "")) for key in ("code", "title", "desc", "tag", "section")
-        ) + " " + STATUS_LABELS[state] + (" 需密码" if tool.get("locked") else "")
-        if all(term in searchable.casefold() for term in terms):
-            result.append(tool)
-    return sorted(result, key=lambda tool: (project_status(tool) == "archived", -int(tool["code"][1:])))
+def _action(tool):
+    return "进入项目" if project_status(tool) == "current" else "查看说明"
 
 
 def build_project_rows(tools, *, native=False) -> str:
     rows = []
     for tool in tools:
         state = project_status(tool)
-        # Relative paths preserve the hosting prefix, including Cloud's /~/+/ frame.
-        href = escape(tool_page_href(tool).lstrip("/"), quote=True)
         locked = '<span class="overview-badge">需密码</span>' if tool.get("locked") else ""
         section = SECTION_LABELS.get(tool.get("section"), "")
-        action = "查看说明" if state != "current" else "进入项目"
         title = escape(tool["title"])
         if native:
             title_html = f'<strong class="overview-native-title">{title}</strong>'
             action_html = ""
         else:
+            href = escape(tool_page_href(tool), quote=True)
             title_html = f'<a href="{href}" target="_self">{title}</a>'
-            action_html = f'<a class="overview-open" href="{href}" target="_self">{action} →</a>'
+            action_html = f'<a class="overview-open" href="{href}" target="_self">{_action(tool)} →</a>'
         rows.append(
             '<article class="overview-row">'
             '<div class="overview-name">'
@@ -72,8 +50,9 @@ def build_project_rows(tools, *, native=False) -> str:
     return '<div class="overview-list">' + "".join(rows) + '</div>'
 
 
-def render_project_rows(tools, *, key="overview-page-links"):
-    registered = registered_page_paths()
+def render_project_rows(tools, *, key="overview-page-links", registered=None):
+    if registered is None:
+        registered = registered_page_paths()
     if not registered:
         st.markdown(build_project_rows(tools), unsafe_allow_html=True)
         return
@@ -83,8 +62,7 @@ def render_project_rows(tools, *, key="overview-page-links"):
                 st.markdown(build_project_rows([tool]), unsafe_allow_html=True)
                 continue
             st.markdown(build_project_rows([tool], native=True), unsafe_allow_html=True)
-            action = "进入项目" if project_status(tool) == "current" else "查看说明"
-            st.page_link(native_page(*registered[tool["page"]]), label=f"{action} →", help=tool["title"],
+            st.page_link(native_page(*registered[tool["page"]]), label=f"{_action(tool)} →", help=tool["title"],
                          query_params=tool_query_params(tool))
 
 
