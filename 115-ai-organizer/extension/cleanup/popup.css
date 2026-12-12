@@ -1,0 +1,134 @@
+:root {
+  font: 13px/1.55 "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  color: #183436;
+  background: #f4f8f7;
+  --accent: #04685f;
+  --quiet: #5b7272;
+  --line: #dce7e4;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { width: 400px; margin: 0; padding: 14px 16px 16px; }
+h1, h2, p, dl, dd { margin: 0; }
+header, nav, .controls, summary { display: flex; align-items: center; gap: 8px; }
+header { margin-bottom: 12px; gap: 10px; }
+h1, h2 { font-size: 16px; font-weight: 650; }
+header h1 { letter-spacing: .4px; }
+.mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: 15px;
+  font-size: 12px;
+  background: #e6eeec;
+  color: #506463;
+}
+.mode::before {
+  content: "";
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.mode.preview, .preview { background: #e4eef9; color: #295a85; }
+.mode.auto, .restored { background: #d7f5e9; color: #006752; }
+.panel, .log {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  box-shadow: 0 2px 5px #17403906;
+}
+.panel { padding: 14px; }
+dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.1fr;
+  text-align: center;
+}
+dl div + div { border-left: 1px solid var(--line); }
+dt { color: var(--quiet); font-size: 12px; }
+dd {
+  font-size: 19px;
+  line-height: 1.35;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#checked { font-size: 15px; line-height: 26px; white-space: nowrap; }
+p { overflow-wrap: anywhere; }
+#scope, #notice, #error { font-size: 12px; margin-top: 10px; }
+#scope { color: var(--quiet); }
+#notice { color: var(--accent); }
+#notice, #error, .name { max-height: 82px; overflow: auto; white-space: pre-wrap; }
+#error, .attention { background: #fff2de; color: #89430b; }
+#error { padding: 7px 9px; border-radius: 7px; }
+button {
+  font: inherit;
+  padding: 6px 14px;
+  cursor: pointer;
+  color: #234b4d;
+  border: 1px solid #cfddda;
+  border-radius: 8px;
+  background: white;
+}
+button:hover:enabled { background: #edf5f3; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid #188c7e; outline-offset: 1px; }
+.controls { margin-top: 12px; }
+.primary { color: white; background: var(--accent); border-color: transparent; flex: 1; }
+.primary:hover:enabled { background: #07554f; }
+nav { margin: 12px 0 7px; gap: 14px; }
+nav button {
+  color: var(--quiet);
+  background: transparent;
+  padding: 3px 1px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+nav button[aria-pressed="true"] { color: #163c3a; font-weight: 600; border-color: #199283; }
+#check {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--accent);
+}
+svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.log { max-height: 225px; overflow-y: auto; }
+.empty { padding: 16px 9px; font-size: 12px; color: var(--quiet); text-align: center; }
+details + details { border-top: 1px solid #e9efee; }
+summary { padding: 9px 10px; cursor: pointer; list-style: none; }
+summary:hover, details[open] { background: #f8fbfa; }
+summary::-webkit-details-marker { display: none; }
+summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin: 0 3px;
+  border: solid var(--quiet);
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+details[open] summary::after { transform: rotate(225deg); }
+summary .tag { font-size: 11px; padding: 2px 6px; border-radius: 5px; }
+.moved { color: #7c5309; background: #fcf1cd; }
+.kept { color: #4b6967; background: #eaf1f0; }
+summary bdi { flex: 1; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+time { font-size: 11px; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.detail { padding: 0 12px 11px; font-size: 12px; color: var(--quiet); }
+.name { color: #163c3a; font-weight: 600; margin: 0 0 4px; }
+.detail button { padding: 3px 10px; margin-top: 7px; }
+#more { display: block; width: 100%; border: 0; border-top: 1px solid var(--line); font-size: 12px; }
+dialog {
+  width: 348px;
+  padding: 18px;
+  color: inherit;
+  border: none;
+  border-radius: 14px;
+  box-shadow: 0 12px 32px #0c302e30;
+}
+dialog::backdrop { background: #061f2073; }
+dialog p { margin-top: 9px; }
+dialog .name { margin-top: 10px; }

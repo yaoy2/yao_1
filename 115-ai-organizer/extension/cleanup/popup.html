@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>云下载净化</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="icon48.png" width="32" height="32" alt="">
+    <h1>云下载净化</h1>
+    <span id="mode" class="mode">连接中</span>
+  </header>
+  <main>
+    <section class="panel" aria-label="工作状态">
+      <dl>
+        <div><dt>广告指纹</dt><dd id="count">—</dd></div>
+        <div><dt>待检查</dt><dd id="pending">—</dd></div>
+        <div><dt>上次检查</dt><dd id="checked">—</dd></div>
+      </dl>
+      <p id="scope"></p>
+      <p id="notice" role="status" hidden></p>
+      <p id="error" role="alert" hidden></p>
+      <div class="controls">
+        <button id="toggle" class="primary" disabled>启用只读预览</button>
+        <button id="stop" hidden>暂停</button>
+      </div>
+    </section>
+    <section aria-label="检查记录">
+      <nav>
+        <button id="recent" aria-pressed="true">最近记录</button>
+        <button id="recoverable" aria-pressed="false">可恢复</button>
+        <button id="check" disabled>
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M13 6a5.25 5.25 0 1 0-.4 5M13 2v4H9"/>
+          </svg>
+          <span id="checkLabel">只读自检</span>
+        </button>
+      </nav>
+      <div id="log" class="log">
+        <p class="empty">正在读取记录…</p>
+      </div>
+    </section>
+  </main>
+  <dialog id="confirm" aria-labelledby="subject" aria-describedby="explanation">
+    <h2 id="subject"></h2>
+    <p id="target" class="name" dir="auto" hidden></p>
+    <p id="explanation"></p>
+    <div class="controls">
+      <button id="cancel" autofocus>取消</button>
+      <button id="accept" class="primary"></button>
+    </div>
+  </dialog>
+</body>
+</html>
