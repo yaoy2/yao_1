@@ -13,7 +13,52 @@ private func expectFailure(_ action: () throws -> Void) {
 
 @main
 struct Tests {
+    static func testBatch() throws {
+        let records = ["a", "b", "c", "d", "outside"].map { item($0) }
+        let members = ["a", "b", "c", "d"]
+        let groups = [members, ["other", "outside"]]
+        for scope in Section.allCases {
+            let group = Group.current(scope, index: 0, groups: groups, visible: members)
+            precondition((group != nil) == [.video, .exact, .possible, .similar].contains(scope))
+        }
+        precondition(Group.current(.video, index: 0, groups: groups, visible: groups[1]) == nil)
+        precondition(Group.current(.video, index: 2, groups: groups, visible: members) == nil)
+
+        var initial = Decisions()
+        initial.toggleKeep("a")
+        try initial.select(records[1])
+        try initial.select(records[4])
+        var checked = [String]()
+        let result = try initial.adding(members) { id in
+            checked.append(id)
+            return id == "d" ? nil : item(id)
+        }
+        precondition(checked == ["c", "d"])
+        precondition(result.kept == ["a"] && Set(result.pending.keys) == ["b", "c", "outside"])
+        let cleared = result.removing(members)
+        precondition(cleared.kept == ["a"] && Set(cleared.pending.keys) == ["outside"])
+        let single = result.removing(["c"])
+        precondition(single == initial)
+
+        let all = try Decisions().adding(members) { item($0) }
+        let plan = try all.plan()
+        try all.validate(plan, live: Array(records.prefix(4)))
+        precondition(all.removing(members) == Decisions())
+        let repeated = try all.adding(members) { _ in fatalError("Must not replace an existing selection") }
+        precondition(repeated == all)
+        expectFailure { _ = try initial.adding(members) { _ in item("outside") } }
+        expectFailure {
+            _ = try initial.adding(members) { id in
+                if id == "d" { throw ReviewError("Changed") }
+                return item(id)
+            }
+        }
+        precondition(Set(initial.pending.keys) == ["b", "outside"])
+        print("PASS — local group scope, multi-select, protected items, batch rollback, group deselection")
+    }
+
     static func main() throws {
+        try testBatch()
         let a = item("one"), b = item("two"), c = item("three")
         var state = Decisions()
         expectFailure { _ = try state.plan() }

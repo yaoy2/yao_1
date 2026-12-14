@@ -19,6 +19,7 @@ final class Desk: ObservableObject {
     @Published var notice = ""
     @Published var error: String?
     @Published var reviewing = false
+    @Published var multiSelect = false
     @Published var approved: [Revision]?
     private var cache = [String: AssetInfo]()
     private let saved = Catalog.folder.appendingPathComponent("Choices.json")
@@ -86,6 +87,7 @@ final class Desk: ObservableObject {
 
     func navigate(_ section: Section, group index: Int = 0) {
         guard !busy else { return }
+        if scope != section { multiSelect = false }
         scope = section
         search = ""
         group = max(0, min(index, count(section) - 1))
@@ -157,21 +159,50 @@ final class Desk: ObservableObject {
         save(changed)
     }
 
+    var currentGroup: Group? {
+        Group.current(scope, index: group, groups: library.sections[scope] ?? [], visible: visible)
+    }
+
+    func selectGroup() {
+        guard !busy, let currentGroup else { return }
+        addToPending(currentGroup.members)
+    }
+
+    func deselectGroup() {
+        guard !busy, let currentGroup else { return }
+        save(choices.removing(currentGroup.members))
+    }
+
     func toggleDelete(_ id: String) {
         guard !busy else { return }
-        var changed = choices
-        if changed.pending.removeValue(forKey: id) != nil { save(changed); return }
+        if choices.pending[id] != nil {
+            save(choices.removing([id]))
+        } else if !choices.kept.contains(id) {
+            addToPending([id])
+        }
+    }
+
+    private func addToPending(_ ids: [String]) {
+        let fresh = Library.fresh(ids)
+        var blocked = 0
         do {
-            guard let displayed = info(id), let fresh = Library.fresh([id])[id] else {
-                throw ReviewError("找不到该原件，请刷新图库。")
+            let changed = try choices.adding(ids) { id in
+                guard let displayed = info(id), let asset = fresh[id] else {
+                    throw ReviewError("找不到 \(code(id)) 的原件，请刷新图库。")
+                }
+                let item = AssetInfo(asset, entry: displayed.entry)
+                if let reason = item.blocked {
+                    if ids.count == 1 { throw ReviewError(reason) }
+                    blocked += 1
+                    return nil
+                }
+                guard displayed.revision == item.revision else {
+                    throw ReviewError("\(code(id)) 已发生变化，本次未加入待删。请刷新后重新辨认。")
+                }
+                return item.revision
             }
-            let item = AssetInfo(fresh, entry: displayed.entry)
-            if let reason = item.blocked { throw ReviewError(reason) }
-            guard displayed.revision == item.revision else {
-                throw ReviewError("这项在查看期间发生变化，请刷新后重新辨认。")
-            }
-            try changed.select(item.revision)
-            save(changed)
+            if changed != choices { save(changed) }
+            if blocked > 0 { notice = "已跳过 \(blocked) 个连拍或不可删除项目。" }
         } catch { self.error = error.localizedDescription }
     }
 

@@ -125,6 +125,38 @@ private struct Pane: View {
     }
 }
 
+private struct SelectionBar: View {
+    @EnvironmentObject var desk: Desk
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Toggle(isOn: $desk.multiSelect) {
+                Label(desk.multiSelect ? "结束多选" : "多选", systemImage: "checkmark.circle")
+            }
+            .toggleStyle(.button)
+            .help("多选时，点缩略图切换待删标记。退出多选会保留标记。")
+            if let group = desk.currentGroup {
+                let pending = group.members.filter { desk.choices.pending[$0] != nil }.count
+                let kept = group.members.filter { desk.choices.kept.contains($0) }.count
+                Button("整组待删", systemImage: "checkmark.circle.fill") { desk.selectGroup() }
+                    .disabled(pending + kept == group.members.count)
+                    .help("将当前比对组加入待删，跳过已保留、系统连拍和不可删除的项目")
+                Button("撤选本组") { desk.deselectGroup() }
+                    .disabled(pending == 0)
+                    .help("仅撤销本组的待删标记")
+                Text("本组待删 \(pending)/\(group.members.count)")
+                    .monospacedDigit()
+                    .foregroundStyle(pending == group.members.count ? Color.red : .secondary)
+                if kept > 0 { Text("保留 \(kept)").foregroundStyle(.teal) }
+            }
+            Spacer(minLength: 0)
+            Text(desk.multiSelect ? "点缩略图选入待删，再点撤选" : "点图查看，点右上角圆圈选入待删")
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .controlSize(.small)
+    }
+}
+
 private struct Filmstrip: View {
     @EnvironmentObject var desk: Desk
     var body: some View {
@@ -134,7 +166,11 @@ private struct Filmstrip: View {
                     ForEach(desk.visible, id: \.self) { id in
                         let selected = desk.current == id || desk.pinned == id
                         let pending = desk.choices.pending[id] != nil
-                        Button { desk.focus(id) } label: {
+                        let kept = desk.choices.kept.contains(id)
+                        Button {
+                            if desk.multiSelect && !kept { desk.toggleDelete(id) }
+                            else { desk.focus(id) }
+                        } label: {
                             VStack(spacing: 4) {
                                 if let asset = desk.library.assets[id] {
                                     Thumbnail(asset: asset).frame(width: 112, height: 68)
@@ -146,7 +182,7 @@ private struct Filmstrip: View {
                                     Text(desk.code(id)).monospacedDigit()
                                     Spacer()
                                     if pending { Image(systemName: "trash.fill").foregroundStyle(.red) }
-                                    if desk.choices.kept.contains(id) {
+                                    if kept {
                                         Image(systemName: "bookmark.fill").foregroundStyle(.teal)
                                     }
                                 }.font(.caption).frame(width: 108)
@@ -158,7 +194,25 @@ private struct Filmstrip: View {
                                 .stroke(pending ? Color.red : (selected ? Color.accentColor : Color.clear),
                                         lineWidth: selected ? 2 : 1))
                             .contentShape(Rectangle())
-                        }.buttonStyle(.plain).id(id)
+                        }
+                        .buttonStyle(.plain)
+                        .overlay(alignment: .topTrailing) {
+                            if !kept {
+                                Button { desk.toggleDelete(id) } label: {
+                                    Image(systemName: pending ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 20, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .background(pending ? Color.red : .black.opacity(0.5), in: Circle())
+                                        .frame(width: 30, height: 30)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("\(pending ? "撤销待删" : "选入待删") \(desk.code(id))")
+                                .help(pending ? "撤销待删" : "选入待删")
+                                .padding(3)
+                            }
+                        }
+                        .id(id)
                     }
                 }.padding(2)
             }.frame(height: 111)
@@ -259,6 +313,7 @@ struct Workspace: View {
                         if let id = desk.pinned { pane(id, pinned: true) }
                         pane(selected, pinned: false)
                     }
+                    if desk.scope != .keep { SelectionBar() }
                     Filmstrip()
                     Text("双击放大，拖动查看细节。播放、载入原图或校验时可能从 iCloud 下载。标记自动保存在本机。")
                         .font(.caption).foregroundStyle(.secondary)

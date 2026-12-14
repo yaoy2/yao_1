@@ -46,6 +46,14 @@ enum Section: String, CaseIterable, Identifiable, Codable {
 struct Group: Codable {
     let kind: Section
     let members: [String]
+
+    // Only a matched comparison group may offer bulk actions, never a search
+    // result or the full photo library.
+    static func current(_ scope: Section, index: Int, groups: [[String]], visible: [String]) -> Group? {
+        guard scope.grouped, groups.indices.contains(index), visible.count >= 2,
+              groups[index] == visible else { return nil }
+        return Group(kind: scope, members: visible)
+    }
 }
 
 struct Catalog: Codable {
@@ -110,6 +118,23 @@ struct Decisions: Codable, Equatable {
     mutating func select(_ revision: Revision) throws {
         guard !kept.contains(revision.id) else { throw ReviewError("请先取消这项的保留标记。") }
         pending[revision.id] = revision
+    }
+
+    // Nil means this asset is protected. Throwing aborts the entire edit.
+    func adding(_ ids: [String], checked: (String) throws -> Revision?) throws -> Decisions {
+        var next = self
+        for id in ids where !kept.contains(id) && next.pending[id] == nil {
+            guard let revision = try checked(id) else { continue }
+            guard revision.id == id else { throw ReviewError("图库标识不匹配，已停止选择。") }
+            try next.select(revision)
+        }
+        return next
+    }
+
+    func removing(_ ids: [String]) -> Decisions {
+        var next = self
+        for id in ids { next.pending[id] = nil }
+        return next
     }
 
     func plan() throws -> [Revision] {
