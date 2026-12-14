@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>照片甄选</string>
+    <key>CFBundleDisplayName</key><string>照片甄选</string>
+    <key>CFBundleExecutable</key><string>PhotoDesk</string>
+    <key>CFBundleIdentifier</key><string>local.yao.PhotoDesk</string>
+    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleIconFile</key><string>PhotoDesk</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>LSMinimumSystemVersion</key><string>15.0</string>
+    <key>NSPhotoLibraryUsageDescription</key><string>供你在本机查看照片、播放视频和比对原件。仅在你逐项选择并确认后从图库删除，删除会同步到 iCloud 照片。</string>
+    <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
