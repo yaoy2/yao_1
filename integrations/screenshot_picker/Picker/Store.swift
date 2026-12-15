@@ -41,6 +41,7 @@ struct LibraryIndex {
         let manifest: [Shot] = try loadJSON(Paths.manifest)
         let saved = try Record.read()
         let hints = try Hint.read()
+        let bars: [String: String] = Paths.fm.fileExists(atPath: Hint.layoutURL.path) ? try loadJSON(Hint.layoutURL) : [:]
         let folder = Paths.shots
         let files = Set(try Paths.fm.contentsOfDirectory(atPath: folder.path))
         var available = [String: Record]()
@@ -52,7 +53,7 @@ struct LibraryIndex {
             let hint = hints[shot.key].flatMap { $0.sha == rec.sha ? $0 : nil }
             visible.append(Card(key: shot.key, date: shot.date, file: rec.file, favorite: shot.favorite,
                                 edited: shot.edited, source: shot.source, width: rec.width, height: rec.height,
-                                kind: hint?.kind ?? "unknown", douyin: hint?.douyin ?? false))
+                                kind: hint?.kind ?? "unknown", douyin: hint?.douyin == true || bars[shot.key] == rec.sha))
         }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!

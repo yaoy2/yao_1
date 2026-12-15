@@ -38,6 +38,7 @@ def verify(store, folder, *, require_hints=False):
     meta = json.loads((store / "screens.json").read_text(encoding="utf-8"))
     records = read_lines(store / "records.jsonl")
     hints = read_lines(store / "hints.jsonl") if (store / "hints.jsonl").exists() else {}
+    bars = json.loads((store / "toolbar.json").read_text(encoding="utf-8")) if (store / "toolbar.json").exists() else {}
     status = json.loads((store / "status.json").read_text(encoding="utf-8"))
     if status.get("phase") != "complete" or not status.get("fullAccess") or status.get("failed"):
         raise ValueError("归集尚未完整结束")
@@ -71,7 +72,7 @@ def verify(store, folder, *, require_hints=False):
         rows.append(dict(date=shot["date"], file=file, favorite=shot["favorite"], edited=shot["edited"],
                          source=shot["source"], width=r["width"], height=r["height"],
                          size=r["bytes"], sha=r["sha"], kind=hint.get("kind", "unknown"),
-                         douyin=hint.get("douyin", False)))
+                         douyin=hint.get("douyin", False) or bars.get(key) == r["sha"]))
     if sum(row["size"] for row in rows) != status["bytes"]:
         raise ValueError("汇总字节数不符")
     extras = [p for p in photos.iterdir() if not p.name.startswith(".") and p.name not in names]

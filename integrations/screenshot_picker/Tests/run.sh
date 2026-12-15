@@ -17,7 +17,7 @@ fi
 xcrun swiftc -swift-version 5 -warnings-as-errors -target "$(uname -m)-apple-macosx15.0" \
     -typecheck Support.swift Collector/main.swift
 xcrun swiftc -swift-version 5 -warnings-as-errors -target "$(uname -m)-apple-macosx15.0" \
-    -typecheck Support.swift Imaging.swift Analysis/main.swift
+    -typecheck Support.swift Imaging.swift Analysis/*.swift
 xcrun swiftc -swift-version 5 -warnings-as-errors -target "$(uname -m)-apple-macosx15.0" \
     -typecheck Support.swift Imaging.swift Picker/*.swift
 ./Tests/core.sh

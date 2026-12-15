@@ -24,5 +24,5 @@ xcrun swiftc -target "$target" -swift-version 5 -O -whole-module-optimization \
 codesign -s - --force "$app"
 codesign --verify --deep --strict "$app"
 xcrun swiftc -target "$target" -swift-version 5 -O -whole-module-optimization \
-    Support.swift Imaging.swift Analysis/main.swift -o "$dest/analyze"
+    Support.swift Imaging.swift Analysis/*.swift -o "$dest/analyze"
 ./Collector/build.sh "$dest"

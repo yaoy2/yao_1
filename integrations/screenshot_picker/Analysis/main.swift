@@ -5,6 +5,10 @@ import Darwin
 umask(0o077)
 let all: [Shot] = try loadJSON(Paths.manifest)
 let records = try Record.read()
+if CommandLine.arguments.contains("--layout") {
+    try Layout.scan(all, records)
+    exit(0)
+}
 let known = try Hint.read()
 let todo = all.compactMap { shot -> Record? in
     guard let rec = records[shot.key], rec.belongs(to: shot),

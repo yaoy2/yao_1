@@ -61,6 +61,14 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(summary["missing_hearts"], 1)
         self.assertEqual(summary["added_hearts"], 1)
 
+    def test_layout_hints_need_matching_hash(self):
+        for row in self.hints:
+            row["douyin"] = False
+        self.save_lines("hints.jsonl", self.hints)
+        self.save("toolbar.json", {self.entries[0]["key"]: self.entries[0]["sha"], self.entries[1]["key"]: "stale"})
+        rows, _ = audit.verify(self.store, self.folder)
+        self.assertEqual([r["douyin"] for r in rows], [True, False])
+
     def test_changed_local_file_and_bad_paths(self):
         file = self.shots / self.entries[0]["file"]
         file.write_bytes(b"edited")

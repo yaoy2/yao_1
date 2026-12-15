@@ -68,6 +68,7 @@ struct Hint: Codable {
     let douyin: Bool
     let version: Int
     static let current = 1
+    static var layoutURL: URL { Paths.support.appendingPathComponent("toolbar.json") }
     static var url: URL { Paths.support.appendingPathComponent("hints.jsonl") }
 
     static func read(_ url: URL = Hint.url) throws -> [String: Hint] {

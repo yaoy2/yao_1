@@ -51,8 +51,25 @@ private func longScreenshot() throws -> Data {
 
 @main
 struct CoreTests {
+    static func testToolbar() {
+        let w = Layout.width
+        var px = [UInt8](repeating: 20, count: w * Layout.height)
+        func light(_ x: Int, _ y: Int) { px[(787+y)*w+w/2+x] = 255 }
+        for i in -6...6 { light(i, 0); light(0, i) }
+        precondition(!Layout.matches(px))
+        for sign in [-1,1] {
+            for t in -16...16 { light(t, sign*13) }
+            for t in -13...13 { light(sign*16, t) }
+        }
+        precondition(!Layout.matches(px), "A plus alone should not count as a video interface")
+        for x in [40,115,275,350] { light(x-w/2, 0) }
+        precondition(Layout.matches(px))
+        precondition(!Layout.matches(Array(px.prefix(128))))
+    }
+
     static func main() throws {
         guard ProcessInfo.processInfo.environment["TEST_ROOT"] != nil else { fatalError("Must use fixture directory") }
+        testToolbar()
         umask(0o077)
         try [Paths.support, Paths.root, Paths.shots].forEach { try Paths.prepare($0) }
         for name in ["Screenshot_20250106_120000.png", "截屏2025-04-12.png", "Screen Shot 2024-12-10.jpg"] {
