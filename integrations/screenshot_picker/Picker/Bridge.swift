@@ -1,0 +1,209 @@
+import AppKit
+import WebKit
+import UniformTypeIdentifiers
+
+private final class CancelFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stop = false
+    func cancel() { lock.withLock { stop = true } }
+    var isCancelled: Bool { lock.withLock { stop } }
+}
+
+private func object<T: Encodable>(_ value: T) throws -> Any {
+    try JSONSerialization.jsonObject(with: JSONEncoder().encode(value))
+}
+
+struct Command: Decodable {
+    let op: String
+    var id: String?
+    var ids: [String]?
+    var action: Action?
+    var crop: Cut?
+    var reset: Bool?
+    var whole: Bool?
+    var listOnly: Bool?
+    var text: String?
+}
+
+@MainActor
+final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKURLSchemeHandler, WKNavigationDelegate {
+    private var index: LibraryIndex?
+    private var choices: Choices?
+    private var recentOutput: URL?
+    private var exportFlag: CancelFlag?
+    private var active = Set<ObjectIdentifier>()
+    private let images = NSCache<NSString, NSData>()
+    private let workers = OperationQueue()
+    var exporting: Bool { exportFlag != nil }
+
+    override init() {
+        super.init()
+        workers.qualityOfService = .userInitiated
+        workers.maxConcurrentOperationCount = 4
+        images.totalCostLimit = 48 * 1024 * 1024
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let url = action.request.url
+        let home = url?.scheme == "shots" && url?.host == "local" && url?.path == "/index.html"
+        decisionHandler(home && action.targetFrame?.isMainFrame == true ? .allow : .cancel)
+    }
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url, url.host == "local" else {
+            task.didFailWithError(URLError(.badURL))
+            return
+        }
+        let key = ObjectIdentifier(task)
+        active.insert(key)
+        let reply: (Data?, String) -> Void = { [weak self] bytes, mime in
+            guard self?.active.remove(key) != nil else { return }
+            guard let bytes else { task.didFailWithError(URLError(.fileDoesNotExist)); return }
+            let response = URLResponse(url: url, mimeType: mime, expectedContentLength: bytes.count,
+                                       textEncodingName: mime.hasPrefix("text") ? "utf-8" : nil)
+            task.didReceive(response)
+            task.didReceive(bytes)
+            task.didFinish()
+        }
+        let mime = ["/index.html": "text/html", "/desk.css": "text/css", "/desk.js": "text/javascript"]
+        if let type = mime[url.path], let base = Bundle.main.resourceURL {
+            reply(try? Data(contentsOf: base.appendingPathComponent(url.lastPathComponent)), type)
+            return
+        }
+        let parts = url.path.split(separator: "/")
+        guard parts.count == 2, ["thumb", "preview", "full"].contains(parts[0]),
+              let library = index, let rec = library.records[String(parts[1])] else {
+            reply(nil, ""); return
+        }
+        let style = String(parts[0])
+        let cacheKey = style + rec.sha
+        if let cached = images.object(forKey: cacheKey as NSString) {
+            reply(cached as Data, "image/jpeg")
+            return
+        }
+        workers.addOperation { [weak self] in
+            let result = autoreleasepool { () -> (Data?, String) in
+                do {
+                    let data = try library.data(rec.key)
+                    if style == "full", let kind = UTType(filenameExtension: (rec.file as NSString).pathExtension),
+                       let mime = kind.preferredMIMEType, kind == .png || kind == .jpeg {
+                        return (data, mime)
+                    }
+                    let image = try Imaging.decode(data, longest: style == "thumb" ? 440 : (style == "preview" ? 2048 : nil))
+                    return (try Imaging.encoded(image, png: style == "full"), style == "full" ? "image/png" : "image/jpeg")
+                } catch { return (nil, "") }
+            }
+            DispatchQueue.main.async { [weak self] in
+                if let bytes = result.0, style != "full" {
+                    self?.images.setObject(bytes as NSData, forKey: cacheKey as NSString, cost: bytes.count)
+                }
+                reply(result.0, result.1)
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {
+        active.remove(ObjectIdentifier(task))
+    }
+
+    private func loadSnapshot() async throws -> Any {
+        let lib = try await Task.detached(priority: .userInitiated) { try LibraryIndex() }.value
+        if choices == nil { choices = try Choices() }
+        guard let choices else { throw ScreenError("本机标记没有载入。") }
+        index = lib
+        return try object(SnapshotDTO(cards: lib.cards, since: lib.since, today: lib.today,
+                                      total: lib.total, state: choices.validated(lib), canUndo: choices.canUndo))
+    }
+
+    private func updates(_ ids: [String]) throws -> [String: Any] {
+        guard let choices else { throw ScreenError("请重新读取。") }
+        var delta = [String: Any]()
+        for id in ids {
+            if let mark = choices.state[id] { delta[id] = try object(mark) }
+            else { delta[id] = NSNull() }
+        }
+        return ["delta": delta, "ids": ids, "canUndo": choices.canUndo]
+    }
+
+    private func handle(_ cmd: Command, view: WKWebView?) async throws -> Any {
+        if cmd.op == "stop" { exportFlag?.cancel(); return true }
+        guard !exporting else { throw ScreenError("正在导出，请稍候。") }
+        if cmd.op == "load" { return try await loadSnapshot() }
+        guard let index, choices != nil else { throw ScreenError("请先载入清单。") }
+        let id = cmd.id ?? ""
+        switch cmd.op {
+        case "mark":
+            let ids = cmd.ids ?? []
+            try choices?.mark(ids, action: cmd.action, crop: cmd.crop, reset: cmd.reset ?? false, index: index)
+            return try updates(ids)
+        case "undo":
+            let ids = try choices?.undo() ?? []
+            return try updates(ids)
+        case "ocr":
+            return try await Task.detached(priority: .userInitiated) {
+                try OCR.text(index.data(id), cut: cmd.crop)
+            }.value
+        case "copy":
+            let text = cmd.text ?? ""
+            guard !text.isEmpty else { return false }
+            #if SCREEN_FIXTURE
+            return true
+            #else
+            NSPasteboard.general.clearContents()
+            return NSPasteboard.general.setString(text, forType: .string)
+            #endif
+        case "show", "output", "reveal":
+            #if !SCREEN_FIXTURE
+            if cmd.op == "reveal" {
+                let file = Paths.shots.appendingPathComponent(try index.record(id).file)
+                NSWorkspace.shared.activateFileViewerSelecting([file])
+            } else {
+                let url = cmd.op == "show" ? Paths.shots : (recentOutput ?? Paths.results)
+                guard Paths.fm.fileExists(atPath: url.path), NSWorkspace.shared.open(url) else {
+                    throw ScreenError("尚未生成可打开的文件夹。")
+                }
+            }
+            #endif
+            return true
+        case "export":
+            let flag = CancelFlag()
+            exportFlag = flag
+            defer { exportFlag = nil }
+            let decisions = choices?.validated(index) ?? [:]
+            let result = try await Task.detached(priority: .userInitiated) {
+                try Export.run(index, state: decisions, keys: cmd.ids ?? [],
+                               whole: cmd.whole == true, listOnly: cmd.listOnly == true,
+                               cancelled: { flag.isCancelled }) { done, total in
+                    if done == 1 || done == total || done % 5 == 0 {
+                        DispatchQueue.main.async {
+                            view?.evaluateJavaScript("window.onProgress(\(done),\(total))")
+                        }
+                    }
+                }
+            }.value
+            recentOutput = Paths.results.appendingPathComponent(result.directory)
+            return try object(result)
+        default: throw ScreenError("不支持的操作。")
+        }
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame,
+              message.frameInfo.request.url?.absoluteString == "shots://local/index.html" else {
+            replyHandler(nil, "仅允许本机页面。")
+            return
+        }
+        Task { @MainActor in
+            do {
+                let data = try JSONSerialization.data(withJSONObject: message.body)
+                let cmd = try JSONDecoder().decode(Command.self, from: data)
+                let result = try await handle(cmd, view: message.webView)
+                replyHandler(result, nil)
+            } catch {
+                replyHandler(nil, error.localizedDescription)
+            }
+        }
+    }
+}

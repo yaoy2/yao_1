@@ -1,0 +1,157 @@
+import AppKit
+import Foundation
+
+private func picture(_ i: Int, width: Int = 540, height: Int = 1000) throws -> Data {
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
+                               samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                               bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    let context = NSGraphicsContext.current!.cgContext
+    let colors: [NSColor] = [.systemBlue, .systemIndigo, .systemTeal, .systemOrange, .systemPurple, .systemPink]
+    let color = colors[i % colors.count]
+    context.setFillColor(NSColor.white.cgColor)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    context.setFillColor(color.cgColor)
+    context.fill(CGRect(x: 0, y: height-320, width: width, height: 320))
+    context.setFillColor(NSColor.black.cgColor)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: 46))
+    let lines = ["SCREEN \(i)", "提取文案", "HELLO 2026", "示例图片", "REVIEW", "文字识别"]
+    for (n, line) in lines.enumerated() {
+        let attr: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: n < 2 ? 48 : 42, weight: .bold),
+            .foregroundColor: n < 2 ? NSColor.white : NSColor.black
+        ]
+        (line as NSString).draw(at: CGPoint(x: 44, y: height - 160 - n*137), withAttributes: attr)
+    }
+    return rep.representation(using: .png, properties: [:])!
+}
+
+private func expectFailure(_ block: () throws -> Void) {
+    do { try block(); fatalError("An invalid operation succeeded") } catch {}
+}
+
+private func longScreenshot() throws -> Data {
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 720, pixelsHigh: 5140, bitsPerSample: 8,
+                              samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                              bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    NSColor.white.setFill()
+    NSBezierPath(rect: CGRect(x: 0, y: 0, width: 720, height: 5140)).fill()
+    for (offset, label) in [(180, "FIRST"), (2242, "SECOND"), (4512, "THIRD"), (4960, "LAST")] {
+        (label as NSString).draw(at: NSPoint(x: 80, y: 5140-offset-60),
+                                 withAttributes: [.font: NSFont.systemFont(ofSize: 66, weight: .bold),
+                                                  .foregroundColor: NSColor.black])
+    }
+    return rep.representation(using: .png, properties: [:])!
+}
+
+@main
+struct CoreTests {
+    static func main() throws {
+        guard ProcessInfo.processInfo.environment["TEST_ROOT"] != nil else { fatalError("Must use fixture directory") }
+        umask(0o077)
+        try [Paths.support, Paths.root, Paths.shots].forEach { try Paths.prepare($0) }
+        for name in ["Screenshot_20250106_120000.png", "截屏2025-04-12.png", "Screen Shot 2024-12-10.jpg"] {
+            precondition(Shot.isScreenshotName(name))
+        }
+        for name in ["IMG_1970.PNG", "Notes20191215.jpg", "截图大纲.jpg", "my screenshot 2025-01-02.jpg"] {
+            precondition(!Shot.isScreenshotName(name))
+        }
+        let top = Cut(x: 0, y: 0, w: 1, h: 0.10)
+        let full = try picture(0)
+        let sample = try Imaging.cutPNG(full, cut: top)
+        let rep = NSBitmapImageRep(data: sample)!
+        precondition(rep.pixelsWide == 540 && rep.pixelsHigh == 100)
+        let color = rep.colorAt(x: 22, y: 52)!.usingColorSpace(.deviceRGB)!
+        precondition(color.blueComponent > 0.5 && color.redComponent < 0.45, "Wrong crop origin")
+        expectFailure { _ = try Cut(x: 0.8, y: 0.2, w: 0.4, h: 0.1).pixels(100, 100) }
+        expectFailure { _ = try Cut(x: 0, y: -0.1, w: 0.1, h: 0.1).pixels(100, 100) }
+        expectFailure { _ = try Cut(x: 0, y: 0, w: 0, h: 0.1).pixels(100, 100) }
+        precondition(csvCell("=2*3").contains("'="))
+        let names = ["关注 推荐", "首页  朋友 消息 我"]
+        let detected = names.enumerated().map { n, value in
+            Line(value: value, box: CGRect(x: 0.1, y: n==0 ? 0.07 : 0.93, width: 0.4, height: 0.03))
+        }
+        let video = Hint(key: "foo", sha: "bar", lines: detected)
+        precondition(video.douyin)
+        var all = [Shot]()
+        var records = Data(), hints = Data()
+        let encoder = JSONEncoder()
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd HH:mm:ss"; fmt.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        for i in 0..<62 {
+            let wide = i == 6
+            let img = try picture(i, width: wide ? 800 : 540)
+            let item = Shot(id: digest("fixture-\(i)"),
+                            date: fmt.string(from: Date().addingTimeInterval(-Double(i<60 ? 86400*i : 86400*950))),
+                            favorite: i%7 == 1, edited: i%9 == 1, source: "system",
+                            width: wide ? 800 : 540, height: 1000, expected: Int64(img.count), version: "00000001")
+            let r = try writeCopy(img, shot: item, folder: Paths.shots)
+            if i == 0 {
+                let second = try writeCopy(img, shot: item, folder: Paths.shots)
+                precondition(second.file == r.file)
+                var other = img
+                other[other.count/2] ^= 1
+                expectFailure { _ = try writeCopy(other, shot: item, folder: Paths.shots) }
+                let after = try regularData(Paths.shots.appendingPathComponent(r.file))
+                precondition(after == img)
+            }
+            all.append(item)
+            records.append(try encoder.encode(r))
+            records.append(10)
+            let fixture = Line(value: String(repeating: "文", count: i%3==0 ? 140 : 42), box: CGRect(x: 0.1, y: 0.3, width: 0.4, height: 0.11))
+            let labels = (i%3==2 ? [] : [fixture]) + (i%5==0 ? detected : [])
+            hints.append(try encoder.encode(Hint(key: item.key, sha: r.sha, lines: labels)))
+            hints.append(10)
+        }
+        try saveJSON(all, to: Paths.manifest)
+        try records.write(to: Paths.history)
+        try hints.write(to: Hint.url)
+        let index = try LibraryIndex()
+        precondition(index.cards.count == 62)
+        precondition(index.cards.filter { $0.date >= index.since }.count == 60)
+        precondition(index.cards.filter(\.favorite).count == 9)
+        let ids = all.map(\.key)
+        let url = Paths.support.appendingPathComponent("test-labels.json")
+        var choices = try Choices(url: url)
+        try choices.mark([ids[0]], action: .text, crop: nil, reset: false, index: index)
+        try choices.mark([ids[1],ids[2]], action: .image, crop: top, reset: false, index: index)
+        try choices.mark([ids[3]], action: .later, crop: nil, reset: false, index: index)
+        try choices.mark([ids[4]], action: .image, crop: nil, reset: false, index: index)
+        let saved = choices.state
+        expectFailure { try choices.mark([ids[2], ids[6]], action: .image, crop: top, reset: false, index: index) }
+        expectFailure { try choices.mark([ids[2], "outside"], action: .text, crop: nil, reset: false, index: index) }
+        precondition(choices.state == saved)
+        let reopened = try Choices(url: url)
+        precondition(reopened.state == saved)
+        try choices.mark([ids[1],ids[2]], action: .later, crop: nil, reset: false, index: index)
+        _ = try choices.undo()
+        precondition(choices.state == saved)
+        let report = try Export.run(index, state: saved, keys: Array(ids.prefix(6)), whole: false, listOnly: false,
+                                    cancelled: {false}, progress: { _,_ in })
+        precondition(report.texts == 1 && report.images == 2 && report.unframed == 1 && report.failed == 0)
+        let folder = Paths.results.appendingPathComponent(report.directory)
+        let text = try String(contentsOf: folder.appendingPathComponent("文案汇总.txt"), encoding: .utf8)
+        precondition(text.contains("2026") && text.contains("文案"), "OCR did not preserve test text")
+        let long = try longScreenshot()
+        let lines = try OCR.text(long).uppercased().split(separator: "\n")
+        precondition(lines == ["FIRST", "SECOND", "THIRD", "LAST"], "Long OCR clipped or repeated a line")
+        let region = try OCR.text(long, cut: Cut(x: 0, y: 0.8, w: 1, h: 0.2))
+        precondition(region.uppercased().split(separator: "\n") == ["THIRD", "LAST"])
+        let originalAfter = try index.data(ids[0])
+        precondition(originalAfter == full)
+        let csv = try String(contentsOf: folder.appendingPathComponent("分拣清单.csv"), encoding: .utf8)
+        precondition(csv.contains("暂不处理") && csv.contains("是") && csv.contains("等待框选"))
+        let again = try Export.run(index, state: saved, keys: [ids[4]], whole: true, listOnly: false,
+                                   cancelled: {false}, progress: { _,_ in })
+        precondition(again.images == 1 && again.directory != report.directory)
+        let cancelled = try Export.run(index, state: saved, keys: ids, whole: true, listOnly: false,
+                                       cancelled: {true}, progress: { _,_ in fatalError() })
+        precondition(cancelled.cancelled && cancelled.images == 0 && cancelled.texts == 0)
+        print("PASS — screenshot names, crop geometry, copy hash, grouping, hearts, undo, Chinese OCR, export exclusions")
+    }
+}

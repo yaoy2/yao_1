@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src shots:; style-src shots: 'unsafe-inline'; img-src shots:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="desk.css">
+<title>截图分拣</title>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo" data-icon="frame"></span><div>截图分拣<small id="stored">本机保存</small></div></div>
+  <div class="segments" id="time" aria-label="截图日期">
+    <button data-time="recent" class="selected">近两年 <span id="nRecent"></span></button>
+    <button data-time="all">全部年份 <span id="nAll"></span></button>
+  </div>
+  <select id="month" aria-label="按月查看" title="按月查看"><option value="">所有月份</option></select>
+  <div class="search"><i data-icon="search"></i><input type="search" id="search" aria-label="按日期或文件名查找" placeholder="日期或文件名" autocomplete="off"></div>
+  <div class="flex"></div>
+  <button id="open" title="在访达中打开全部截图"><i data-icon="folder"></i><span class="optional">全部截图</span></button>
+  <button id="export" class="primary"><i data-icon="out"></i>导出结果</button>
+</header>
+<div id="app">
+  <aside>
+    <h2>分拣进度</h2>
+    <div class="progress"><b id="progress"></b></div>
+    <div id="progressText" class="muted"></div>
+    <div id="states" class="filters"></div>
+    <hr>
+    <h2>内容提示<i id="hintInfo" data-icon="info" title="本机推测，可能漏判或误判。不会自动勾选。疑似抖音可与其他内容类型重叠。"></i></h2>
+    <div id="kinds" class="filters"></div>
+    <hr>
+    <button id="favorite" class="rowButton" title="独立筛选红心截图，不会改变个人收藏"><i data-icon="heart"></i><span>只看红心</span><b></b></button>
+    <div class="flex"></div>
+    <div class="asideFoot">
+      <button id="sync" class="plain"><i data-icon="refresh"></i>重读本机清单</button>
+      <button id="help" class="plain"><i data-icon="help"></i>使用说明与快捷键</button>
+    </div>
+  </aside>
+  <main>
+    <div class="mainHead">
+      <div class="heading"><h1 id="title">全部截图</h1><span id="total" class="muted"></span></div>
+      <div class="flex"></div>
+      <button id="order" class="plain" title="切换时间顺序"><i data-icon="order"></i><span>最新在前</span></button>
+      <button id="multi"><i data-icon="check"></i><span>多选</span></button>
+    </div>
+    <div class="range"><span id="dates"></span><span class="flex"></span><button id="reset" class="link">清除筛选</button></div>
+    <div id="batch" hidden>
+      <span id="picked"></span><span class="flex"></span><button class="link" id="selectPage">选中本页</button>
+      <button class="link" id="clearPicked">全部撤选</button>
+    </div>
+    <div id="roll"><div id="grid"></div>
+      <div class="empty" id="noItems" hidden><i data-icon="frame"></i><strong>没有符合条件的截图</strong><p>换个日期范围或清除筛选试试。</p><button id="showAll">查看全部年份</button></div>
+    </div>
+    <div class="pager">
+      <button id="prevPage" title="上一页"><i data-icon="left"></i></button>
+      <span id="page"></span>
+      <button id="nextPage" title="下一页"><i data-icon="right"></i></button>
+      <span class="flex"></span>
+      <label class="density"><span data-icon="grid"></span><input type="range" id="density" min="102" max="208" step="5" value="127" title="缩略图大小" aria-label="缩略图大小"></label>
+    </div>
+  </main>
+  <section id="inspector">
+    <div class="previewHead">
+      <div class="previewMeta">
+        <strong id="shotDate">查看截图</strong>
+        <small id="shotSize"></small>
+      </div>
+      <span class="flex"></span>
+      <button id="sameSize" title="只看和当前预览尺寸相同的截图">同尺寸</button>
+      <button id="reveal" title="在访达中定位此副本"><i data-icon="folder"></i></button>
+      <button id="zoom" title="放大查看（空格）"><i data-icon="expand"></i></button>
+    </div>
+    <div id="preview">
+      <img id="large" draggable="false" alt="">
+      <div class="imageIssue" id="issue" hidden>副本未找到或已变化，请在访达中核对。</div>
+      <span id="counter"></span>
+      <span id="held" title="收藏状态来自图库快照，只读" hidden><i data-icon="heart"></i>已收藏</span>
+      <button class="arrow" id="previous" title="上一张（←）"><i data-icon="left"></i></button>
+      <button class="arrow" id="next" title="下一张（→）"><i data-icon="right"></i></button>
+    </div>
+    <div class="inspectTools">
+      <span id="currentMark"></span>
+      <div class="flex"></div>
+      <button id="readText" class="plain"><i data-icon="scan"></i>识字预览</button>
+      <button id="crop" class="plain"><i data-icon="crop"></i>框选</button>
+    </div>
+    <div class="actions" id="actions">
+      <button data-action="text" title="标为文案，导出时识别文字"><i data-icon="type"></i><b>提取文案</b><kbd>1</kbd></button>
+      <button data-action="image" title="标为图片，稍后可框选需要的部分"><i data-icon="photo"></i><b>提取图片</b><kbd>2</kbd></button>
+      <button data-action="later" title="留在暂不处理，随时可以改选"><i data-icon="pause"></i><b>暂不处理</b><kbd>3</kbd></button>
+    </div>
+    <div class="below">
+      <button id="unmark" class="plain" title="取消标记（0）">取消标记</button>
+      <button id="undo" class="plain" title="撤销上次标记（⌘Z）"><i data-icon="undo"></i>撤销</button>
+      <span class="flex"></span>
+      <label><input id="advance" type="checkbox" checked>标记后下一张</label>
+    </div>
+    <div id="mode" class="muted">只保存选择，点击「导出结果」才会生成文件。</div>
+  </section>
+</div>
+<div id="toast" role="status" hidden></div>
+<div id="starting"><span class="spinner"></span><h1>正在读取本机清单</h1><p></p><button id="retry" hidden>重新读取</button></div>
+<dialog id="detail">
+  <div class="dialogTop"><h1 id="detailTitle"></h1><span class="flex"></span>
+    <button id="cutNext" hidden>换张检查</button><button id="fit">适应窗口</button><button id="minus" aria-label="缩小">−</button><span id="scale"></span><button id="plus" aria-label="放大">＋</button>
+    <button data-close="detail"><i data-icon="close"></i></button>
+  </div>
+  <div id="canvasWrap"><div id="board"><img id="fullImage" draggable="false" alt=""><div id="frame" hidden><span id="cutSize"></span>
+    <b data-corner="nw"></b><b data-corner="ne"></b><b data-corner="sw"></b><b data-corner="se"></b>
+  </div></div></div>
+  <div id="cropTools" class="dialogFoot" hidden>
+    <p id="cutHelp">拖出选框，拖动四角微调。只保留框内可见像素。</p>
+    <span class="flex"></span>
+    <button id="repeatCut" hidden>上次选框</button><button id="clearCut">重画</button><button id="uncrop" hidden>恢复整张</button>
+    <button id="applyText">框内文字</button>
+    <button id="applyImage" class="primary">框内图片</button>
+  </div>
+  <div id="zoomTools" class="dialogFoot">
+    <p>滚动查看细节，双击切换放大。使用数字键快速标记。</p><span class="flex"></span>
+    <button id="startCrop"><i data-icon="crop"></i>框选内容</button>
+    <button data-action="text">1 文案</button><button data-action="image">2 图片</button><button data-action="later">3 暂不处理</button>
+  </div>
+</dialog>
+<dialog id="textDialog">
+  <div class="dialogTop"><h1>识字预览</h1><span class="flex"></span><button data-close="textDialog"><i data-icon="close"></i></button></div>
+  <textarea id="textValue" aria-label="识别的文字" readonly></textarea>
+  <div class="dialogFoot"><p id="textHint"></p><div class="flex"></div><button id="copy">拷贝文字</button><button class="primary" id="useText">标为文案</button></div>
+</dialog>
+<dialog id="exportDialog">
+  <div class="dialogTop"><h1>导出结果</h1><span class="flex"></span><button id="exportClose" data-close="exportDialog"><i data-icon="close"></i></button></div>
+  <section id="options" class="dialogContent">
+    <div class="split"><b>范围</b><select id="scope"><option value="marked">当前筛选下已标记的截图</option><option value="view">当前筛选结果（含其他页）</option><option value="chosen">本次勾选</option><option value="all">全部年份（忽略筛选）</option></select></div>
+    <div id="exportStats"></div>
+    <label id="wholeOption"><input type="checkbox" id="whole">未框选的图片按整张截图另存</label>
+    <p id="exportNote"></p>
+    <p class="subtle">每次单独生成一个文件夹。文案在本机识别，框选图片按原截图像素保存为 PNG。请核对识别结果。</p>
+  </section>
+  <div id="exportBusy" class="dialogContent" hidden><h2 id="exportLabel">正在导出</h2><progress id="exportProgress" value="0" max="1"></progress></div>
+  <div id="exportDone" class="dialogContent" hidden></div>
+  <div class="dialogFoot" id="exportButtons">
+    <button id="csv">只导出清单</button><span class="flex"></span>
+    <button id="stop" hidden>停止导出</button>
+    <button class="primary" id="run">开始提取</button><button class="primary" id="showResult" hidden>打开结果文件夹</button>
+  </div>
+</dialog>
+<dialog id="guide">
+  <div class="dialogTop"><h1>怎样快速分拣</h1><span class="flex"></span><button data-close="guide"><i data-icon="close"></i></button></div>
+  <div class="dialogContent">
+    <h3>1　从近两年开始</h3><p>点「未选择」，或用「疑似抖音」缩小范围。提示由本机预览推测，可能漏判或误判。切换年份和筛选条件不改变已保存的标记。</p>
+    <h3>2　用键盘或批量标记</h3><p>按 <kbd>1</kbd> 文案、<kbd>2</kbd> 图片、<kbd>3</kbd> 暂不处理，<kbd>0</kbd> 清除。<kbd>←</kbd> <kbd>→</kbd> 换图，空格放大，<kbd>⌘ Z</kbd> 撤销。点「同尺寸」可只看相同像素规格的截图。打开「多选」后可跨页勾选，按住 Shift 点击另一张可连续选取。更改筛选会清空临时勾选。</p>
+    <h3>3　提取需要的部分</h3><p>要剔除抖音按钮、状态栏或评论区，点「框选」，拖出区域后选「框内文字」或「框内图片」。同一布局的截图可以多选后统一框选，仅接受像素尺寸相同的截图。可点「换张检查」核实每张的选区。标记会自动保存。截图里没有的像素、被遮挡的部分和平台原始文件无法从截图恢复。</p>
+    <h3>4　保存结果</h3><p>点「导出结果」选范围。未框选的图片默认只列清单，可选择整张另存。暂不处理、未选择的截图不会提取。预览识字结果不会单独保存。</p>
+    <h3>红心仅供查看</h3><p>红心来自归集时的图库记录。本工具只读取本机副本，不会修改「照片」或「个人收藏」。重读本机清单不会连接 iCloud 或导入新照片。</p>
+  </div>
+</dialog>
+<script src="desk.js"></script>
+</body></html>
