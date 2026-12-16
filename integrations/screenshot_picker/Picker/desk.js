@@ -33,13 +33,44 @@ const icons = {
 };
 function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[name]+'"/></svg>'}
 el('[data-icon]').forEach(n=>n.innerHTML=icon(n.dataset.icon));
-const actions = {all:'全部截图',unset:'未选择',text:'提取文案',image:'提取图片',later:'暂不处理',trash:'待删除'};
+const actions = {all:'全部截图',unset:'未选择',text:'提取文案',image:'提取图片',both:'图文都留',later:'暂不处理',trash:'待删除'};
 const kindLabel={all:'全部类型',douyin:'疑似抖音',text:'文字较多',image:'图片为主',mixed:'图文混合',unknown:'待识别'};
-const symbols={all:'grid',unset:'empty',text:'type',image:'photo',later:'pause',trash:'trash',douyin:'video',mixed:'mixed',unknown:'clock'};
+const symbols={all:'grid',unset:'empty',text:'type',image:'photo',both:'mixed',later:'pause',trash:'trash',douyin:'video',mixed:'mixed',unknown:'clock'};
 let data=[],byKey=new Map(),state={},canUndo=false,period='recent',category='all',filter='all',onlyHearts=false;
 let newest=true,active=null,visible=[],page=0,multi=false,picked=new Set(),anchor=null,term='',since='',today='';
 let saving=false,busy=false,toastTimer=0,lookups=0;
 let sameSize='',month='',viewMarks=[];
+let products={images:{},texts:{}},finishedView=false,savedCount=0;
+const readingArea=k=>state[k]?.action==='text'?state[k]?.crop:state[k]?.textCrop;
+const pictureArea=k=>['image','both'].includes(state[k]?.action)?state[k]?.crop:null;
+const resultKeys=()=>[...new Set([...Object.keys(products.images),...Object.keys(products.texts)])];
+const productLabel=entry=>entry?.kind==='repair'?'修复版':entry?.kind==='text'?'文案':'裁剪版';
+function updateHistory(){
+  $('history').querySelector('span').textContent='处理记录 · '+fmt(resultKeys().length);
+}
+$('history').onclick=()=>{
+  const keys=resultKeys(), get=k=>products.images[k]||products.texts[k];
+  keys.sort((l,r)=>get(r).date.localeCompare(get(l).date));
+  const list=document.createDocumentFragment();
+  $('savedCount').textContent='标记共 '+fmt(savedCount)+' 条 · '+fmt(keys.length)+' 张已处理 · 文案 '+fmt(Object.keys(products.texts).length)+' 份 · 图片 '+fmt(Object.keys(products.images).length)+' 张';
+  for(const key of keys){
+    const row=document.createElement('div');row.className='historyItem';
+    const detail=document.createElement('div'),label=document.createElement('small');
+    detail.textContent=get(key).date+(byKey.has(key)?'':'  ·  本机副本已移出');
+    label.textContent=get(key).name;detail.append(label);row.append(detail);
+    for(const entry of [products.texts[key],products.images[key]]){
+      if(!entry)continue;
+      const reveal=document.createElement('button');reveal.textContent='定位'+productLabel(entry);
+      reveal.onclick=guard(()=>call('product',{id:key,forText:entry.kind==='text'}));row.append(reveal);
+    }
+    list.append(row)
+  }
+  $('savedList').replaceChildren(list);openDialog('historyDialog')
+};
+$('resultsFolder').onclick=guard(()=>call('results'));
+$('compare').onclick=()=>{
+  if(active&&products.images[active]){finishedView=!finishedView;showActive()}
+};
 function updateMonths(){
   const months=new Set(data.filter(a=>period==='all'||recent(a)).map(x=>x.date.slice(0,7)));
   if(!months.has(month))month='';
@@ -125,7 +156,7 @@ function clearMulti(){
 }
 function newView(keep=null){
   if(saving||busy)return;
-  clearMulti();compute();
+  clearMulti();finishedView=false;compute();
   const index=keep?visible.findIndex(a=>a.key===keep):-1;
   active=visible[Math.max(index,0)]?.key||null;
   page=Math.floor(Math.max(index,0)/perPage);
@@ -147,7 +178,7 @@ function drawPage(){
     tile.setAttribute('aria-label',a.date+(a.favorite?' 红心收藏':'')+' '+actions[actionOf(a.key)]);
     const label=actionOf(a.key);
     const hint=a.douyin?'疑似抖音':kindLabel[a.kind];
-    const crop=state[a.key]?.crop;
+    const crop=pictureArea(a.key)||readingArea(a.key);
     tile.innerHTML='<div class="thumb"><img alt="" loading="lazy"><div class="tick" title="勾选或取消">'+icon('yes')+'</div>'+
       (a.favorite?'<div class="heart" title="图库红心 · 只读">'+icon('heart')+'</div>':'')+
       (label==='unset'?'':'<div class="sticker '+label+'">'+icon(crop?'crop':symbols[label])+actions[label]+'</div>')+
@@ -199,7 +230,7 @@ function paintSelection(){
     button.disabled=noTarget||saving||protectedOnly;
     button.title=protectedOnly?'已保护归集时的红心截图':removing?'再按 4 撤销待删':'只标记，自动跳过红心';
   }
-  $('unmark').textContent=removing?'撤销待删':'取消标记';
+  $('unmark').querySelector('b').textContent=removing?'撤销待删':'取消标记';
   $('actions').querySelector('[data-action=trash] b').textContent=removing?'撤销待删':'待删除';
   $('zoomTools').querySelector('[data-action=trash]').textContent=removing?'4 撤销待删':'4 待删除';
   $('trashBar').hidden=filter!=='trash';
@@ -214,7 +245,7 @@ function paintSelection(){
   $('crop').disabled=multi?!picked.size:!active;
   $('crop').lastChild.textContent=multi?'批量框选':'框选';
   $('readText').disabled=multi||!active;
-  $('mode').textContent=protectedOnly?'归集时已收藏，不能标为待删除。':multi?'批量标记待删除会跳过红心。':'按 4 只做标记，到左侧「待删除」核对。'
+  $('mode').textContent=protectedOnly?'红心受保护，导出也不会清理这张截图。':multi?'多选可跨页。图文都留会保留本机截图。':'1 仅文案，导出成功默认清理本机副本。5 图文都留，保留截图。'
 }
 function showActive(scroll=false){
   const a=byKey.get(active);
@@ -234,13 +265,18 @@ function showActive(scroll=false){
   $('previous').disabled=i<=0;
   $('next').disabled=i<0||i===visible.length-1;
   if(a){
-    const src='shots://local/preview/'+a.key;
+    const ready=products.images[a.key];
+    if(!ready)finishedView=false;
+    $('compare').hidden=!ready;
+    $('compare').textContent=finishedView?'查看截图':'查看'+productLabel(ready);
+    const src='shots://local/preview/'+a.key+(finishedView?'?finished':'');
     if($('large').src!==src){
       $('large').onerror=()=>{$('issue').hidden=false;$('large').hidden=true};
       $('large').src=src
     }
-  }else $('large').removeAttribute('src');
-  $('currentMark').textContent=a?actions[actionOf(active)]+(state[active]?.crop?' · 已框选':''):'';
+  }else {$('large').removeAttribute('src');$('compare').hidden=true}
+  const hasCut=pictureArea(active)||readingArea(active);
+  $('currentMark').textContent=a?actions[actionOf(active)]+(hasCut?' · 已框选':products.images[active]?' · 已出图':''):'';
   $('currentMark').dataset.value=actionOf(active);
   paintSelection();
   if(scroll)$('grid').querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'})
@@ -248,6 +284,7 @@ function showActive(scroll=false){
 function focusItem(key,scroll=true){
   if(!key||saving)return;
   const i=visible.findIndex(x=>x.key===key);if(i===-1)return;
+  if(active!==key)finishedView=false;
   active=key;
   const next=Math.floor(i/perPage);
   if(page!==next){page=next;drawPage();$('roll').scrollTop=0}
@@ -268,7 +305,7 @@ function togglePick(key,range=false){
 }
 function applyDelta(reply){
   for(const [key,value] of Object.entries(reply.delta)){if(value)state[key]=value;else delete state[key]}
-  canUndo=reply.canUndo;
+  canUndo=reply.canUndo;savedCount=reply.savedCount;
 }
 async function mark(action,options={}){
   if(saving||busy)return;
@@ -289,16 +326,17 @@ async function mark(action,options={}){
   const previous=active;
   saving=true;$('stored').textContent='保存中…';
   try {
-    const reply=await call('mark',{ids,action,crop:options.crop||null,reset:!!options.reset});
+    const reply=await call('mark',{ids,action,crop:options.crop||null,reset:!!options.reset,forText:!!options.forText});
     applyDelta(reply);
     clearMulti();compute();
     const allowed=new Set(visible.map(x=>x.key));
     active=(advance&&allowed.has(next)?next:null)||(allowed.has(previous)?previous:null)||
        visible[Math.max(0,Math.min(start,visible.length-1))]?.key||null;
+    finishedView=false;
     page=Math.max(0,Math.floor(visible.findIndex(x=>x.key===active)/perPage));
     saving=false;
     drawPage();showActive(true);
-    $('stored').textContent='已保存在本机';
+    $('stored').textContent='标记 '+fmt(savedCount)+' · 已保存';
     if(action==='trash'||untrash||protectedCount||ids.length>1||!visible.length){
       const verb=untrash?'已撤销待删':action?'已标为「'+actions[action]+'」':'已取消标记';
       toast(verb+' · '+ids.length+' 张'+(protectedCount?'，跳过 '+protectedCount+' 张红心':''))
@@ -317,7 +355,7 @@ async function undo(){
       if(!recent(byKey.get(first)))period='all';month='';sameSize='';updateMonths()
     }
     saving=false;newView(first);
-    $('stored').textContent='已保存在本机';
+    $('stored').textContent='标记 '+fmt(savedCount)+' · 已保存';
     toast('已撤销上次标记，共 '+reply.ids.length+' 张')
   } finally{saving=false}
 }
@@ -328,9 +366,10 @@ async function load(){
   try {
     const reply=await call('load');
     data=reply.cards;byKey=new Map(data.map(a=>[a.key,a]));state=reply.state;canUndo=reply.canUndo;
+    products=reply.products;savedCount=reply.savedCount;updateHistory();
     since=reply.since;today=reply.today;updateMonths();
     $('nAll').textContent=fmt(data.length);$('nRecent').textContent=fmt(data.filter(recent).length);
-    $('stored').textContent=data.length===reply.total?'本机保存 · 红心只读':'已载入 '+fmt(data.length)+' / '+fmt(reply.total);
+    $('stored').textContent='标记 '+fmt(savedCount)+' · 红心保护';
     busy=false;
     if(!active&&data.some(a=>recent(a)&&state[a.key])&&data.some(a=>recent(a)&&!state[a.key]))filter='unset';
     newView(active);
@@ -348,13 +387,20 @@ const dim=a=>a.width+'x'+a.height;
 function showDetailItem(){
   detailItem=byKey.get(cutItems[cutIndex]);
   $('detailTitle').textContent=(cutMode?'框选内容':'放大查看')+'  ·  '+(cutItems.length>1?((cutIndex+1)+' / '+cutItems.length+' 张'):detailItem.date);
-  $('fullImage').src='shots://local/full/'+detailItem.key;
+  const processed=finishedView&&!cutMode&&!!products.images[detailItem.key];
+  $('fullImage').onload=()=>{
+    if(processed&&detailItem&&$('detail').open){
+      detailItem={...detailItem,width:$('fullImage').naturalWidth,height:$('fullImage').naturalHeight};
+      setRatio(fitRatio(),false)
+    }
+  };
+  $('fullImage').src='shots://local/full/'+detailItem.key+(processed?'?finished':'');
 }
 $('cutNext').onclick=()=>{cutIndex=(cutIndex+1)%cutItems.length;showDetailItem()};
 $('repeatCut').onclick=()=>{cut=lastRects.get(dim(detailItem));drawCut()};
 $('uncrop').onclick=guard(async()=>{
-  const key=detailItem.key;
-  $('detail').close();await mark(actionOf(key),{ids:[key],reset:true,advance:false});toast('已取消这个选框')
+  const key=detailItem.key,forText=actionOf(key)==='text'||(actionOf(key)==='both'&&!pictureArea(key));
+  $('detail').close();await mark(actionOf(key),{ids:[key],reset:true,advance:false,forText});toast(forText?'已取消文字选框':'已取消图片选框')
 });
 function fitRatio(item=detailItem){
   const wrap=$('canvasWrap');
@@ -399,7 +445,9 @@ function detail(cutting){
   cutIndex=Math.max(0,cutItems.indexOf(active));
   showDetailItem();
   const batch=cutItems.length>1;
-  cut=batch?null:(state[detailItem.key]?.crop||null);position=null;
+  cut=batch?null:(pictureArea(detailItem.key)||readingArea(detailItem.key)||null);position=null;
+  $('keepBoth').checked=cutItems.some(k=>actionOf(k)==='both');
+  $('uncrop').textContent=pictureArea(detailItem.key)?'清除图片框':'清除文字框';
   $('cutNext').hidden=!batch;
   $('repeatCut').hidden=!lastRects.has(dim(detailItem));
   $('uncrop').hidden=batch||!cut;
@@ -455,33 +503,35 @@ $('board').onpointerup=$('board').onpointercancel=()=>{position=null};
 for(const [name,action] of [['applyImage','image'],['applyText','text']]){
   $(name).onclick=guard(async()=>{
     if(!cut||!detailItem)return;
-    const area={...cut},ids=[...cutItems];
+    const area={...cut},ids=[...cutItems],dual=$('keepBoth').checked;
     lastRects.set(dim(detailItem),area);
     $('detail').close();
-    await mark(action,{ids,crop:area});
-    toast(action==='text'?'已标记框内文字':'已标记框内图片')
+    await mark(dual?'both':action,{ids,crop:area,forText:action==='text'});
+    toast((dual?'图文都留 · ':'')+(action==='text'?'已框选文字':'已框选图片'))
   })
 }
 $('readText').onclick=guard(async()=>{
   if(multi||!active)return;
   const key=active, serial=++lookups;
-  const rect=state[key]?.crop||null;
-  $('textValue').value='正在本机识别，首次载入可能需要半分钟…';$('useText').disabled=$('copy').disabled=true;
+  const rect=readingArea(key)||null;
+  $('textValue').value='正在本机识别，首次载入可能需要半分钟…';$('useBoth').disabled=$('useText').disabled=$('copy').disabled=true;
   $('textHint').textContent=rect?'正在识别框选区域':'正在识别整张截图';
   openDialog('textDialog');
   const t=await call('ocr',{id:key,crop:rect});
   if(serial!==lookups||!$('textDialog').open)return;
   $('textValue').value=t||'未能识别出文字。请尝试框选文字区域。';
-  $('copy').disabled=!t;$('useText').disabled=false;
+  $('copy').disabled=!t;$('useBoth').disabled=$('useText').disabled=false;
   $('textHint').textContent=(rect?'框内文字':'整张截图')+' · 识别结果仅供核对'
 });
 $('textDialog').onclose=()=>{$('textValue').value='';lookups++};
 $('copy').onclick=guard(async()=>{
   if(await call('copy',{text:$('textValue').value}))$('textHint').textContent='已复制到剪贴板'
 });
-$('useText').onclick=guard(async()=>{
-  $('textDialog').close();await mark('text',{crop:state[active]?.crop||null})
-});
+for(const [id,action] of [['useText','text'],['useBoth','both']]){
+  $(id).onclick=guard(async()=>{
+    $('textDialog').close();await mark(action,{crop:readingArea(active)||null,forText:true})
+  })
+}
 // Freeze the reviewed set. Changing a date or a page must never expand it.
 let trashScope=[];
 function updateTrashCount(){
@@ -539,28 +589,31 @@ let exportScope=[];
 function stats(){
   const scope=$('scope').value;
   exportScope=scope==='all'?data:scope==='marked'?viewMarks:scope==='chosen'?visible.filter(x=>picked.has(x.key)):visible;
-  const n=exportScope.length,counts={text:0,image:0,later:0,trash:0,unset:0};
-  let uncropped=0;
+  const n=exportScope.length,counts={text:0,image:0,both:0,later:0,trash:0,unset:0};
+  let pending=0,cleanable=0;
   for(const a of exportScope){
     const m=actionOf(a.key);counts[m]++;
-    if(m==='image'&&!state[a.key]?.crop)uncropped++;
+    if(m==='text'&&!a.favorite)cleanable++;
+    const prepared=products.images[a.key];
+    if(['image','both'].includes(m)&&!pictureArea(a.key)&&(!prepared||prepared.area))pending++
   }
-  $('exportStats').innerHTML=['text','image','later','trash'].map(k=>'<div><small>'+actions[k]+'</small><b>'+fmt(counts[k])+'</b></div>').join('');
-  $('wholeOption').hidden=uncropped===0;
-  const whole=$('whole').checked;
-  const message='共 '+fmt(n)+' 张，未选择 '+fmt(counts.unset)+' 张。';
-  const imageNote=uncropped?('其中 '+fmt(uncropped)+' 张图片未框选，'+(whole?'将另存整张截图。':'只列入清单，不输出图片。')):'';
-  $('exportNote').textContent=message+imageNote+'未选择、暂不处理和待删除只列清单。导出不会删除文件。';
-  $('run').disabled=counts.text+counts.image-(whole?0:uncropped)===0;
+  $('exportStats').innerHTML=['text','image','both','later','trash'].map(k=>'<div><small>'+actions[k]+'</small><b>'+fmt(counts[k])+'</b></div>').join('');
+  $('cleanupOption').hidden=!cleanable;
+  const clean=!!cleanable&&$('cleanup').checked;
+  $('cleanupNote').textContent=clean?'本次最多清理 '+fmt(cleanable)+' 张。保存的文案会逐份回读核验。红心和图文都留始终保留，iCloud 原件不动。':'本次保留全部本机截图，iCloud 原件不动。';
+  $('exportNote').textContent='共 '+fmt(n)+' 张。'+(pending?fmt(pending)+' 张待修复，将生成本机清单。':'')+'待删除、暂不处理、未选择均不执行。';
+  $('run').textContent=clean?'提取并清理…':'开始提取';
+  $('run').disabled=counts.text+counts.image+counts.both===0;
   $('csv').disabled=n===0
 }
-$('scope').onchange=stats;$('whole').onchange=stats;
+$('scope').onchange=stats;$('cleanup').onchange=stats;
 $('export').onclick=()=>{
   if(saving||busy)return;
   $('options').hidden=false;$('exportBusy').hidden=true;$('exportDone').hidden=true;
   $('csv').hidden=$('run').hidden=$('exportClose').hidden=false;
-  $('showResult').hidden=$('stop').hidden=true;
-  $('whole').checked=false;
+  $('showResult').hidden=$('copyRequest').hidden=$('stop').hidden=true;
+  $('copyRequest').textContent='复制修复指令';
+  $('cleanup').checked=true;
   $('scope').querySelector('[value=chosen]').disabled=!picked.size;
   $('scope').value=picked.size?'chosen':filter==='unset'&&viewMarks.length?'marked':'view';
   stats();openDialog('exportDialog')
@@ -577,23 +630,30 @@ async function runExport(listOnly){
   $('exportBusy').hidden=$('stop').hidden=false;$('stop').disabled=false;
   window.onProgress(0,exportScope.length);
   try{
-    const r=await call('export',{ids:exportScope.map(x=>x.key),whole:$('whole').checked,listOnly});
+    const r=await call('export',{ids:exportScope.map(x=>x.key),cleanup:!listOnly&&$('cleanup').checked,listOnly});
+    if(r.declined){$('options').hidden=$('run').hidden=$('csv').hidden=false;return}
     const headline=r.cancelled?'导出已停止，已生成的文件保留':listOnly?'已保存分拣清单':'已导出 '+fmt(r.texts)+' 份文案、'+fmt(r.images)+' 张图片';
     $('exportDone').innerHTML='<h1></h1><p></p><p></p>';
     $('exportDone').querySelector('h1').textContent=headline;
-    const issues=[r.blank?'未识别到文字 '+r.blank+' 张':'',r.unframed?'未框选 '+r.unframed+' 张':'',r.failed?'需核对 '+r.failed+' 张':''].filter(Boolean);
+    const issues=[r.moved?'本机副本已移到废纸篓 '+r.moved+' 张':'',r.blank?'无正文，保留 '+r.blank+' 张':'',r.unframed?'已列入待修复 '+r.unframed+' 张':'',r.failed?'需核对 '+r.failed+' 张':'',r.moveFailed?'清理未完成 '+r.moveFailed+' 张':'',r.warning].filter(Boolean);
     $('exportDone').querySelector('p').textContent=issues.length?issues.join(' · ')+'。详情见分拣清单。':'每张的处理情况写在「分拣清单.csv」。';
     $('exportDone').querySelector('p:last-child').textContent='图片 / 截图整理 / 提取结果 / '+r.directory;
-    $('exportDone').hidden=$('showResult').hidden=false
+    $('exportDone').hidden=$('showResult').hidden=false;
+    $('copyRequest').hidden=!r.unframed;
+    if(r.unframed)$('exportDone').querySelector('p').textContent+=' 点「复制修复指令」发给 Codex 即可处理，不会自动上传。';
+    if(!listOnly){busy=false;await load()}
   }finally{
     busy=false;$('exportBusy').hidden=$('stop').hidden=true;$('exportClose').hidden=false
   }
 }
 $('stop').onclick=guard(async()=>{$('stop').disabled=true;await call('stop')});
 $('run').onclick=guard(()=>runExport(false));$('csv').onclick=guard(()=>runExport(true));
+$('copyRequest').onclick=guard(async()=>{
+  if(await call('copyRequest'))$('copyRequest').textContent='已复制，请发给 Codex'
+});
 $('showResult').onclick=guard(()=>call('output'));
 $('open').onclick=guard(()=>call('show'));
-$('reveal').onclick=guard(()=>call('reveal',{id:active}));
+$('reveal').onclick=guard(()=>call(finishedView?'product':'reveal',{id:active}));
 $('retry').onclick=$('sync').onclick=load;
 $('help').onclick=()=>openDialog('guide');
 $('reset').onclick=()=>reset(false);$('showAll').onclick=()=>reset(true);
@@ -623,11 +683,11 @@ document.addEventListener('keydown',guard(async e=>{
   if(modal&&(modal.id!=='detail'||cutMode))return;
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!modal){e.preventDefault();await undo();return}
   if(e.metaKey||e.altKey||e.ctrlKey)return;
-  if(['0','1','2','3','4'].includes(e.key)){
+  if(['0','1','2','3','4','5'].includes(e.key)){
     if(e.key==='4'&&(!multi||picked.size)&&(multi?[...picked]:[active]).every(k=>byKey.get(k)?.favorite)){toast('红心收藏已保护');return}
     e.preventDefault();
     if(modal)modal.close();
-    await mark([null,'text','image','later','trash'][Number(e.key)]);return
+    await mark([null,'text','image','later','trash','both'][Number(e.key)]);return
   }
   if(e.key===' '){
     e.preventDefault();if(modal)modal.close();else if(active)detail(false);return

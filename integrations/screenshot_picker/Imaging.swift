@@ -26,6 +26,14 @@ enum Imaging {
     static func decode(_ data: Data, longest: Int? = nil) throws -> CGImage {
         let info = try Picture(data: data)
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw ScreenError("无法读取图片。") }
+        // A full-size, upright source should never pass through the thumbnail
+        // pipeline. Cropping keeps the source pixels, bit depth and color space.
+        if longest == nil,
+           let meta = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           (meta[kCGImagePropertyOrientation] as? Int ?? 1) == 1,
+           let original = CGImageSourceCreateImageAtIndex(source, 0, nil) {
+            return original
+        }
         let size = max(info.width, info.height)
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -128,7 +136,21 @@ enum OCR {
 
     // Read long screenshots in overlapping strips. Assign each line to a
     // single strip by its midpoint, preserving intentional repeated lines.
-    static func text(_ data: Data, cut: Cut? = nil) throws -> String {
+    static func isPageControl(_ line: String, x: CGFloat, y: CGFloat) -> Bool {
+        let s = line.filter { !$0.isWhitespace }
+        if y < 0.055 && (s.contains(":") || s.count < 6) { return true }
+        if y < 0.14 && ["推荐", "同城", "精选", "直播", "关注", "商城", "团购", "经验"].contains(where: {
+            s == $0 || (s.count < 18 && s.contains($0) && s.contains("推荐"))
+        }) { return true }
+        if y > 0.91 && (s.count <= 5 || s.contains("首页") || s.contains("消息")) { return true }
+        if x > 0.86 {
+            if ["点赞", "收藏", "分享", "评论", "转发", "拍同款", "音乐"].contains(s) { return true }
+            if s.count < 12 && s.allSatisfy({ $0.isNumber || "万千亿+.,KkWw".contains($0) }) { return true }
+        }
+        return false
+    }
+
+    static func text(_ data: Data, cut: Cut? = nil, cleanUI: Bool = false) throws -> String {
         let full = try Imaging.decode(data)
         let image: CGImage
         if let cut {
@@ -149,7 +171,11 @@ enum OCR {
                 guard let tile = image.cropping(to: rect) else { throw ScreenError("长图分段读取失败。") }
                 for line in try lines(tile, coarse: false) {
                     let middle = line.box.midY * Double(tile.height) + Double(top)
-                    if middle >= Double(start) && middle < Double(end) { text.append(line.value) }
+                    guard middle >= Double(start), middle < Double(end) else { continue }
+                    if cleanUI && cut == nil && isPageControl(line.value, x: line.box.midX, y: middle / Double(image.height)) {
+                        continue
+                    }
+                    text.append(line.value)
                 }
             }
         }

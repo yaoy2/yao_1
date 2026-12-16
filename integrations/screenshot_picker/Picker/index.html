@@ -33,6 +33,7 @@
     <button id="favorite" class="rowButton" title="独立筛选红心截图，不会改变个人收藏"><i data-icon="heart"></i><span>只看红心</span><b></b></button>
     <div class="flex"></div>
     <div class="asideFoot">
+      <button id="history" class="plain" title="查看已保存的文案和图片"><i data-icon="folder"></i><span>处理记录</span></button>
       <button id="sync" class="plain"><i data-icon="refresh"></i>重读本机清单</button>
       <button id="help" class="plain"><i data-icon="help"></i>使用说明与快捷键</button>
     </div>
@@ -79,6 +80,7 @@
       <img id="large" draggable="false" alt="">
       <div class="imageIssue" id="issue" hidden>副本未找到或已变化，请在访达中核对。</div>
       <span id="counter"></span>
+      <button id="compare" hidden>查看成品</button>
       <span id="held" title="收藏状态来自图库快照，只读" hidden><i data-icon="heart"></i>已收藏</span>
       <button class="arrow" id="previous" title="上一张（←）"><i data-icon="left"></i></button>
       <button class="arrow" id="next" title="下一张（→）"><i data-icon="right"></i></button>
@@ -90,13 +92,14 @@
       <button id="crop" class="plain"><i data-icon="crop"></i>框选</button>
     </div>
     <div class="actions" id="actions">
-      <button data-action="text" title="标为文案，导出时识别文字"><i data-icon="type"></i><b>提取文案</b><kbd>1</kbd></button>
-      <button data-action="image" title="标为图片，稍后可框选需要的部分"><i data-icon="photo"></i><b>提取图片</b><kbd>2</kbd></button>
+      <button data-action="text" title="仅提取文字。成功保存后默认移除本机副本，可在导出时保留"><i data-icon="type"></i><b>提取文案</b><kbd>1</kbd></button>
+      <button data-action="image" title="保留干净主体图。可框选，如有遮挡则列入 AI 修复清单"><i data-icon="photo"></i><b>提取图片</b><kbd>2</kbd></button>
+      <button data-action="both" title="同一张提取文案和图片主体，并保留截图"><i data-icon="mixed"></i><b>图文都留</b><kbd>5</kbd></button>
       <button data-action="later" title="留在暂不处理，随时可以改选"><i data-icon="pause"></i><b>暂不处理</b><kbd>3</kbd></button>
       <button data-action="trash" title="仅作待删标记，跳过红心"><i data-icon="trash"></i><b>待删除</b><kbd>4</kbd></button>
+      <button id="unmark" class="plain" title="取消标记或恢复之前分类（0）"><b>取消标记</b><kbd>0</kbd></button>
     </div>
     <div class="below">
-      <button id="unmark" class="plain" title="取消标记（0）">取消标记</button>
       <button id="undo" class="plain" title="撤销上次标记（⌘Z）"><i data-icon="undo"></i>撤销</button>
       <span class="flex"></span>
       <label><input id="advance" type="checkbox" checked>标记后下一张</label>
@@ -118,35 +121,37 @@
     <p id="cutHelp">拖出选框，拖动四角微调。只保留框内可见像素。</p>
     <span class="flex"></span>
     <button id="repeatCut" hidden>上次选框</button><button id="clearCut">重画</button><button id="uncrop" hidden>恢复整张</button>
+    <label><input type="checkbox" id="keepBoth">图文都留</label>
     <button id="applyText">框内文字</button>
     <button id="applyImage" class="primary">框内图片</button>
   </div>
   <div id="zoomTools" class="dialogFoot">
     <p>滚动查看细节，双击切换放大。使用数字键快速标记。</p><span class="flex"></span>
     <button id="startCrop"><i data-icon="crop"></i>框选内容</button>
-    <button data-action="text">1 文案</button><button data-action="image">2 图片</button><button data-action="later">3 暂不处理</button><button data-action="trash" class="danger">4 待删除</button>
+    <button data-action="text">1 文案</button><button data-action="image">2 图片</button><button data-action="both">5 图文都留</button><button data-action="later">3 暂不处理</button><button data-action="trash" class="danger">4 待删除</button>
   </div>
 </dialog>
 <dialog id="textDialog">
   <div class="dialogTop"><h1>识字预览</h1><span class="flex"></span><button data-close="textDialog"><i data-icon="close"></i></button></div>
   <textarea id="textValue" aria-label="识别的文字" readonly></textarea>
-  <div class="dialogFoot"><p id="textHint"></p><div class="flex"></div><button id="copy">拷贝文字</button><button class="primary" id="useText">标为文案</button></div>
+  <div class="dialogFoot"><p id="textHint"></p><div class="flex"></div><button id="copy">拷贝文字</button><button id="useBoth">图文都留</button><button class="primary" id="useText">仅文案</button></div>
 </dialog>
 <dialog id="exportDialog">
   <div class="dialogTop"><h1>导出结果</h1><span class="flex"></span><button id="exportClose" data-close="exportDialog"><i data-icon="close"></i></button></div>
   <section id="options" class="dialogContent">
     <div class="split"><b>范围</b><select id="scope"><option value="marked">当前筛选下已标记的截图</option><option value="view">当前筛选结果（含其他页）</option><option value="chosen">本次勾选</option><option value="all">全部年份（忽略筛选）</option></select></div>
     <div id="exportStats"></div>
-    <label id="wholeOption"><input type="checkbox" id="whole">未框选的图片按整张截图另存</label>
+    <label id="cleanupOption"><input type="checkbox" id="cleanup" checked>仅文案提取成功后，将对应本机截图移到废纸篓</label>
+    <p id="cleanupNote" class="subtle"></p>
     <p id="exportNote"></p>
-    <p class="subtle">每次单独生成一个文件夹。文案在本机识别，框选图片按原截图像素保存为 PNG。请核对识别结果。</p>
+    <p class="subtle">图片优先使用已修复成品，手动框选时按你的选框原像素裁剪。未框选且没有成品的图片单列为待修复，不会自动上传。识字可能有误，重要内容建议先预览。</p>
   </section>
   <div id="exportBusy" class="dialogContent" hidden><h2 id="exportLabel">正在导出</h2><progress id="exportProgress" value="0" max="1"></progress></div>
   <div id="exportDone" class="dialogContent" hidden></div>
   <div class="dialogFoot" id="exportButtons">
     <button id="csv">只导出清单</button><span class="flex"></span>
     <button id="stop" hidden>停止导出</button>
-    <button class="primary" id="run">开始提取</button><button class="primary" id="showResult" hidden>打开结果文件夹</button>
+    <button id="copyRequest" hidden>复制修复指令</button><button class="primary" id="run">开始提取</button><button class="primary" id="showResult" hidden>打开结果文件夹</button>
   </div>
 </dialog>
 <dialog id="trashDialog">
@@ -157,13 +162,18 @@
     <button id="moveTrash" class="danger">移到废纸篓…</button>
   </div>
 </dialog>
+<dialog id="historyDialog">
+  <div class="dialogTop"><h1>处理记录</h1><span class="flex"></span><button id="resultsFolder">打开提取结果</button><button data-close="historyDialog" aria-label="关闭"><i data-icon="close"></i></button></div>
+  <div class="historyNote"><b id="savedCount"></b><p>按截图时间排列。移到废纸篓的本机副本，其文字成品和原标记会保留。</p></div>
+  <div id="savedList"></div>
+</dialog>
 <dialog id="guide">
   <div class="dialogTop"><h1>怎样快速分拣</h1><span class="flex"></span><button data-close="guide"><i data-icon="close"></i></button></div>
   <div class="dialogContent">
     <h3>1　从近两年开始</h3><p>点「未选择」，或用「疑似抖音」缩小范围。提示由本机根据文字和底部导航布局推测，可能漏判或误判。切换年份和筛选条件不改变已保存的标记。</p>
-    <h3>2　用键盘或批量标记</h3><p>按 <kbd>1</kbd> 文案、<kbd>2</kbd> 图片、<kbd>3</kbd> 暂不处理、<kbd>4</kbd> 待删除，<kbd>0</kbd> 清除或撤销待删。<kbd>←</kbd> <kbd>→</kbd> 换图，空格放大，<kbd>⌘ Z</kbd> 撤销。点「同尺寸」可只看相同像素规格的截图。打开「多选」后可跨页勾选，按住 Shift 点击另一张可连续选取。更改筛选会清空临时勾选。</p>
-    <h3>3　提取需要的部分</h3><p>要剔除抖音按钮、状态栏或评论区，点「框选」，拖出区域后选「框内文字」或「框内图片」。同一布局的截图可以多选后统一框选，仅接受像素尺寸相同的截图。可点「换张检查」核实每张的选区。标记会自动保存。截图里没有的像素、被遮挡的部分和平台原始文件无法从截图恢复。</p>
-    <h3>4　保存结果</h3><p>点「导出结果」选范围。未框选的图片默认只列清单，可选择整张另存。未选择、暂不处理和待删除的截图不会提取。导出不会删除文件。预览识字结果不会单独保存。</p>
+    <h3>2　用键盘或批量标记</h3><p>按 <kbd>1</kbd> 仅文案、<kbd>2</kbd> 图片、<kbd>5</kbd> 图文都留、<kbd>3</kbd> 暂不处理、<kbd>4</kbd> 待删除，<kbd>0</kbd> 清除或撤销待删。<kbd>←</kbd> <kbd>→</kbd> 换图，空格放大，<kbd>⌘ Z</kbd> 撤销。点「同尺寸」可只看相同像素规格的截图。打开「多选」后可跨页勾选，按住 Shift 点击另一张可连续选取。更改筛选会清空临时勾选。</p>
+    <h3>3　提取需要的部分</h3><p>要剔除抖音按钮、状态栏或评论区，点「框选」，拖出区域后选「框内文字」或「框内图片」。同一布局的截图可以多选后统一框选，仅接受像素尺寸相同的截图。可点「换张检查」核实每张的选区。标记会自动保存。勾选「图文都留」后可为文字和图片分别框选。每次仅更新指定区域。主体被控件挡住时，未框选的图片会列入待修复，可交给 Codex 局部修复。导出后点「复制修复指令」，发回这条 Codex 对话即可，不用逐张上传。被遮住的细节只能估计。</p>
+    <h3>4　保存结果</h3><p>点「导出结果」选范围。仅文案模式默认在识别到有效文字、写入并校验后，将对应本机截图移到废纸篓。可在本批取消清理，或按 5 持续保留图文。红心、仅图片、图文都留、未选择、暂不处理和待删除都不会随导出清理。只导出清单和识字预览不会删除文件。</p>
     <h3>5　删除本机副本</h3><p>按 <kbd>4</kbd> 标为待删除，自动跳过归集时的红心截图。选中待删项再按 <kbd>4</kbd> 或 <kbd>0</kbd> 可还原原标记。进入左侧「待删除」，点击「核对待删」。多选时只处理勾选项，否则包含当前筛选结果的所有页。核对后再确认移到废纸篓。</p>
     <h3>红心与原件</h3><p>红心是归集时的快照。删除只影响本机「全部截图」中的副本，不会修改「照片」、iCloud 或「个人收藏」。如需找回，在废纸篓中将副本放回「全部截图」，然后点「重读本机清单」。</p>
   </div>

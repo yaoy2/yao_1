@@ -20,7 +20,8 @@ struct Command: Decodable {
     var action: Action?
     var crop: Cut?
     var reset: Bool?
-    var whole: Bool?
+    var forText: Bool?
+    var cleanup: Bool?
     var listOnly: Bool?
     var text: String?
 }
@@ -29,6 +30,7 @@ struct Command: Decodable {
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKURLSchemeHandler, WKNavigationDelegate {
     private var index: LibraryIndex?
     private var choices: Choices?
+    private var products = Products()
     private var recentOutput: URL?
     private var exportFlag: CancelFlag?
     private var removing = false
@@ -79,7 +81,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKURLSchemeHandle
             reply(nil, ""); return
         }
         let style = String(parts[0])
-        let cacheKey = style + rec.sha
+        let showResult = url.query == "finished"
+        let product = showResult ? products.valid(rec.key, index: library, image: true) : nil
+        if showResult && product == nil { reply(nil, ""); return }
+        let cacheKey = style + (product?.sha ?? rec.sha)
         if let cached = images.object(forKey: cacheKey as NSString) {
             reply(cached as Data, "image/jpeg")
             return
@@ -87,8 +92,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKURLSchemeHandle
         workers.addOperation { [weak self] in
             let result = autoreleasepool { () -> (Data?, String) in
                 do {
-                    let data = try library.data(rec.key)
-                    if style == "full", let kind = UTType(filenameExtension: (rec.file as NSString).pathExtension),
+                    let data = try product?.verified() ?? library.data(rec.key)
+                    if style == "full", let kind = UTType(filenameExtension: ((product?.name ?? rec.file) as NSString).pathExtension),
                        let mime = kind.preferredMIMEType, kind == .png || kind == .jpeg {
                         return (data, mime)
                     }
@@ -113,9 +118,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKURLSchemeHandle
         let lib = try await Task.detached(priority: .userInitiated) { try LibraryIndex() }.value
         if choices == nil { choices = try Choices() }
         guard let choices else { throw ScreenError("本机标记没有载入。") }
+        products = try Products.read()
         index = lib
         return try object(SnapshotDTO(cards: lib.cards, since: lib.since, today: lib.today,
-                                      total: lib.total, state: choices.validated(lib), canUndo: choices.canUndo))
+                                      total: lib.total, state: choices.validated(lib), canUndo: choices.canUndo,
+                                      products: products, savedCount: choices.state.count))
     }
 
     private func updates(_ ids: [String]) throws -> [String: Any] {
@@ -125,7 +132,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKURLSchemeHandle
             if let mark = choices.state[id] { delta[id] = try object(mark) }
             else { delta[id] = NSNull() }
         }
-        return ["delta": delta, "ids": ids, "canUndo": choices.canUndo]
+        return ["delta": delta, "ids": ids, "canUndo": choices.canUndo, "savedCount": choices.state.count]
     }
 
     private func removeCopies(_ ids: [String], view: WKWebView?) async throws -> [String: Any] {
@@ -173,15 +180,26 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKURLSchemeHandle
             return try await removeCopies(cmd.ids ?? [], view: view)
         case "mark":
             let ids = cmd.ids ?? []
-            try choices?.mark(ids, action: cmd.action, crop: cmd.crop, reset: cmd.reset ?? false, index: index)
+            try choices?.mark(ids, action: cmd.action, crop: cmd.crop, reset: cmd.reset ?? false,
+                              index: index, forText: cmd.forText == true)
             return try updates(ids)
         case "undo":
             let ids = try choices?.undo() ?? []
             return try updates(ids)
         case "ocr":
+            let clean = index.cards.first { $0.key == id }?.douyin == true
             return try await Task.detached(priority: .userInitiated) {
-                try OCR.text(index.data(id), cut: cmd.crop)
+                try OCR.text(index.data(id), cut: cmd.crop, cleanUI: clean)
             }.value
+        case "product":
+            guard let product = cmd.forText == true ? products.texts[id] : products.images[id] else {
+                throw ScreenError("成品不存在。")
+            }
+            _ = try product.verified()
+            #if !SCREEN_FIXTURE
+            NSWorkspace.shared.activateFileViewerSelecting([try product.url()])
+            #endif
+            return true
         case "copy":
             let text = cmd.text ?? ""
             guard !text.isEmpty else { return false }
@@ -191,13 +209,24 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKURLSchemeHandle
             NSPasteboard.general.clearContents()
             return NSPasteboard.general.setString(text, forType: .string)
             #endif
-        case "show", "output", "reveal":
+        case "copyRequest":
+            guard let folder = recentOutput else { throw ScreenError("请先导出这一批。") }
+            let file = folder.appendingPathComponent("待修复图片.txt")
+            guard Paths.fm.fileExists(atPath: file.path) else { throw ScreenError("这批没有待修复项。") }
+            #if SCREEN_FIXTURE
+            return true
+            #else
+            let text = "请按「\(file.path)」处理仍标为留图或图文都留的截图。以当前标记和该清单的交集为准。仅局部修复界面和水印，主体不重画，补齐「截图分拣」的成品记录，保留原件和红心。"
+            NSPasteboard.general.clearContents()
+            return NSPasteboard.general.setString(text, forType: .string)
+            #endif
+        case "show", "output", "reveal", "results":
             #if !SCREEN_FIXTURE
             if cmd.op == "reveal" {
                 let file = Paths.shots.appendingPathComponent(try index.record(id).file)
                 NSWorkspace.shared.activateFileViewerSelecting([file])
             } else {
-                let url = cmd.op == "show" ? Paths.shots : (recentOutput ?? Paths.results)
+                let url = cmd.op == "show" ? Paths.shots : (cmd.op == "results" ? Paths.results : (recentOutput ?? Paths.results))
                 guard Paths.fm.fileExists(atPath: url.path), NSWorkspace.shared.open(url) else {
                     throw ScreenError("尚未生成可打开的文件夹。")
                 }
@@ -208,10 +237,31 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKURLSchemeHandle
             let flag = CancelFlag()
             exportFlag = flag
             defer { exportFlag = nil }
-            let decisions = choices?.validated(index) ?? [:]
+            guard let snapshot = choices else { throw ScreenError("请重新读取标记。") }
+            let decisions = snapshot.validated(index)
+            let listOnly = cmd.listOnly == true
+            let cleanupIDs = (cmd.ids ?? []).filter { decisions[$0]?.action == .text && !index.favorites.contains($0) }
+            var shouldClean = cmd.cleanup == true && !listOnly && !cleanupIDs.isEmpty
+            #if !SCREEN_FIXTURE
+            if shouldClean {
+                guard let window = view?.window else { throw ScreenError("无法核对清理范围。") }
+                let notice = NSAlert()
+                notice.messageText = "提取成功后清理最多 \(cleanupIDs.count) 张本机截图？"
+                notice.informativeText = "仅清理标为「提取文案」且文字已保存并回读通过的副本。红心、图文都留、待删除及未识别的截图都保留。不会改动 iCloud。"
+                notice.addButton(withTitle: "取消")
+                notice.addButton(withTitle: "提取并清理").hasDestructiveAction = true
+                notice.addButton(withTitle: "提取并保留截图")
+                let choice = await notice.beginSheetModal(for: window)
+                guard choice == .alertSecondButtonReturn || choice == .alertThirdButtonReturn else {
+                    return ["declined": true]
+                }
+                shouldClean = choice == .alertSecondButtonReturn
+            }
+            #endif
+            let approved = shouldClean ? snapshot : nil
             let result = try await Task.detached(priority: .userInitiated) {
                 try Export.run(index, state: decisions, keys: cmd.ids ?? [],
-                               whole: cmd.whole == true, listOnly: cmd.listOnly == true,
+                               listOnly: listOnly, cleanup: approved,
                                cancelled: { flag.isCancelled }) { done, total in
                     if done == 1 || done == total || done % 5 == 0 {
                         DispatchQueue.main.async {
@@ -221,6 +271,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKURLSchemeHandle
                 }
             }.value
             recentOutput = Paths.results.appendingPathComponent(result.directory)
+            if !result.movedKeys.isEmpty {
+                // Keep text-only labels after moving their copies, but drop
+                // the old undo stack so it cannot target missing inputs.
+                choices = nil
+            }
             return try object(result)
         default: throw ScreenError("不支持的操作。")
         }

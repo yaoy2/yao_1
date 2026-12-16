@@ -127,7 +127,7 @@ main{padding:0 18px}
 #currentMark{font-size:12px;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #currentMark[data-value=text]{color:var(--textAction)}
 #currentMark[data-value=image]{color:var(--picture)}
-.actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 .actions button{padding:9px 3px;gap:5px;border-radius:9px;border-color:transparent}
 .actions b{font-size:13px;font-weight:580}
 .actions button[data-action=text]{color:var(--textAction);background:var(--textTint)}
@@ -167,7 +167,7 @@ dialog[open]{display:flex;flex-direction:column}
 #textDialog{width:690px}
 #textValue{padding:20px;resize:none;outline:none;min-height:250px;height:55vh;font-size:16px;line-height:1.8;background:var(--bg);border:none;-webkit-user-select:text;user-select:text}
 .split{justify-content:space-between}
-#exportStats{display:grid;grid-template-columns:repeat(4,1fr);background:var(--side);border-radius:10px;margin:15px 0;padding:14px}
+#exportStats{display:grid;grid-template-columns:repeat(5,1fr);background:var(--side);border-radius:10px;margin:15px 0;padding:14px}
 #exportStats b{font-size:20px;font-weight:580;display:block}
 #exportStats small{display:block}
 #exportNote{color:var(--text)}
@@ -236,3 +236,31 @@ dialog[open]{display:flex;flex-direction:column}
 #moveTrash{background:var(--trashTint);border-color:transparent;font-weight:560}
 #moveTrash:hover:not(:disabled){border-color:var(--trash)}
 @media(max-height:690px){.filters{gap:1px}.asideFoot{margin-top:4px}aside{padding-block:8px}button.rowButton{min-height:27px;padding-block:3px}hr{margin:6px 0}}
+
+.actions button[data-action=both]{background:#eee7ff;color:#6840a1}
+.sticker.both{background:#6541a5ed}
+#currentMark[data-value=both]{color:#7d51be}
+.actions button{padding-block:7px}
+.actions #unmark{border:1px solid var(--line);background:var(--bar)}
+#mode{white-space:normal;line-height:1.4;min-height:30px}
+#compare{position:absolute;bottom:10px;right:10px;background:#0c2927e8;color:white;border:1px solid #defff7aa;font-size:12px;border-radius:16px;padding:5px 10px;min-height:28px}
+#compare:hover:not(:disabled){background:var(--active)}
+#historyDialog{width:660px}
+.historyNote{padding:12px 19px;background:var(--select);color:var(--accent);font-size:13px}
+#savedList{max-height:55vh;overflow:auto;padding:6px 18px}
+.historyItem{display:flex;align-items:center;gap:10px;padding:12px 2px;border-bottom:1px solid var(--line)}
+.historyItem div{flex:1;min-width:0}
+.historyItem small{display:block;overflow-wrap:anywhere}
+.historyItem button{font-size:12px}
+#cleanupOption{color:var(--trash);font-weight:540}
+#exportDialog{width:605px}
+#cropTools label{white-space:nowrap}
+#zoomTools p{max-width:280px}
+#textHint{min-width:0}
+@media(min-width:1100px){.actions button i{display:inline-flex}}
+@media(max-height:870px){aside{padding-block:9px}.asideFoot{margin-top:7px}.asideFoot button{min-height:25px;padding-block:1px}hr{margin-block:7px}button.rowButton{min-height:27px;padding-block:3px}.filters{gap:1px}.actions button{min-height:29px;padding-block:4px}}
+@media(max-width:1200px){#cropTools p{display:none}#cropTools{justify-content:flex-end}}
+@media(prefers-color-scheme:dark){.actions button[data-action=both]{background:#493960;color:#e3d4ff}}
+
+@media(max-height:675px){aside{padding-block:5px}.filters{gap:0;margin-top:3px}button.rowButton{min-height:25px;padding-block:2px}.asideFoot{margin-top:4px;gap:0}.asideFoot button{min-height:23px}hr{margin:5px 0}}
+@media(max-width:1010px){#textDialog .dialogFoot p{max-width:185px}#cropTools button{padding-inline:6px}}

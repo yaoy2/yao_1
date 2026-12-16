@@ -66,7 +66,7 @@ struct CoreTests {
         precondition(choices.state[a] == original[a])
         _ = try choices.undo()
         precondition(choices.state == reloaded.state)
-        let onlyTrash = try Export.run(index, state: choices.state, keys: [a, b], whole: true, listOnly: false,
+        let onlyTrash = try Export.run(index, state: choices.state, keys: [a, b], listOnly: false,
                                        cancelled: {false}, progress: {_,_ in })
         precondition(onlyTrash.texts == 0 && onlyTrash.images == 0 && onlyTrash.failed == 0)
         let listing = try String(contentsOf: Paths.results.appendingPathComponent(onlyTrash.directory)
@@ -99,6 +99,71 @@ struct CoreTests {
         let restored = try LibraryIndex()
         precondition(restored.cards.count == index.cards.count)
         print("PASS — protected favorites, cancelling, stale selection, changed bytes, scoped mock trash and restore")
+    }
+
+    static func testCombined(_ index: LibraryIndex, _ ids: [String]) throws {
+        let a = ids[10], b = ids[11], heart = ids[8], waiting = ids[12], trash = ids[13]
+        let url = Paths.support.appendingPathComponent("combined.json")
+        var choices = try Choices(url: url)
+        let text = Cut(x: 0, y: 0.31, w: 1, h: 0.65)
+        let image = Cut(x: 0, y: 0, w: 1, h: 0.3)
+        try choices.mark([a,heart], action: .text, crop: text, reset: false, index: index)
+        try choices.mark([b], action: .image, crop: image, reset: false, index: index)
+        try choices.mark([b], action: .both, crop: text, reset: false, index: index, forText: true)
+        try choices.mark([waiting], action: .later, crop: nil, reset: false, index: index)
+        try choices.mark([trash], action: .trash, crop: nil, reset: false, index: index)
+        precondition(choices.state[b]?.readingArea == text && choices.state[b]?.pictureArea == image)
+        let old = choices.state
+        try choices.mark([b], action: .trash, crop: nil, reset: false, index: index)
+        try choices.mark([b], action: nil, crop: nil, reset: false, index: index)
+        precondition(old == choices.state)
+        let snapshot = try Choices(url: url)
+        precondition(snapshot.state == old)
+        let keys = [a,b,heart,waiting,trash]
+        let summary = try Export.run(index, state: old, keys: keys, listOnly: true,
+                                     cleanup: snapshot, cancelled: {false}, progress: {_,_ in})
+        precondition(summary.moved == 0 && summary.texts == 0)
+        let keep = try Export.run(index, state: old, keys: [a], listOnly: false,
+                                  cancelled: {false}, progress: {_,_ in})
+        precondition(keep.moved == 0 && keep.texts == 1)
+        let artifact = try Products.read().texts[a]!
+        let file = try artifact.url()
+        let proof = VerifiedText(mark: old[a]!, file: file, sha: artifact.sha)
+        let plan = try RemovalPlan(ids: [a], index: index, marks: old, texts: [a: proof])
+        expectFailure { _ = try RemovalPlan(ids: [heart], index: index, marks: old, texts: [heart: proof]) }
+        expectFailure { _ = try RemovalPlan(ids: [b], index: index, marks: old, texts: [b: proof]) }
+        expectFailure { _ = try RemovalPlan(ids: [a,trash], index: index, marks: old, texts: [a: proof]) }
+        try Data().write(to: file)
+        expectFailure { _ = try plan.move(choices: snapshot) }
+        _ = try index.data(a)
+        var stopped = false
+        let interrupted = try Export.run(index, state: old, keys: [a,b], listOnly: false, cleanup: snapshot,
+                                         cancelled: {stopped}, progress: {_,_ in stopped = true})
+        precondition(interrupted.cancelled && interrupted.moved == 0)
+        let report = try Export.run(index, state: old, keys: keys, listOnly: false, cleanup: snapshot,
+                                    cancelled: {false}, progress: {_,_ in})
+        guard report.texts == 3 && report.images == 1 && report.movedKeys == [a] && report.failed == 0
+        else { throw ScreenError("Unexpected export results: \(report)") }
+        for id in [b,heart,waiting,trash] { _ = try index.data(id) }
+        let updated = try LibraryIndex()
+        precondition(updated.records[a] == nil && snapshot.state[a]?.action == .text)
+        let items = try Products.read()
+        let savedImage = try items.images[b]!.verified()
+        let pic = try Picture(data: savedImage)
+        precondition(pic.height == 300 && pic.width == 540)
+        _ = try items.texts[a]!.verified()
+        _ = try items.texts[heart]!.verified()
+        let name = try index.record(a).file
+        try Paths.fm.moveItem(at: Paths.base.appendingPathComponent("test-trash/" + name),
+                             to: Paths.shots.appendingPathComponent(name))
+        let blank = ids[14]
+        try choices.mark([blank], action: .text, crop: Cut(x: 0.7, y: 0.92, w: 0.2, h: 0.05),
+                         reset: false, index: index)
+        let empty = try Export.run(index, state: choices.state, keys: [blank], listOnly: false, cleanup: choices,
+                                   cancelled: {false}, progress: {_,_ in})
+        precondition(empty.moved == 0 && empty.texts == 0)
+        _ = try index.data(blank)
+        print("PASS — dual selection, separate regions, persistence, verified text only, list/blank/favorite/cancel safety")
     }
 
     static func testToolbar() {
@@ -199,7 +264,7 @@ struct CoreTests {
         try choices.mark([ids[1],ids[2]], action: .later, crop: nil, reset: false, index: index)
         _ = try choices.undo()
         precondition(choices.state == saved)
-        let report = try Export.run(index, state: saved, keys: Array(ids.prefix(6)), whole: false, listOnly: false,
+        let report = try Export.run(index, state: saved, keys: Array(ids.prefix(6)), listOnly: false,
                                     cancelled: {false}, progress: { _,_ in })
         precondition(report.texts == 1 && report.images == 2 && report.unframed == 1 && report.failed == 0)
         let folder = Paths.results.appendingPathComponent(report.directory)
@@ -213,13 +278,17 @@ struct CoreTests {
         let originalAfter = try index.data(ids[0])
         precondition(originalAfter == full)
         let csv = try String(contentsOf: folder.appendingPathComponent("分拣清单.csv"), encoding: .utf8)
-        precondition(csv.contains("暂不处理") && csv.contains("是") && csv.contains("等待框选"))
-        let again = try Export.run(index, state: saved, keys: [ids[4]], whole: true, listOnly: false,
+        precondition(csv.contains("暂不处理") && csv.contains("是") && csv.contains("已列入待修复"))
+        let again = try Export.run(index, state: saved, keys: [ids[4]], listOnly: false,
                                    cancelled: {false}, progress: { _,_ in })
-        precondition(again.images == 1 && again.directory != report.directory)
-        let cancelled = try Export.run(index, state: saved, keys: ids, whole: true, listOnly: false,
+        precondition(again.images == 0 && again.unframed == 1 && again.directory != report.directory)
+        let jobs = try String(contentsOf: Paths.results.appendingPathComponent(again.directory)
+            .appendingPathComponent("待修复图片.txt"), encoding: .utf8)
+        precondition(jobs.contains(index.cards[4].file) && !jobs.contains(index.cards[0].file))
+        let cancelled = try Export.run(index, state: saved, keys: ids, listOnly: false,
                                        cancelled: {true}, progress: { _,_ in fatalError() })
         precondition(cancelled.cancelled && cancelled.images == 0 && cancelled.texts == 0)
+        try testCombined(index, ids)
         print("PASS — screenshot names, crop geometry, copy hash, grouping, hearts, undo, Chinese OCR, export exclusions")
     }
 }

@@ -1,11 +1,15 @@
 import Foundation
 
 enum Action: String, Codable {
-    case text, image, later, trash
+    case text, image, both, later, trash
+    var wantsText: Bool { self == .text || self == .both }
+    var wantsImage: Bool { self == .image || self == .both }
+
     var title: String {
         switch self {
         case .text: "提取文案"
         case .image: "提取图片"
+        case .both: "图文都留"
         case .later: "暂不处理"
         case .trash: "待删除"
         }
@@ -19,10 +23,17 @@ struct Mark: Codable, Equatable {
     // Cancelling a deletion should not discard an earlier crop or classification.
     var previousAction: Action?
     var previousCrop: Cut?
+    // Older records used crop for whichever single task was selected. In
+    // dual mode crop is the image region and textCrop is independent.
+    var textCrop: Cut?
+    var previousTextCrop: Cut?
+
+    var readingArea: Cut? { action == .text ? crop : textCrop }
+    var pictureArea: Cut? { action.wantsImage ? crop : nil }
 
     var restored: Mark? {
         guard action == .trash, let prior = previousAction, prior != .trash else { return nil }
-        return Mark(action: prior, sha: sha, crop: previousCrop)
+        return Mark(action: prior, sha: sha, crop: previousCrop, textCrop: previousTextCrop)
     }
 }
 
@@ -52,6 +63,14 @@ struct LibraryIndex {
         let saved = try Record.read()
         let hints = try Hint.read()
         let bars: [String: String] = Paths.fm.fileExists(atPath: Hint.layoutURL.path) ? try loadJSON(Hint.layoutURL) : [:]
+        var protected = Set<String>()
+        for name in ["initial-hearts.json", "after-hearts.json"] {
+            let url = Paths.support.appendingPathComponent(name)
+            if Paths.fm.fileExists(atPath: url.path) {
+                let ids: [String] = try loadJSON(url)
+                protected.formUnion(ids)
+            }
+        }
         let folder = Paths.shots
         let files = Set(try Paths.fm.contentsOfDirectory(atPath: folder.path))
         var available = [String: Record]()
@@ -61,7 +80,8 @@ struct LibraryIndex {
             guard available[shot.key] == nil else { throw ScreenError("截图索引有重复标识。") }
             available[shot.key] = rec
             let hint = hints[shot.key].flatMap { $0.sha == rec.sha ? $0 : nil }
-            visible.append(Card(key: shot.key, date: shot.date, file: rec.file, favorite: shot.favorite,
+            visible.append(Card(key: shot.key, date: shot.date, file: rec.file,
+                                favorite: shot.favorite || protected.contains(shot.id),
                                 edited: shot.edited, source: shot.source, width: rec.width, height: rec.height,
                                 kind: hint?.kind ?? "unknown", douyin: hint?.douyin == true || bars[shot.key] == rec.sha))
         }
@@ -137,10 +157,11 @@ struct Choices {
         undoStack.removeAll { !removed.isDisjoint(with: $0.ids) }
     }
 
-    mutating func mark(_ ids: [String], action: Action?, crop: Cut?, reset: Bool, index: LibraryIndex) throws {
+    mutating func mark(_ ids: [String], action: Action?, crop: Cut?, reset: Bool,
+                       index: LibraryIndex, forText: Bool = false) throws {
         guard !ids.isEmpty, ids.count == Set(ids).count else { throw ScreenError("请选择有效截图。") }
         if crop != nil {
-            guard action == .text || action == .image else { throw ScreenError("请指定提取方式。") }
+            guard action == .text || action == .image || action == .both else { throw ScreenError("请指定提取方式。") }
             let first = try index.record(ids[0])
             for key in ids.dropFirst() {
                 let other = try index.record(key)
@@ -160,12 +181,20 @@ struct Choices {
             if action == .trash {
                 guard state[id]?.action != .trash else { continue }
                 updated[id] = Mark(action: .trash, sha: record.sha, crop: nil,
-                                   previousAction: state[id]?.action, previousCrop: state[id]?.crop)
+                                   previousAction: state[id]?.action, previousCrop: state[id]?.crop,
+                                   previousTextCrop: state[id]?.textCrop)
             } else if let action {
                 let old = state[id]
                 let prior = old?.action == .trash ? old?.restored : old
-                let keep = !reset && prior?.action == action
-                updated[id] = Mark(action: action, sha: record.sha, crop: crop ?? (keep ? prior?.crop : nil))
+                var image = prior?.pictureArea
+                var text = prior?.readingArea
+                if crop != nil || reset {
+                    if action == .text || (action == .both && forText) { text = crop }
+                    else { image = crop }
+                }
+                let area = action == .text ? text : (action.wantsImage ? image : nil)
+                updated[id] = Mark(action: action, sha: record.sha, crop: area,
+                                   textCrop: action == .both ? text : nil)
             } else { updated[id] = state[id]?.restored }
         }
         let changed = ids.filter { updated[$0] != state[$0] }
@@ -194,108 +223,6 @@ struct SnapshotDTO: Encodable {
     let total: Int
     let state: [String: Mark]
     let canUndo: Bool
-}
-
-struct ExportReport: Encodable {
-    var directory = ""
-    var texts = 0, images = 0, unframed = 0, blank = 0, failed = 0
-    var cancelled = false
-}
-
-func csvCell(_ string: String) -> String {
-    let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-    let safe = trimmed.first.map { "=+-@".contains($0) } == true ? "'" + string : string
-    return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
-}
-
-enum Export {
-    static func write(_ value: String, _ name: String, in folder: URL) throws {
-        try Data(value.utf8).write(to: folder.appendingPathComponent(name), options: .withoutOverwriting)
-    }
-
-    static func folder() throws -> URL {
-        try Paths.prepare(Paths.root)
-        try Paths.prepare(Paths.results)
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Asia/Shanghai")
-        f.dateFormat = "yyyyMMdd_HHmmss"
-        let label = f.string(from: Date()) + "_" + UUID().uuidString.prefix(6)
-        let dir = Paths.results.appendingPathComponent(label, isDirectory: true)
-        try Paths.fm.createDirectory(at: dir, withIntermediateDirectories: false,
-                                     attributes: [.posixPermissions: 0o700])
-        return dir
-    }
-
-    static func run(_ index: LibraryIndex, state: [String: Mark], keys: [String],
-                    whole: Bool, listOnly: Bool, cancelled: () -> Bool,
-                    progress: (Int, Int) -> Void) throws -> ExportReport {
-        let scope = Set(keys)
-        let items = index.cards.filter { scope.contains($0.key) }
-        guard !items.isEmpty, items.count == keys.count else { throw ScreenError("选中的范围已变化，请重试。") }
-        let dir = try folder()
-        var report = ExportReport(directory: dir.lastPathComponent)
-        let utf8BOM = "\u{feff}"
-        var csv = utf8BOM + "截图文件,图库时间（北京时间）,红心收藏,已编辑,标记,框选,处理结果,输出文件\r\n"
-        var combined = ""
-        for (i, item) in items.enumerated() {
-            if cancelled() { report.cancelled = true; break }
-            autoreleasepool {
-                let key = item.key
-                let m = state[key]
-                var status = m?.action == .trash ? "待删除，未执行" : (listOnly ? "仅导出清单" : "未处理")
-                var path = ""
-                let base = (item.file as NSString).deletingPathExtension
-                if !listOnly, let m, m.action == .text || m.action == .image {
-                    do {
-                        let rec = try index.record(key)
-                        guard rec.sha == m.sha else { throw ScreenError("内容已变化。") }
-                        switch m.action {
-                        case .text:
-                            let text = try OCR.text(index.data(key), cut: m.crop)
-                            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                status = "未识别到文字"
-                                report.blank += 1
-                            } else {
-                                let texts = dir.appendingPathComponent("文案", isDirectory: true)
-                                try Paths.prepare(texts)
-                                let name = base + ".txt"
-                                try write(text + "\n", name, in: texts)
-                                combined += "【\(item.date)】 \(item.file)\n\(text)\n\n"
-                                path = "文案/" + name
-                                status = "已识别"
-                                report.texts += 1
-                            }
-                        case .image:
-                            if m.crop == nil && !whole {
-                                report.unframed += 1
-                                status = "等待框选"
-                            } else {
-                                let images = dir.appendingPathComponent("图片", isDirectory: true)
-                                try Paths.prepare(images)
-                                let data = try index.data(key)
-                                let name = m.crop == nil ? item.file : base + "_框选.png"
-                                let result = try m.crop.map { try Imaging.cutPNG(data, cut: $0) } ?? data
-                                try result.write(to: images.appendingPathComponent(name), options: .withoutOverwriting)
-                                path = "图片/" + name
-                                status = m.crop == nil ? "整张副本" : "已框选"
-                                report.images += 1
-                            }
-                        case .later, .trash: break
-                        }
-                    } catch {
-                        report.failed += 1
-                        status = "失败，需核对副本"
-                    }
-                }
-                let row = [item.file, item.date, item.favorite ? "是" : "否", item.edited ? "是" : "否",
-                           m?.action.title ?? "未选择", m?.crop == nil ? "否" : "是", status, path]
-                csv += row.map(csvCell).joined(separator: ",") + "\r\n"
-            }
-            progress(i + 1, items.count)
-        }
-        try write(csv, "分拣清单.csv", in: dir)
-        if !combined.isEmpty { try write(combined, "文案汇总.txt", in: dir) }
-        return report
-    }
+    let products: Products
+    let savedCount: Int
 }
