@@ -11,6 +11,7 @@ const icons = {
   out:'M12 3v13m-5-5 5 5 5-5M3 15v4a2 2 0 002 2h14a2 2 0 002-2v-4',
   type:'M5 4h14M5 9h14M5 14h9M5 19h12',
   photo:'M5 4h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2Zm-2 13 6-6 6 6 3-3 3 3M17 9a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0Z',
+  trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
   pause:'M21 12a9 9 0 11-18 0 9 9 0 0118 0ZM10 9v6m4-6v6',
   empty:'M21 12a9 9 0 11-18 0 9 9 0 0118 0Z',
   heart:'M12 21 3 12C-2 5 7 0 12 6c5-6 14-1 9 6Z',
@@ -32,9 +33,9 @@ const icons = {
 };
 function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[name]+'"/></svg>'}
 el('[data-icon]').forEach(n=>n.innerHTML=icon(n.dataset.icon));
-const actions = {all:'全部截图',unset:'未选择',text:'提取文案',image:'提取图片',later:'暂不处理'};
+const actions = {all:'全部截图',unset:'未选择',text:'提取文案',image:'提取图片',later:'暂不处理',trash:'待删除'};
 const kindLabel={all:'全部类型',douyin:'疑似抖音',text:'文字较多',image:'图片为主',mixed:'图文混合',unknown:'待识别'};
-const symbols={all:'grid',unset:'empty',text:'type',image:'photo',later:'pause',douyin:'video',mixed:'mixed',unknown:'clock'};
+const symbols={all:'grid',unset:'empty',text:'type',image:'photo',later:'pause',trash:'trash',douyin:'video',mixed:'mixed',unknown:'clock'};
 let data=[],byKey=new Map(),state={},canUndo=false,period='recent',category='all',filter='all',onlyHearts=false;
 let newest=true,active=null,visible=[],page=0,multi=false,picked=new Set(),anchor=null,term='',since='',today='';
 let saving=false,busy=false,toastTimer=0,lookups=0;
@@ -191,13 +192,29 @@ function paintSelection(){
     b.disabled=noTarget||saving;
     b.classList.toggle('on',!multi&&!!active&&actionOf(active)===b.dataset.action)
   });
+  const targets=multi?[...picked]:(active?[active]:[]);
+  const protectedOnly=targets.length>0&&targets.every(k=>byKey.get(k)?.favorite);
+  const removing=targets.length>0&&targets.every(k=>actionOf(k)==='trash');
+  for(const button of el('[data-action=trash]')){
+    button.disabled=noTarget||saving||protectedOnly;
+    button.title=protectedOnly?'已保护归集时的红心截图':removing?'再按 4 撤销待删':'只标记，自动跳过红心';
+  }
+  $('unmark').textContent=removing?'撤销待删':'取消标记';
+  $('actions').querySelector('[data-action=trash] b').textContent=removing?'撤销待删':'待删除';
+  $('zoomTools').querySelector('[data-action=trash]').textContent=removing?'4 撤销待删':'4 待删除';
+  $('trashBar').hidden=filter!=='trash';
+  if(filter==='trash'){
+    const n=multi?picked.size:visible.length;
+    $('trashHint').textContent=multi?'仅核对勾选的 '+fmt(n)+' 张':'当前筛选共 '+fmt(n)+' 张，含其他页';
+    $('reviewTrash').disabled=!n||saving||busy;
+  }
   $('undo').disabled=!canUndo||saving;
   $('unmark').disabled=noTarget||saving||!(multi?[...picked]:[active]).some(k=>state[k]);
   $('advance').disabled=multi;
   $('crop').disabled=multi?!picked.size:!active;
   $('crop').lastChild.textContent=multi?'批量框选':'框选';
   $('readText').disabled=multi||!active;
-  $('mode').textContent=multi?'分类会应用到全部勾选项，改变筛选会清空勾选。':'只保存选择，点「导出结果」生成文案和图片。'
+  $('mode').textContent=protectedOnly?'归集时已收藏，不能标为待删除。':multi?'批量标记待删除会跳过红心。':'按 4 只做标记，到左侧「待删除」核对。'
 }
 function showActive(scroll=false){
   const a=byKey.get(active);
@@ -255,8 +272,17 @@ function applyDelta(reply){
 }
 async function mark(action,options={}){
   if(saving||busy)return;
-  const ids=options.ids|| (multi?[...picked]:active?[active]:[]);
+  let ids=options.ids|| (multi?[...picked]:active?[active]:[]);
   if(!ids.length){toast('请先点选截图');return}
+  let protectedCount=0;
+  if(action==='trash'){
+    const allowed=ids.filter(k=>byKey.get(k)&&!byKey.get(k).favorite);
+    protectedCount=ids.length-allowed.length;
+    if(!allowed.length){toast('红心收藏已保护，未加入待删');return}
+    ids=allowed;
+    if(ids.every(k=>actionOf(k)==='trash'))action=null;
+  }
+  const untrash=!action&&ids.every(k=>actionOf(k)==='trash');
   const selected=new Set(ids),start=visible.findIndex(x=>x.key===active);
   const next=visible.slice(start+1).find(x=>!selected.has(x.key))?.key;
   const advance=options.advance??($('advance').checked&&!multi&&!!action);
@@ -273,7 +299,10 @@ async function mark(action,options={}){
     saving=false;
     drawPage();showActive(true);
     $('stored').textContent='已保存在本机';
-    if(ids.length>1||!visible.length)toast((action?'已标为「'+actions[action]+'」':'已取消标记')+' · '+ids.length+' 张');
+    if(action==='trash'||untrash||protectedCount||ids.length>1||!visible.length){
+      const verb=untrash?'已撤销待删':action?'已标为「'+actions[action]+'」':'已取消标记';
+      toast(verb+' · '+ids.length+' 张'+(protectedCount?'，跳过 '+protectedCount+' 张红心':''))
+    }
   } catch(error){$('stored').textContent='未保存，请重试';throw error}
   finally{saving=false;paintSelection()}
 }
@@ -453,22 +482,75 @@ $('copy').onclick=guard(async()=>{
 $('useText').onclick=guard(async()=>{
   $('textDialog').close();await mark('text',{crop:state[active]?.crop||null})
 });
+// Freeze the reviewed set. Changing a date or a page must never expand it.
+let trashScope=[];
+function updateTrashCount(){
+  $('trashCount').textContent=fmt(trashScope.length)+' 张待删除 · 点击「撤选」可恢复之前的分类';
+  $('moveTrash').disabled=!trashScope.length||busy||saving;
+  $('moveTrash').textContent='移到废纸篓（'+fmt(trashScope.length)+'）…'
+}
+$('reviewTrash').onclick=()=>{
+  if(filter!=='trash'||busy||saving)return;
+  trashScope=visible.filter(a=>(!multi||picked.has(a.key))&&actionOf(a.key)==='trash'&&!a.favorite);
+  if(!trashScope.length){toast('当前没有可处理的待删项');return}
+  const list=document.createDocumentFragment();
+  for(const item of trashScope){
+    const row=document.createElement('div');row.className='trashItem';
+    const picture=document.createElement('img');picture.loading='lazy';picture.alt='预览';
+    picture.src='shots://local/thumb/'+item.key;
+    const detail=document.createElement('div'),name=document.createElement('small');
+    detail.textContent=item.date+'  ·  '+item.width+' × '+item.height;
+    name.textContent=item.file;detail.append(name);
+    const remove=document.createElement('button');remove.textContent='撤选';
+    remove.onclick=guard(async()=>{
+      if(busy||saving)return;
+      await mark(null,{ids:[item.key],advance:false});
+      trashScope=trashScope.filter(a=>a.key!==item.key);
+      row.remove();updateTrashCount();
+      if(!trashScope.length)$('trashDialog').close()
+    });
+    row.append(picture,detail,remove);list.append(row)
+  }
+  $('trashList').replaceChildren(list);updateTrashCount();openDialog('trashDialog');$('trashList').scrollTop=0
+};
+$('trashDialog').oncancel=e=>{if(busy||saving)e.preventDefault()};
+$('trashDialog').onclose=()=>{trashScope=[];$('trashList').replaceChildren()};
+$('moveTrash').onclick=guard(async()=>{
+  if(!trashScope.length||busy||saving)return;
+  const ids=trashScope.map(a=>a.key);
+  busy=true;
+  el('#trashDialog button').forEach(b=>b.disabled=true);
+  $('moveTrash').textContent='等待确认和核验…';
+  let result;
+  try{
+    result=await call('trash',{ids})
+  }finally{
+    busy=false;
+    el('#trashDialog button').forEach(b=>b.disabled=false);
+    updateTrashCount()
+  }
+  if(result.cancelled)return;
+  $('trashDialog').close();
+  await load();
+  const note=result.saved?'':'标记保存失败，请核对文件夹。';
+  toast('已将 '+result.moved+' 张本机副本移到废纸篓。'+(result.failed?result.failed+' 张未移动，保留待删。':'')+note)
+});
 let exportScope=[];
 function stats(){
   const scope=$('scope').value;
   exportScope=scope==='all'?data:scope==='marked'?viewMarks:scope==='chosen'?visible.filter(x=>picked.has(x.key)):visible;
-  const n=exportScope.length,counts={text:0,image:0,later:0,unset:0};
+  const n=exportScope.length,counts={text:0,image:0,later:0,trash:0,unset:0};
   let uncropped=0;
   for(const a of exportScope){
     const m=actionOf(a.key);counts[m]++;
     if(m==='image'&&!state[a.key]?.crop)uncropped++;
   }
-  $('exportStats').innerHTML=['text','image','later'].map(k=>'<div><small>'+actions[k]+'</small><b>'+fmt(counts[k])+'</b></div>').join('');
+  $('exportStats').innerHTML=['text','image','later','trash'].map(k=>'<div><small>'+actions[k]+'</small><b>'+fmt(counts[k])+'</b></div>').join('');
   $('wholeOption').hidden=uncropped===0;
   const whole=$('whole').checked;
   const message='共 '+fmt(n)+' 张，未选择 '+fmt(counts.unset)+' 张。';
   const imageNote=uncropped?('其中 '+fmt(uncropped)+' 张图片未框选，'+(whole?'将另存整张截图。':'只列入清单，不输出图片。')):'';
-  $('exportNote').textContent=message+imageNote+'暂不处理和未选择的项目只列入清单。';
+  $('exportNote').textContent=message+imageNote+'未选择、暂不处理和待删除只列清单。导出不会删除文件。';
   $('run').disabled=counts.text+counts.image-(whole?0:uncropped)===0;
   $('csv').disabled=n===0
 }
@@ -541,10 +623,11 @@ document.addEventListener('keydown',guard(async e=>{
   if(modal&&(modal.id!=='detail'||cutMode))return;
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!modal){e.preventDefault();await undo();return}
   if(e.metaKey||e.altKey||e.ctrlKey)return;
-  if(['0','1','2','3'].includes(e.key)){
+  if(['0','1','2','3','4'].includes(e.key)){
+    if(e.key==='4'&&(!multi||picked.size)&&(multi?[...picked]:[active]).every(k=>byKey.get(k)?.favorite)){toast('红心收藏已保护');return}
     e.preventDefault();
     if(modal)modal.close();
-    await mark([null,'text','image','later'][Number(e.key)]);return
+    await mark([null,'text','image','later','trash'][Number(e.key)]);return
   }
   if(e.key===' '){
     e.preventDefault();if(modal)modal.close();else if(active)detail(false);return

@@ -51,6 +51,56 @@ private func longScreenshot() throws -> Data {
 
 @main
 struct CoreTests {
+    static func testRemoval(_ index: LibraryIndex, _ keys: [String], _ cut: Cut) throws {
+        let a = keys[0], red = keys[1], b = keys[2], untouched = keys[3]
+        let store = Paths.support.appendingPathComponent("trash-test.json")
+        var choices = try Choices(url: store)
+        try choices.mark([a, red], action: .image, crop: cut, reset: false, index: index)
+        let original = choices.state
+        try choices.mark([a, red, b], action: .trash, crop: nil, reset: false, index: index)
+        precondition(choices.state[red] == original[red])
+        precondition(choices.state[a]?.action == .trash && choices.state[b]?.action == .trash)
+        let reloaded = try Choices(url: store)
+        precondition(choices.state == reloaded.state)
+        try choices.mark([a], action: nil, crop: nil, reset: false, index: index)
+        precondition(choices.state[a] == original[a])
+        _ = try choices.undo()
+        precondition(choices.state == reloaded.state)
+        let onlyTrash = try Export.run(index, state: choices.state, keys: [a, b], whole: true, listOnly: false,
+                                       cancelled: {false}, progress: {_,_ in })
+        precondition(onlyTrash.texts == 0 && onlyTrash.images == 0 && onlyTrash.failed == 0)
+        let listing = try String(contentsOf: Paths.results.appendingPathComponent(onlyTrash.directory)
+            .appendingPathComponent("分拣清单.csv"), encoding: .utf8)
+        precondition(listing.contains("待删除，未执行"))
+        for ids in [[], [a, a], [a, untouched], [a, red], ["../outside"]] {
+            expectFailure { _ = try RemovalPlan(ids: ids, index: index, marks: choices.state) }
+        }
+        var forged = choices.state
+        forged[red] = Mark(action: .trash, sha: try index.record(red).sha, crop: nil)
+        expectFailure { _ = try RemovalPlan(ids: [red], index: index, marks: forged) }
+        let batch = try RemovalPlan(ids: [a,b], index: index, marks: choices.state)
+        let fileA = Paths.shots.appendingPathComponent(try index.record(a).file)
+        let fileB = Paths.shots.appendingPathComponent(try index.record(b).file)
+        let bytes = try index.data(b)
+        try Data("changed".utf8).write(to: fileB)
+        expectFailure { _ = try batch.move(choices: choices) }
+        precondition(Paths.fm.fileExists(atPath: fileA.path))
+        try bytes.write(to: fileB)
+        try choices.mark([b], action: .later, crop: nil, reset: false, index: index)
+        expectFailure { _ = try batch.move(choices: reloaded) }
+        expectFailure { _ = try batch.move(choices: choices) }
+        let one = try RemovalPlan(ids: [a], index: index, marks: choices.state)
+        let result = try one.move(choices: choices)
+        precondition(result.moved == [a] && result.failed.isEmpty)
+        precondition(!Paths.fm.fileExists(atPath: fileA.path) && Paths.fm.fileExists(atPath: fileB.path))
+        try choices.finishRemoval(result.moved)
+        precondition(choices.state[a] == original[a] && choices.state[b]?.action == .later)
+        try Paths.fm.moveItem(at: Paths.base.appendingPathComponent("test-trash/" + fileA.lastPathComponent), to: fileA)
+        let restored = try LibraryIndex()
+        precondition(restored.cards.count == index.cards.count)
+        print("PASS — protected favorites, cancelling, stale selection, changed bytes, scoped mock trash and restore")
+    }
+
     static func testToolbar() {
         let w = Layout.width
         var px = [UInt8](repeating: 20, count: w * Layout.height)
@@ -133,6 +183,7 @@ struct CoreTests {
         precondition(index.cards.filter { $0.date >= index.since }.count == 60)
         precondition(index.cards.filter(\.favorite).count == 9)
         let ids = all.map(\.key)
+        try testRemoval(index, ids, top)
         let url = Paths.support.appendingPathComponent("test-labels.json")
         var choices = try Choices(url: url)
         try choices.mark([ids[0]], action: .text, crop: nil, reset: false, index: index)

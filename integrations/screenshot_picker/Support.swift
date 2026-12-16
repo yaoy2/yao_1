@@ -72,7 +72,7 @@ struct Shot: Codable {
     }
 }
 
-struct Record: Codable {
+struct Record: Codable, Equatable {
     let key: String
     let file: String
     let bytes: Int

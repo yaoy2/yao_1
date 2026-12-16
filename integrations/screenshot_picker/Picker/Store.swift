@@ -1,12 +1,13 @@
 import Foundation
 
 enum Action: String, Codable {
-    case text, image, later
+    case text, image, later, trash
     var title: String {
         switch self {
         case .text: "提取文案"
         case .image: "提取图片"
         case .later: "暂不处理"
+        case .trash: "待删除"
         }
     }
 }
@@ -15,6 +16,14 @@ struct Mark: Codable, Equatable {
     let action: Action
     let sha: String
     let crop: Cut?
+    // Cancelling a deletion should not discard an earlier crop or classification.
+    var previousAction: Action?
+    var previousCrop: Cut?
+
+    var restored: Mark? {
+        guard action == .trash, let prior = previousAction, prior != .trash else { return nil }
+        return Mark(action: prior, sha: sha, crop: previousCrop)
+    }
 }
 
 struct Card: Codable {
@@ -33,6 +42,7 @@ struct Card: Codable {
 struct LibraryIndex {
     let cards: [Card]
     let records: [String: Record]
+    let favorites: Set<String>
     let total: Int
     let since: String
     let today: String
@@ -65,6 +75,7 @@ struct LibraryIndex {
         today = format.string(from: now)
         cards = visible
         records = available
+        favorites = Set(visible.filter(\.favorite).map(\.key))
         total = manifest.count
     }
 
@@ -101,14 +112,29 @@ struct Choices {
     }
 
     func validated(_ index: LibraryIndex) -> [String: Mark] {
-        state.filter { index.records[$0.key]?.sha == $0.value.sha }
+        state.filter { index.records[$0.key]?.sha == $0.value.sha &&
+            ($0.value.action != .trash || !index.favorites.contains($0.key)) }
+    }
+
+    func checkDisk() throws {
+        let disk: [String: Mark] = Paths.fm.fileExists(atPath: url.path) ? try loadJSON(url) : [:]
+        guard disk == state else { throw ScreenError("标记已被其他窗口更改，请重开应用。") }
     }
 
     private mutating func save(_ changes: [String: Mark]) throws {
-        let disk: [String: Mark] = Paths.fm.fileExists(atPath: url.path) ? try loadJSON(url) : [:]
-        guard disk == state else { throw ScreenError("标记已被其他窗口更改，请重开应用。") }
+        try checkDisk()
         try saveJSON(changes, to: url)
         state = changes
+    }
+
+    mutating func finishRemoval(_ ids: [String]) throws {
+        guard !ids.isEmpty else { return }
+        var updated = state
+        for id in ids where updated[id]?.action == .trash { updated[id] = updated[id]?.restored }
+        try save(updated)
+        // Undo applies to labels only. Restoring a file is a Finder operation.
+        let removed = Set(ids)
+        undoStack.removeAll { !removed.isDisjoint(with: $0.ids) }
     }
 
     mutating func mark(_ ids: [String], action: Action?, crop: Cut?, reset: Bool, index: LibraryIndex) throws {
@@ -126,15 +152,21 @@ struct Choices {
         var updated = state
         for id in ids {
             let record = try index.record(id)
+            if action == .trash && index.favorites.contains(id) { continue }
             guard state[id] == nil || state[id]?.sha == record.sha else {
                 throw ScreenError("原标记关联的副本发生变化，请先核对。")
             }
             if let crop { _ = try crop.pixels(record.width, record.height) }
-            if let action {
+            if action == .trash {
+                guard state[id]?.action != .trash else { continue }
+                updated[id] = Mark(action: .trash, sha: record.sha, crop: nil,
+                                   previousAction: state[id]?.action, previousCrop: state[id]?.crop)
+            } else if let action {
                 let old = state[id]
-                let keep = !reset && old?.action == action
-                updated[id] = Mark(action: action, sha: record.sha, crop: crop ?? (keep ? old?.crop : nil))
-            } else { updated[id] = nil }
+                let prior = old?.action == .trash ? old?.restored : old
+                let keep = !reset && prior?.action == action
+                updated[id] = Mark(action: action, sha: record.sha, crop: crop ?? (keep ? prior?.crop : nil))
+            } else { updated[id] = state[id]?.restored }
         }
         let changed = ids.filter { updated[$0] != state[$0] }
         guard !changed.isEmpty else { return }
@@ -211,10 +243,10 @@ enum Export {
             autoreleasepool {
                 let key = item.key
                 let m = state[key]
-                var status = listOnly ? "仅导出清单" : "未处理"
+                var status = m?.action == .trash ? "待删除，未执行" : (listOnly ? "仅导出清单" : "未处理")
                 var path = ""
                 let base = (item.file as NSString).deletingPathExtension
-                if !listOnly, let m, m.action != .later {
+                if !listOnly, let m, m.action == .text || m.action == .image {
                     do {
                         let rec = try index.record(key)
                         guard rec.sha == m.sha else { throw ScreenError("内容已变化。") }
@@ -249,7 +281,7 @@ enum Export {
                                 status = m.crop == nil ? "整张副本" : "已框选"
                                 report.images += 1
                             }
-                        case .later: break
+                        case .later, .trash: break
                         }
                     } catch {
                         report.failed += 1

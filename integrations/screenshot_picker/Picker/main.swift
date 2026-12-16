@@ -52,10 +52,10 @@ import WebKit
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if bridge.exporting {
+        if bridge.working {
             let warning = NSAlert()
-            warning.messageText = "导出还在进行中"
-            warning.informativeText = "可在输出窗口停止导出，已经生成的文件会保留。"
+            warning.messageText = "文件操作还在进行中"
+            warning.informativeText = bridge.exporting ? "可在输出窗口停止导出，已经生成的文件会保留。" : "请先完成或取消待删除清单的核对。"
             warning.runModal()
             return false
         }

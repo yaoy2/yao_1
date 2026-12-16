@@ -31,10 +31,12 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKURLSchemeHandle
     private var choices: Choices?
     private var recentOutput: URL?
     private var exportFlag: CancelFlag?
+    private var removing = false
     private var active = Set<ObjectIdentifier>()
     private let images = NSCache<NSString, NSData>()
     private let workers = OperationQueue()
     var exporting: Bool { exportFlag != nil }
+    var working: Bool { exporting || removing }
 
     override init() {
         super.init()
@@ -126,13 +128,49 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKURLSchemeHandle
         return ["delta": delta, "ids": ids, "canUndo": choices.canUndo]
     }
 
+    private func removeCopies(_ ids: [String], view: WKWebView?) async throws -> [String: Any] {
+        guard let index, let snapshot = choices, let window = view?.window else {
+            throw ScreenError("请在分拣窗口中核对待删除的截图。")
+        }
+        let plan = try RemovalPlan(ids: ids, index: index, marks: snapshot.state)
+        removing = true
+        defer { removing = false }
+        #if SCREEN_FIXTURE
+        // The UI fixture never opens a system sheet or moves a file.
+        return ["cancelled": true, "count": plan.records.count]
+        #else
+        let size = ByteCountFormatter.string(fromByteCount: Int64(plan.records.reduce(0) { $0 + $1.bytes }),
+                                             countStyle: .file)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "将这 \(plan.records.count) 张本机截图副本移到废纸篓？"
+        alert.informativeText = "仅处理「图片 / 截图整理 / 全部截图」内刚核对的副本，共 \(size)。不会改动「照片」、iCloud 原件、收藏或已导出的文件。"
+        alert.addButton(withTitle: "取消")
+        let confirm = alert.addButton(withTitle: "移到废纸篓")
+        confirm.hasDestructiveAction = true
+        confirm.keyEquivalent = ""
+        guard await alert.beginSheetModal(for: window) == .alertSecondButtonReturn else {
+            return ["cancelled": true]
+        }
+        let result = try await Task.detached(priority: .userInitiated) {
+            try plan.move(choices: snapshot)
+        }.value
+        var saved = true
+        do { try choices?.finishRemoval(result.moved) }
+        catch { saved = false; choices = nil }
+        return ["cancelled": false, "moved": result.moved.count, "failed": result.failed.count, "saved": saved]
+        #endif
+    }
+
     private func handle(_ cmd: Command, view: WKWebView?) async throws -> Any {
         if cmd.op == "stop" { exportFlag?.cancel(); return true }
-        guard !exporting else { throw ScreenError("正在导出，请稍候。") }
+        guard !working else { throw ScreenError("正在处理文件，请稍候。") }
         if cmd.op == "load" { return try await loadSnapshot() }
         guard let index, choices != nil else { throw ScreenError("请先载入清单。") }
         let id = cmd.id ?? ""
         switch cmd.op {
+        case "trash":
+            return try await removeCopies(cmd.ids ?? [], view: view)
         case "mark":
             let ids = cmd.ids ?? []
             try choices?.mark(ids, action: cmd.action, crop: cmd.crop, reset: cmd.reset ?? false, index: index)

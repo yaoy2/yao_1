@@ -49,6 +49,10 @@
       <span id="picked"></span><span class="flex"></span><button class="link" id="selectPage">选中本页</button>
       <button class="link" id="clearPicked">全部撤选</button>
     </div>
+    <div id="trashBar" hidden>
+      <span id="trashHint"></span><span class="flex"></span>
+      <button id="reviewTrash" class="danger"><i data-icon="trash"></i>核对待删</button>
+    </div>
     <div id="roll"><div id="grid"></div>
       <div class="empty" id="noItems" hidden><i data-icon="frame"></i><strong>没有符合条件的截图</strong><p>换个日期范围或清除筛选试试。</p><button id="showAll">查看全部年份</button></div>
     </div>
@@ -89,6 +93,7 @@
       <button data-action="text" title="标为文案，导出时识别文字"><i data-icon="type"></i><b>提取文案</b><kbd>1</kbd></button>
       <button data-action="image" title="标为图片，稍后可框选需要的部分"><i data-icon="photo"></i><b>提取图片</b><kbd>2</kbd></button>
       <button data-action="later" title="留在暂不处理，随时可以改选"><i data-icon="pause"></i><b>暂不处理</b><kbd>3</kbd></button>
+      <button data-action="trash" title="仅作待删标记，跳过红心"><i data-icon="trash"></i><b>待删除</b><kbd>4</kbd></button>
     </div>
     <div class="below">
       <button id="unmark" class="plain" title="取消标记（0）">取消标记</button>
@@ -119,7 +124,7 @@
   <div id="zoomTools" class="dialogFoot">
     <p>滚动查看细节，双击切换放大。使用数字键快速标记。</p><span class="flex"></span>
     <button id="startCrop"><i data-icon="crop"></i>框选内容</button>
-    <button data-action="text">1 文案</button><button data-action="image">2 图片</button><button data-action="later">3 暂不处理</button>
+    <button data-action="text">1 文案</button><button data-action="image">2 图片</button><button data-action="later">3 暂不处理</button><button data-action="trash" class="danger">4 待删除</button>
   </div>
 </dialog>
 <dialog id="textDialog">
@@ -144,14 +149,23 @@
     <button class="primary" id="run">开始提取</button><button class="primary" id="showResult" hidden>打开结果文件夹</button>
   </div>
 </dialog>
+<dialog id="trashDialog">
+  <div class="dialogTop"><h1>核对待删除的本机副本</h1><span class="flex"></span><button id="cancelTrash" data-close="trashDialog" aria-label="返回"><i data-icon="close"></i></button></div>
+  <div class="trashNotice"><b id="trashCount"></b><p>仅移动「全部截图」中的本机副本。「照片」、iCloud 原件、红心收藏和已导出内容都保留。</p></div>
+  <div id="trashList"></div>
+  <div class="dialogFoot"><button id="back" data-close="trashDialog">返回分拣</button><span class="flex"></span>
+    <button id="moveTrash" class="danger">移到废纸篓…</button>
+  </div>
+</dialog>
 <dialog id="guide">
   <div class="dialogTop"><h1>怎样快速分拣</h1><span class="flex"></span><button data-close="guide"><i data-icon="close"></i></button></div>
   <div class="dialogContent">
     <h3>1　从近两年开始</h3><p>点「未选择」，或用「疑似抖音」缩小范围。提示由本机根据文字和底部导航布局推测，可能漏判或误判。切换年份和筛选条件不改变已保存的标记。</p>
-    <h3>2　用键盘或批量标记</h3><p>按 <kbd>1</kbd> 文案、<kbd>2</kbd> 图片、<kbd>3</kbd> 暂不处理，<kbd>0</kbd> 清除。<kbd>←</kbd> <kbd>→</kbd> 换图，空格放大，<kbd>⌘ Z</kbd> 撤销。点「同尺寸」可只看相同像素规格的截图。打开「多选」后可跨页勾选，按住 Shift 点击另一张可连续选取。更改筛选会清空临时勾选。</p>
+    <h3>2　用键盘或批量标记</h3><p>按 <kbd>1</kbd> 文案、<kbd>2</kbd> 图片、<kbd>3</kbd> 暂不处理、<kbd>4</kbd> 待删除，<kbd>0</kbd> 清除或撤销待删。<kbd>←</kbd> <kbd>→</kbd> 换图，空格放大，<kbd>⌘ Z</kbd> 撤销。点「同尺寸」可只看相同像素规格的截图。打开「多选」后可跨页勾选，按住 Shift 点击另一张可连续选取。更改筛选会清空临时勾选。</p>
     <h3>3　提取需要的部分</h3><p>要剔除抖音按钮、状态栏或评论区，点「框选」，拖出区域后选「框内文字」或「框内图片」。同一布局的截图可以多选后统一框选，仅接受像素尺寸相同的截图。可点「换张检查」核实每张的选区。标记会自动保存。截图里没有的像素、被遮挡的部分和平台原始文件无法从截图恢复。</p>
-    <h3>4　保存结果</h3><p>点「导出结果」选范围。未框选的图片默认只列清单，可选择整张另存。暂不处理、未选择的截图不会提取。预览识字结果不会单独保存。</p>
-    <h3>红心仅供查看</h3><p>红心来自归集时的图库记录。本工具只读取本机副本，不会修改「照片」或「个人收藏」。重读本机清单不会连接 iCloud 或导入新照片。</p>
+    <h3>4　保存结果</h3><p>点「导出结果」选范围。未框选的图片默认只列清单，可选择整张另存。未选择、暂不处理和待删除的截图不会提取。导出不会删除文件。预览识字结果不会单独保存。</p>
+    <h3>5　删除本机副本</h3><p>按 <kbd>4</kbd> 标为待删除，自动跳过归集时的红心截图。选中待删项再按 <kbd>4</kbd> 或 <kbd>0</kbd> 可还原原标记。进入左侧「待删除」，点击「核对待删」。多选时只处理勾选项，否则包含当前筛选结果的所有页。核对后再确认移到废纸篓。</p>
+    <h3>红心与原件</h3><p>红心是归集时的快照。删除只影响本机「全部截图」中的副本，不会修改「照片」、iCloud 或「个人收藏」。如需找回，在废纸篓中将副本放回「全部截图」，然后点「重读本机清单」。</p>
   </div>
 </dialog>
 <script src="desk.js"></script>
