@@ -586,9 +586,23 @@ $('moveTrash').onclick=guard(async()=>{
   toast('已将 '+result.moved+' 张本机副本移到废纸篓。'+(result.failed?result.failed+' 张未移动，保留待删。':'')+note)
 });
 let exportScope=[];
+function needsOutput(item){
+  const key=item.key, mark=state[key];
+  if(!mark)return false;
+  const matches=(product,area)=>!!product&&product.sourceSHA===mark.sha&&
+    ['x','y','w','h'].every(axis=>product.area?.[axis]===area?.[axis]);
+  const textReady=matches(products.texts[key],readingArea(key));
+  const imageReady=matches(products.images[key],pictureArea(key));
+  return (['text','both'].includes(mark.action)&&!textReady)||
+         (['image','both'].includes(mark.action)&&!imageReady)
+}
+function inScope(){
+  return filter==='unset'||filter==='all'?viewMarks:visible
+}
 function stats(){
   const scope=$('scope').value;
-  exportScope=scope==='all'?data:scope==='marked'?viewMarks:scope==='chosen'?visible.filter(x=>picked.has(x.key)):visible;
+  exportScope=scope==='new'?inScope().filter(needsOutput):scope==='all'?data:
+    scope==='marked'?viewMarks:scope==='chosen'?visible.filter(x=>picked.has(x.key)):visible;
   const n=exportScope.length,counts={text:0,image:0,both:0,later:0,trash:0,unset:0};
   let pending=0,cleanable=0;
   for(const a of exportScope){
@@ -601,7 +615,7 @@ function stats(){
   $('cleanupOption').hidden=!cleanable;
   const clean=!!cleanable&&$('cleanup').checked;
   $('cleanupNote').textContent=clean?'本次最多清理 '+fmt(cleanable)+' 张。保存的文案会逐份回读核验。红心和图文都留始终保留，iCloud 原件不动。':'本次保留全部本机截图，iCloud 原件不动。';
-  $('exportNote').textContent='共 '+fmt(n)+' 张。'+(pending?fmt(pending)+' 张待修复，将生成本机清单。':'')+'待删除、暂不处理、未选择均不执行。';
+  $('exportNote').textContent=scope==='new'&&!n?'当前没有新增提取项。可切换范围重新导出，或在「处理记录」里查看成品。':'共 '+fmt(n)+' 张。'+(pending?fmt(pending)+' 张待修复，将生成本机清单。':'')+'待删除、暂不处理、未选择均不执行。';
   $('run').textContent=clean?'提取并清理…':'开始提取';
   $('run').disabled=counts.text+counts.image+counts.both===0;
   $('csv').disabled=n===0
@@ -615,7 +629,8 @@ $('export').onclick=()=>{
   $('copyRequest').textContent='复制修复指令';
   $('cleanup').checked=true;
   $('scope').querySelector('[value=chosen]').disabled=!picked.size;
-  $('scope').value=picked.size?'chosen':filter==='unset'&&viewMarks.length?'marked':'view';
+  const canExtract=inScope().some(a=>['text','image','both'].includes(actionOf(a.key)));
+  $('scope').value=picked.size?'chosen':canExtract?'new':'view';
   stats();openDialog('exportDialog')
 };
 $('exportDialog').oncancel=e=>{if(busy)e.preventDefault()};

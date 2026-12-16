@@ -289,6 +289,8 @@ struct CoreTests {
                                        cancelled: {true}, progress: { _,_ in fatalError() })
         precondition(cancelled.cancelled && cancelled.images == 0 && cancelled.texts == 0)
         try testCombined(index, ids)
+        // UI tests use the same synthetic sources but start without prior exports.
+        try Products().save()
         print("PASS — screenshot names, crop geometry, copy hash, grouping, hearts, undo, Chinese OCR, export exclusions")
     }
 }
