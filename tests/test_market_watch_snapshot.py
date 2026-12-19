@@ -11,36 +11,23 @@ SCHEDULE_PATH = ROOT / "config" / "m35_watch_schedule.json"
 
 
 class TestM35WatchScheduleConfig(unittest.TestCase):
-    def test_schedule_blueprint_structure_and_slots(self):
+    def test_retired_schedule_has_no_tasks_to_sync(self):
         cfg = json.loads(SCHEDULE_PATH.read_text(encoding="utf-8"))
         self.assertEqual(cfg["module"], "M35")
-        self.assertEqual(cfg["weekdays"], [1, 2, 3, 4, 5])
-        self.assertTrue(cfg["binding_policy"]["bindToCurrentThread"])
-        self.assertTrue(cfg["binding_policy"]["freshSession"])
+        self.assertEqual(cfg["status"], "retired")
+        self.assertIs(cfg["enabled"], False)
+        self.assertEqual(cfg["tasks"], [])
 
-        slots = [t["slot"] for t in cfg["tasks"]]
-        self.assertEqual(
-            slots,
-            [
-                "09:30", "10:00", "10:30", "11:00", "11:30",
-                "13:00", "13:30", "14:00", "14:30", "14:45",
-                "15:00", "16:30",
-            ],
-        )
-        titles = [t["title"] for t in cfg["tasks"]]
-        self.assertEqual(len(titles), len(set(titles)))
+    def test_retired_commands_stop_before_network_or_data_access(self):
+        from scripts import publish_market_review as publish
 
-        for task in cfg["tasks"]:
-            self.assertIn("scripts/market_watch_snapshot.py", task["prompt"])
-            if task["mode"] in ("intraday_watch", "close_flash"):
-                self.assertIn(f"--slot {task['slot']}", task["prompt"])
-                self.assertNotIn("delegate_task", task["prompt"])
-            elif task["mode"] == "post_market_review":
-                self.assertEqual(task["slot"], "16:30")
-                self.assertIn("orchestrator_capabilities", task["prompt"])
-                self.assertIn("delegate_task", task["prompt"])
-                self.assertIn("gpt-6.2-sol", task["prompt"])
-                self.assertIn("publish_market_review.py", task["prompt"])
+        with patch.object(snap, "collect_snapshot") as collect, patch.object(publish, "cmd_publish") as write:
+            with self.assertRaises(SystemExit):
+                snap.main(["--slot", "09:30"])
+            with self.assertRaises(SystemExit):
+                publish.main(["publish", "entry.json"])
+            collect.assert_not_called()
+            write.assert_not_called()
 
 
 class TestMarketWatchSnapshotHelpers(unittest.TestCase):

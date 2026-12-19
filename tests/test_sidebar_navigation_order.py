@@ -32,7 +32,7 @@ def test_sidebar_pins_frequent_tools_before_other_modules():
     tools = _get_sidebar_tools(_load_homepage_tools())
     codes = [tool["code"] for tool in tools]
     assert codes[:4] == ["M15", "M14", "M08", "M06"]
-    assert codes[4:24] == ["M39", "M38", "M37", "M36", "M35", "M34", "M33", "M32", "M31", "M30", "M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21", "M20", "M19"]
+    assert codes[4:23] == ["M39", "M38", "M37", "M36", "M34", "M33", "M32", "M31", "M30", "M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21", "M20", "M19"]
     assert tools[4]["page"] == "pages/38_39_pubg_vault.py"
     assert tools[4]["section"] == "个人" and "locked" not in tools[4]
     assert tools[5]["page"] == "pages/37_38_dingtalk_radar.py"
@@ -41,9 +41,9 @@ def test_sidebar_pins_frequent_tools_before_other_modules():
     assert tools[codes.index("M37")]["section"] == "个人"
     assert "locked" not in tools[codes.index("M37")]
     assert tools[codes.index("M36")]["page"] == "pages/35_36_drive_finder.py"
-    assert tools[codes.index("M35")]["page"] == "pages/34_35_market_review_calendar.py"
-    assert tools[codes.index("M35")]["locked"] is True
-    assert tools[codes.index("M35")]["section"] == "个人"
+    assert tools[codes.index("M35")]["page"] == "pages/archived_modules.py"
+    assert tools[codes.index("M35")]["blocked"] is True
+    assert tools[codes.index("M35")]["section"] == "archived"
     assert tools[codes.index("M34")]["page"] == "pages/33_34_work_guides.py"
     assert tools[codes.index("M34")]["locked"] is True
     assert tools[codes.index("M33")]["page"] == "pages/32_33_chinese_history.py"
@@ -60,7 +60,7 @@ def test_sidebar_pins_frequent_tools_before_other_modules():
     assert tools[codes.index("M28")]["section"] == "个人"
     assert tools[codes.index("M27")]["page"] == "pages/26_27_ai_discussion_room.py"
     assert tools[codes.index("M27")]["section"] == "个人"
-    assert codes[-11:] == ["M24", "M18", "M17", "M16", "M13", "M11", "M05", "M04", "M03", "M02", "M01"]
+    assert codes[-12:] == ["M35", "M24", "M18", "M17", "M16", "M13", "M11", "M05", "M04", "M03", "M02", "M01"]
     assert tools[codes.index("M24")]["blocked"] is True
     assert tools[codes.index("M16")]["blocked"] is True
     assert tools[codes.index("M17")]["blocked"] is True
@@ -234,12 +234,12 @@ def test_fallback_groups_are_compact_and_query_free(monkeypatch, tmp_path):
     ui_theme.render_sidebar_nav()
 
     [(html, _)] = fake_st.sidebar.markdown_calls
-    headings = ["项目总览", ">置顶常用<", ">行政<", ">个人<", ">已归档 (11)<"]
+    headings = ["项目总览", ">置顶常用<", ">行政<", ">个人<", ">已归档 (12)<"]
     assert [html.index(label) for label in headings] == sorted(html.index(label) for label in headings)
     assert '<details class="custom-nav-archive">' in html
     before_archive, archive = html.split('<details class="custom-nav-archive">')
     assert before_archive.count('title="M14 · ') == 1
-    assert archive.count('href="archived_modules?m=') == 11
+    assert archive.count('href="archived_modules?m=') == 12
     assert html.count("YaoYao 工具箱") == 1
     assert "v1.0.0 · 2026-12-10" in html
 
@@ -259,16 +259,16 @@ def test_registered_sidebar_groups_and_filter_render_flat_matches():
         "索引", "M15", "M14", "M08", "M06", "M38", "M34", "M31", "M30", "M25", "M20",
     ]
     (archived,) = app.sidebar.expander
-    assert archived.label == "已归档 (11)" and not archived.proto.expanded
+    assert archived.label == "已归档 (12)" and not archived.proto.expanded
     assert not _sidebar_codes(archived)
     app.session_state["sidebar_archive"] = True
     app.run()
     assert _sidebar_codes(app.sidebar.expander[0]) == [
-        "M24", "M18", "M17", "M16", "M13", "M11", "M05", "M04", "M03", "M02", "M01",
+        "M35", "M24", "M18", "M17", "M16", "M13", "M11", "M05", "M04", "M03", "M02", "M01",
     ]
 
     for query, expected in (
-        (" m17 ", ["M17"]), ("教学评分工作台", ["M17"]), ("已停用", ["M17", "M16", "M11"]),
+        (" m17 ", ["M17"]), ("教学评分工作台", ["M17"]), ("已停用", ["M35", "M17", "M16", "M11"]),
         ("m20  月报", ["M20"]), ("需密码 待办 M14", ["M14"]), ("已暂停", ["M28"]),
     ):
         app.sidebar.text_input(key="sidebar_nav_filter").set_value(query).run()

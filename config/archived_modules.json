@@ -1,5 +1,23 @@
 [
   {
+    "code": "M35",
+    "title": "市场复盘日志",
+    "purpose": "按交易日查阅市场复盘、跟踪预案和政策原文。",
+    "active": "2026-11-29 → 2026-12-20",
+    "did": [
+      "按时段汇总市场行情",
+      "按交易日保存复盘与后续验证",
+      "按主题检索政策原文和来源"
+    ],
+    "looked": [
+      "日历按交易日切换复盘记录。",
+      "分栏显示预案、验证情况与资料出处。"
+    ],
+    "size": 1325,
+    "files": "pages/34_35_market_review_calendar.py",
+    "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/34_35_market_review_calendar.py"
+  },
+  {
     "code": "M24",
     "title": "邮件工作台",
     "purpose": "集中筛选邮件、跟进待办和查阅简报。",

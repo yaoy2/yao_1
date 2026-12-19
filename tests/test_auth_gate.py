@@ -43,7 +43,7 @@ with auth_gate_card(code="M08", title="预算 <台账>", note="试用 & 核验")
         ("M08", "05_8_budget.py", "预算速记台账", "进入台账", "budget_authenticated"),
         ("M14", "14_todos.py", "待办清单", "进入待办清单", "todo_authenticated"),
         ("M34", "33_34_work_guides.py", "工作导航", "进入工作导航", "m34_authenticated"),
-        ("M35", "34_35_market_review_calendar.py", "市场复盘日志", "进入市场复盘日志", "m35_authenticated"),
+        ("M35", "../docs/history/m35/market_review_calendar.py", "市场复盘日志", "进入市场复盘日志", "m35_authenticated"),
         ("M38", "37_38_dingtalk_radar.py", "钉钉事项雷达", "解锁", "m38_auth"),
     ],
     ids=["M08", "M14", "M34", "M35", "M38"],
@@ -69,7 +69,7 @@ def test_locked_page_rejects_wrong_password_without_side_effects(
     monkeypatch.setattr(builtins, "open", guard_data_writes(builtins.open))
     monkeypatch.setattr(io, "open", guard_data_writes(io.open))
 
-    app = AppTest.from_file(str(ROOT / "pages" / filename))
+    app = AppTest.from_file(str((ROOT / "pages" / filename).resolve()))
     app.secrets["budget_password"] = "fake-gate-password"
     app.secrets["dingtalk_radar_password"] = "fake-gate-password"
     app.run()

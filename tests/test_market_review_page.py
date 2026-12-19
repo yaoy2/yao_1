@@ -14,7 +14,7 @@ from utils import market_review_sync as cloud
 from tests.test_market_review import sample_payload, sample_policy_items
 
 
-PAGE = Path(__file__).resolve().parents[1] / "pages" / "34_35_market_review_calendar.py"
+PAGE = Path(__file__).resolve().parents[1] / "docs" / "history" / "m35" / "market_review_calendar.py"
 PASSWORD = "unit-test-password"
 
 

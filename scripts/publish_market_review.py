@@ -154,6 +154,9 @@ def main(argv=None):
     p_aud.set_defaults(func=cmd_audit)
 
     parsed = parser.parse_args(argv)
+    if parsed.command in {"publish", "publish-policies", "verify-append"}:
+        if not json.loads((ROOT / "config/m35_watch_schedule.json").read_text(encoding="utf-8"))["enabled"]:
+            parser.error("M35 已停用，历史归档只读。")
     try:
         return parsed.func(parsed)
     except Exception as exc:

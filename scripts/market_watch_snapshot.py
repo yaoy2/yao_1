@@ -836,6 +836,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-trading-day", action="store_true", help="Only check whether today is a trading day")
     parser.add_argument("--json", dest="as_json", action="store_true", help="Print structured JSON instead of Markdown")
     args = parser.parse_args(argv)
+    if not json.loads((ROOT / "config/m35_watch_schedule.json").read_text(encoding="utf-8"))["enabled"]:
+        parser.error("M35 已停用，不再执行看盘任务。")
 
     if args.watchlist_add or args.watchlist_remove:
         add_items = [parse_watchlist_spec(tok) for tok in (args.watchlist_add or [])]

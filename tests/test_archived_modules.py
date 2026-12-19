@@ -12,7 +12,7 @@ from utils.ui_theme import ARCHIVE_PAGE, _load_homepage_tools
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "config" / "archived_modules.json"
-CODES = {"M01", "M02", "M03", "M04", "M05", "M11", "M13", "M16", "M17", "M18", "M24"}
+CODES = {"M01", "M02", "M03", "M04", "M05", "M11", "M13", "M16", "M17", "M18", "M24", "M35"}
 SNAPSHOT = "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/"
 
 
@@ -44,7 +44,7 @@ def test_archive_data_is_public_and_matches_the_module_registry():
             assert image.stat().st_size <= 60 * 1024
 
 
-@pytest.mark.parametrize("selected", [None, "M24", "M11", "M99"])
+@pytest.mark.parametrize("selected", [None, "M35", "M24", "M11", "M99"])
 def test_archive_page_renders_all_entries_and_expands_only_the_selected_one(selected):
     app = AppTest.from_file(str(ROOT / ARCHIVE_PAGE))
     if selected:
