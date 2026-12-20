@@ -3,6 +3,7 @@ import io
 import socket
 import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -41,18 +42,27 @@ with auth_gate_card(code="M08", title="预算 <台账>", note="试用 & 核验")
     "code, filename, title, button_label, auth_key",
     [
         ("M08", "05_8_budget.py", "预算速记台账", "进入台账", "budget_authenticated"),
+        ("M13", "00_13_llm_budget.py", "LLM 余额管理", "进入余额管理", "llm_budget_authenticated"),
         ("M14", "14_todos.py", "待办清单", "进入待办清单", "todo_authenticated"),
         ("M34", "33_34_work_guides.py", "工作导航", "进入工作导航", "m34_authenticated"),
         ("M35", "../docs/history/m35/market_review_calendar.py", "市场复盘日志", "进入市场复盘日志", "m35_authenticated"),
         ("M38", "37_38_dingtalk_radar.py", "钉钉事项雷达", "解锁", "m38_auth"),
     ],
-    ids=["M08", "M14", "M34", "M35", "M38"],
+    ids=["M08", "M13", "M14", "M34", "M35", "M38"],
 )
 def test_locked_page_rejects_wrong_password_without_side_effects(
     code, filename, title, button_label, auth_key, monkeypatch,
 ):
     blocked = Mock(side_effect=AssertionError("locked page attempted network or data access"))
-    monkeypatch.setattr(socket.socket, "connect", blocked)
+    connect = socket.socket.connect
+
+    def guarded_connect(sock, address):
+        # On Windows, AppTest's event loop uses a local socket pair for wakeups.
+        if sys._getframe(1).f_code is getattr(socket.socketpair, "__code__", None):
+            return connect(sock, address)
+        return blocked(address)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
     monkeypatch.setattr(socket.socket, "connect_ex", blocked)
     monkeypatch.setattr(subprocess, "Popen", blocked)
     monkeypatch.setattr(sqlite3, "connect", blocked)

@@ -12,7 +12,7 @@ from utils.ui_theme import ARCHIVE_PAGE, _load_homepage_tools
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "config" / "archived_modules.json"
-CODES = {"M01", "M02", "M03", "M04", "M05", "M11", "M13", "M16", "M17", "M18", "M24", "M35"}
+CODES = {"M01", "M02", "M03", "M04", "M05", "M11", "M16", "M17", "M18", "M24", "M35"}
 SNAPSHOT = "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/"
 
 

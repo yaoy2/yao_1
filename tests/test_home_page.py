@@ -32,6 +32,7 @@ def test_home_search_matches_across_sections_and_clears_back_to_selection(monkey
     for query, code, target in (
         ("  m20  月报 ", "M20", "20_ding2026"),
         ("需密码 待办 M14", "M14", "todos"),
+        ("需密码 OpenAI M13", "M13", "13_llm_budget"),
         ("M24 已归档", "M24", "archived_modules?m=M24"),
     ):
         app.text_input(key="home_search").set_value(query).run()
@@ -164,12 +165,13 @@ class HomePageTest(unittest.TestCase):
         self.assertEqual("pages/18_19_concept_fables.py", by_code["M19"]["page"])
         self.assertEqual("pages/15_0_email_notice.py", by_code["M15"]["page"])
         self.assertTrue(by_code["M14"]["locked"])
-        self.assertEqual(codes[codes.index("M06") : codes.index("M06") + 8], ["M06", "M35", "M24", "M18", "M17", "M16", "M13", "M11"])
+        self.assertEqual(codes[codes.index("M06") : codes.index("M06") + 7], ["M06", "M35", "M24", "M18", "M17", "M16", "M11"])
         self.assertTrue(by_code["M16"]["blocked"])
         self.assertTrue(by_code["M17"]["blocked"])
-        self.assertTrue(by_code["M13"]["blocked"])
+        self.assertEqual("pages/00_13_llm_budget.py", by_code["M13"]["page"])
+        self.assertTrue(by_code["M13"]["locked"])
         blocked_codes = {tool["code"] for tool in tools if tool.get("blocked")}
-        self.assertEqual({"M01", "M02", "M03", "M04", "M05", "M11", "M13", "M16", "M17", "M18", "M24", "M35"}, blocked_codes)
+        self.assertEqual({"M01", "M02", "M03", "M04", "M05", "M11", "M16", "M17", "M18", "M24", "M35"}, blocked_codes)
         self.assertEqual("M01", tools[-1]["code"])
         self.assertEqual(38, len(tools))
         self.assertEqual(len(hello.TOOLS), len(set(codes)))
@@ -200,7 +202,7 @@ class HomePageTest(unittest.TestCase):
         self.assertEqual("个人", by_code["M27"]["section"])
         self.assertEqual("个人", by_code["M28"]["section"])
         self.assertEqual("个人", by_code["M29"]["section"])
-        self.assertEqual("archived", by_code["M13"]["section"])
+        self.assertEqual("个人", by_code["M13"]["section"])
         self.assertEqual("archived", by_code["M24"]["section"])
         groups = hello.group_homepage_tools(reversed(tools))
         admin_codes = [tool["code"] for tool in groups["行政"]]
@@ -210,7 +212,7 @@ class HomePageTest(unittest.TestCase):
         self.assertNotIn("M18", teaching_codes)
         personal_codes = [tool["code"] for tool in groups["个人"]]
         self.assertEqual(["M39", "M37", "M36", "M33", "M32"], personal_codes[:5])
-        self.assertIn("M13", archived_codes)
+        self.assertNotIn("M13", archived_codes)
         self.assertNotIn("M20", archived_codes)
         self.assertIn("M24", archived_codes)
         self.assertIn("M11", archived_codes)
@@ -219,7 +221,7 @@ class HomePageTest(unittest.TestCase):
         self.assertNotIn("M11", admin_codes)
         self.assertIn("M20", admin_codes)
         self.assertNotIn("M13", admin_codes)
-        self.assertNotIn("M13", [tool["code"] for tool in groups["个人"]])
+        self.assertIn("M13", personal_codes)
         self.assertEqual("/20_ding2026", _streamlit_page_href("pages/19_20_ding2026.py"))
         self.assertEqual("/33_chinese_history", _streamlit_page_href(by_code["M33"]["page"]))
 
@@ -243,7 +245,7 @@ class HomePageTest(unittest.TestCase):
     def test_homepage_keeps_blocked_cards_in_module_number_order(self):
         homepage_pages = hello.get_homepage_pages(hello.TOOLS)
         visible = [tool for page in homepage_pages for tool in page]
-        archived_codes = ["M35", "M24", "M18", "M17", "M16", "M13", "M11", "M05", "M04", "M03", "M02", "M01"]
+        archived_codes = ["M35", "M24", "M18", "M17", "M16", "M11", "M05", "M04", "M03", "M02", "M01"]
         self.assertEqual(["M39", "M38", "M37", "M36", "M34", "M33", "M32", "M31", "M30"], [tool["code"] for tool in homepage_pages[0]])
         self.assertEqual(["M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21", "M20"], [tool["code"] for tool in homepage_pages[1]])
         self.assertTrue(all(len(page) == 9 for page in homepage_pages[:-1]))

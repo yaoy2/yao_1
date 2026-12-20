@@ -93,24 +93,6 @@
     "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/15_16_report_grader.py"
   },
   {
-    "code": "M13",
-    "title": "LLM 余额管理",
-    "purpose": "集中查询和记录各 AI 服务的余额与使用额度。",
-    "active": "2026-06-22 → 2026-08-31",
-    "did": [
-      "查询支持接口的服务余额与额度",
-      "手动补录其他服务的余额",
-      "维护服务记录并查看历史趋势"
-    ],
-    "looked": [
-      "顶部为配置区，中间并排展示各服务的余额。",
-      "底部为历史趋势图和记录表。"
-    ],
-    "size": 676,
-    "files": "pages/00_13_llm_budget.py",
-    "snapshot_url": "https://github.com/yaoy2/yao_1/tree/archive/retired-modules-2026-12/pages/00_13_llm_budget.py"
-  },
-  {
     "code": "M11",
     "title": "Recorder_笔记",
     "purpose": "集中查看录音转写稿、AI 整理稿和备注。",

@@ -60,14 +60,15 @@ def test_sidebar_pins_frequent_tools_before_other_modules():
     assert tools[codes.index("M28")]["section"] == "个人"
     assert tools[codes.index("M27")]["page"] == "pages/26_27_ai_discussion_room.py"
     assert tools[codes.index("M27")]["section"] == "个人"
-    assert codes[-12:] == ["M35", "M24", "M18", "M17", "M16", "M13", "M11", "M05", "M04", "M03", "M02", "M01"]
+    assert codes[-11:] == ["M35", "M24", "M18", "M17", "M16", "M11", "M05", "M04", "M03", "M02", "M01"]
     assert tools[codes.index("M24")]["blocked"] is True
     assert tools[codes.index("M16")]["blocked"] is True
     assert tools[codes.index("M17")]["blocked"] is True
     assert tools[codes.index("M20")].get("blocked", False) is False
     assert tools[codes.index("M20")]["section"] == "行政"
     assert tools[codes.index("M11")]["blocked"] is True
-    assert codes[codes.index("M13") + 1] == "M11"
+    assert tools[codes.index("M13")]["section"] == "个人"
+    assert tools[codes.index("M13")]["locked"] is True
 
 
 class _FakeSidebar:
@@ -197,6 +198,7 @@ def test_sidebar_matches_homepage_warm_editorial_tokens(monkeypatch):
 
 @pytest.mark.parametrize(("script", "params", "section", "code", "title"), [
     ("14_todos.py", {}, "行政", "M14", "待办清单"),
+    ("00_13_llm_budget.py", {}, "个人", "M13", "LLM 余额管理"),
     ("archived_modules.py", {"m": "M17"}, "已归档", "M17", "教学评分工作台"),
     ("archived_modules.py", {"m": "missing"}, "已归档", "", "已归档模块"),
     ("project_overview.py", {}, "导航", "索引", "项目总览"),
@@ -234,12 +236,13 @@ def test_fallback_groups_are_compact_and_query_free(monkeypatch, tmp_path):
     ui_theme.render_sidebar_nav()
 
     [(html, _)] = fake_st.sidebar.markdown_calls
-    headings = ["项目总览", ">置顶常用<", ">行政<", ">个人<", ">已归档 (12)<"]
+    headings = ["项目总览", ">置顶常用<", ">行政<", ">个人<", ">已归档 (11)<"]
     assert [html.index(label) for label in headings] == sorted(html.index(label) for label in headings)
     assert '<details class="custom-nav-archive">' in html
     before_archive, archive = html.split('<details class="custom-nav-archive">')
     assert before_archive.count('title="M14 · ') == 1
-    assert archive.count('href="archived_modules?m=') == 12
+    assert before_archive.count('href="13_llm_budget"') == 1
+    assert archive.count('href="archived_modules?m=') == 11
     assert html.count("YaoYao 工具箱") == 1
     assert "v1.0.0 · 2026-12-10" in html
 
@@ -259,17 +262,18 @@ def test_registered_sidebar_groups_and_filter_render_flat_matches():
         "索引", "M15", "M14", "M08", "M06", "M38", "M34", "M31", "M30", "M25", "M20",
     ]
     (archived,) = app.sidebar.expander
-    assert archived.label == "已归档 (12)" and not archived.proto.expanded
+    assert archived.label == "已归档 (11)" and not archived.proto.expanded
     assert not _sidebar_codes(archived)
     app.session_state["sidebar_archive"] = True
     app.run()
     assert _sidebar_codes(app.sidebar.expander[0]) == [
-        "M35", "M24", "M18", "M17", "M16", "M13", "M11", "M05", "M04", "M03", "M02", "M01",
+        "M35", "M24", "M18", "M17", "M16", "M11", "M05", "M04", "M03", "M02", "M01",
     ]
 
     for query, expected in (
         (" m17 ", ["M17"]), ("教学评分工作台", ["M17"]), ("已停用", ["M35", "M17", "M16", "M11"]),
         ("m20  月报", ["M20"]), ("需密码 待办 M14", ["M14"]), ("已暂停", ["M28"]),
+        ("需密码 OpenAI M13", ["M13"]),
     ):
         app.sidebar.text_input(key="sidebar_nav_filter").set_value(query).run()
         assert not app.exception

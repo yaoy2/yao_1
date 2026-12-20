@@ -304,14 +304,14 @@ TOOLS = [
     },
     {
         "title": "LLM 余额管理",
-        "desc": "统一管理各家 LLM API / Token Plan 余额，自动查询 DeepSeek、Kimi，手动录入 MiMo 和 ChatGPT。",
+        "desc": "输入一个 OpenAI Admin API Key，查看各项目的月度消费上限、已用金额、预计剩余额度和每把 Key 的到期时间。",
         "tag": "AI 工具管理",
         "created": "2026_06_22",
-        "page": "pages/archived_modules.py",
+        "page": "pages/00_13_llm_budget.py",
         "code": "M13",
         "accent": "cyan",
-        "blocked": True,
-        "section": "archived",
+        "locked": True,
+        "section": "个人",
     },
     {
         "title": "Recorder_笔记",
