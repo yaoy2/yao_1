@@ -47,8 +47,8 @@ The Warm Editorial interface unifies the homepage and tool pages with a paper pa
 | --- | --- | --- |
 | Administration | Notices, timetables, M14 todos, budgets, file distribution, M38 DingTalk Matter Radar | M38 can transfer a tracked matter to M14 on demand. M20 shares distribution rules with the Ding2026 desktop program. |
 | Teaching | No current entries | The former assessment workbench and its guide are in Archived. |
-| Personal | Notes, concept fables, M35 market review journal, M37 Mac tracking, M39 PUBG Vault | M35 archives reviews and official policy sources. M37 compares recorded quotes and upgrades. M39 tracks expiring G-Coin, gameplay notes, and weapon inventory. |
-| Archived | Recorder, mail workbench, and grading workflows | Retained for history; not recommended entry points. |
+| Personal | Notes, concept fables, M37 Mac tracking, M39 PUBG Vault | M37 compares recorded quotes and upgrades. M39 tracks expiring G-Coin, gameplay notes, and weapon inventory. |
+| Archived | Recorder, mail workbench, grading workflows, and M35 market review | Retained for history; not recommended entry points. |
 
 See the [complete module catalog](docs/guides/module-catalog.md) for every ID, entry point, and status. [`hello.py`](hello.py) is the registration source; the documentation check compares the catalog against it.
 
