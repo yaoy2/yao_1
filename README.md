@@ -75,6 +75,7 @@ These projects have their own setup and data boundaries. Cloning the main reposi
 | Codex → Grok Builder | Task-scoped coding handoffs with explicit execution boundaries. | [English guide](codex-grok-builder/README_EN.md) |
 | GPT Planner · Luna Executor | Planning and execution routes selected for the task. | [English guide](gpt-planner-luna-executor/README_EN.md) |
 | 115 AI Organizer | Cloud-file inventory and reviewed organization; execution has its own approval requirements. | [README](115-ai-organizer/README.md) |
+| Submission tracker | Lists missing submissions against a roster and drafts reminders; trial script, roster stays local. | [Guide](integrations/submission_tracker/README.md) |
 
 The [personal skills collection](personal-skills/README_EN.md) includes presentation creation, comment-photo filtering, and storage analysis. Skills must be installed separately; pulling this repository does not update installed copies.
 

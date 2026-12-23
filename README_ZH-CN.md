@@ -75,6 +75,7 @@ docs/               安装、结构、路线图与历史记录
 | Codex → Grok Builder | 按任务范围交接编码工作，保留具体执行边界。 | [说明](codex-grok-builder/README_EN.md) |
 | GPT Planner · Luna Executor | 按任务需要选择规划与执行路线。 | [说明](gpt-planner-luna-executor/README_EN.md) |
 | 115 AI Organizer | 云盘盘点与人工审核后的整理，执行需满足其专用授权要求。 | [README](115-ai-organizer/README.md) |
+| 收件催办台 | 对照名单列出谁没交材料并起草催办文字；试用脚本，名单仅留本机。 | [说明](integrations/submission_tracker/README.md) |
 
 [个人技能集合](personal-skills/README_EN.md)收录 PPT 制作、评论真人图片筛选和存储分析。技能需独立安装，拉取仓库不会自动更新已安装副本。
 

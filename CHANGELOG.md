@@ -5,6 +5,10 @@
 
 This English change log mirrors the project history maintained in `CHANGELOG_ZH-CN.md`. It keeps the same dated structure and preserves the operational notes that matter for later troubleshooting: what changed, why it changed, what failed or detoured, and how the work was verified.
 
+## 2026-12-23
+
+- **Submission tracker (trial script)**: checks DingTalk files and archived files against a roster, lists received, unclear and missing submissions by person or department, and drafts a reminder. It never sends messages, and the roster and collection details stay on the local computer. Email is not connected yet, and matching uses file names only. See the [guide](integrations/submission_tracker/README.md) (Chinese).
+
 ## v1.0.0 — 2026-12-10
 
 - **Warm Editorial interface**. The homepage, tool pages and native controls share a warm paper palette, terracotta accents and serif headings. The sidebar groups frequently used, administrative, personal and archived entries into compact rows. Archived entries collapse by default. The Streamlit fragment searches by module ID, name or tag and displays matches in one list.
