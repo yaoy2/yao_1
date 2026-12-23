@@ -87,6 +87,26 @@ def test_gcoin_list_shows_days_left_and_registration_time(monkeypatch):
     assert app.metric[0].value == "10,380"
 
 
+def test_expired_gcoins_move_to_history_and_leave_the_totals(monkeypatch):
+    document = vault.empty_document()
+    for amount, expires_at in ((500, "2020-01-02 08:00"), (400, "2999-01-01 08:00"), (300, "2999-01-01 08:00")):
+        document = vault.add_gcoin(document, amount, expires_at, False, at=AT)
+    used = next(entry["id"] for entry in document["gcoins"] if entry["amount"] == 300)
+    document = vault.update_gcoin(document, used, status="已用完", at=AT)
+    app, state = harness(monkeypatch, document)
+    app.run()
+    assert not app.exception and not app.error
+    assert [item.value for item in app.metric][:2] == ["400", "0"]
+    assert [item.label for item in app.expander][1:] == ["已用完（1）", "历史记录 · 过期未用，不计入统计（1）"]
+    assert not any("**500**" in item.value or item.value == "### 500" for item in app.markdown)
+    app.session_state["m39_gc_history"] = True
+    app.run()
+    assert not app.exception
+    history = [item.value for item in app.markdown if "**500**" in item.value]
+    assert len(history) == 1 and "已过期" in history[0] and "2020-01-02 08:00" in history[0]
+    assert state["saves"] == 0
+
+
 def test_decompose_from_inventory_marks_weapons(monkeypatch):
     document = vault.add_weapons(vault.empty_document(), vault.parse_weapon_lines(
         "宇宙之力 - KAR98K 9/10级\n时空使者 - M416 2/10级"), at=AT)

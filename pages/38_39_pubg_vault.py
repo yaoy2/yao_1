@@ -203,14 +203,19 @@ def _expiry_text(entry):
     return f"到期 {entry['expires_at']}"
 
 
-def _gcoin_row(entry, moment):
+def _gcoin_row(entry, moment, compact=False):
     color = vault.urgency(entry, moment)
     label = "已用完" if entry["status"] == "已用完" else vault.remaining_label(entry, moment)
-    with st.container(border=True):
-        amount, detail, action = st.columns([1.2, 4, 0.9], vertical_alignment="center")
-        amount.markdown(f"### {entry['amount']:,}")
-        parts = (_expiry_text(entry), f"登记 {vault.registered_label(entry)}", entry["note"])
-        detail.markdown(f":{color}-badge[{label}] " + " · ".join(part for part in parts if part))
+    parts = (_expiry_text(entry), f"登记 {vault.registered_label(entry)}", entry["note"])
+    text = " · ".join(part for part in parts if part)
+    with st.container(border=not compact):
+        if compact:
+            detail, action = st.columns([5.2, 0.9], vertical_alignment="center")
+            detail.markdown(f":{color}-badge[{label}] **{entry['amount']:,}** · {text}")
+        else:
+            amount, detail, action = st.columns([1.2, 4, 0.9], vertical_alignment="center")
+            amount.markdown(f"### {entry['amount']:,}")
+            detail.markdown(f":{color}-badge[{label}] {text}")
         with action.popover("操作", width="stretch"):
             with st.form(f"m39_gc_edit_{entry['id']}"):
                 new_amount = st.number_input("剩余数量", min_value=1, max_value=10_000_000, value=entry["amount"])
@@ -242,12 +247,17 @@ def _gcoin_tab(document, moment):
         st.caption("还没有登记 G币。")
     for entry in live:
         _gcoin_row(entry, moment)
-    if closed:
-        panel = st.expander(f"已过期 / 已用完（{len(closed)}）", key="m39_gc_closed", on_change="rerun")
+    used = [entry for entry in closed if entry["status"] == "已用完"]
+    expired = [entry for entry in closed if entry["status"] != "已用完"]
+    for title, key, entries in (("已用完", "m39_gc_used", used),
+                                ("历史记录 · 过期未用，不计入统计", "m39_gc_history", expired)):
+        if not entries:
+            continue
+        panel = st.expander(f"{title}（{len(entries)}）", key=key, on_change="rerun")
         if panel.open:
             with panel:
-                for entry in closed:
-                    _gcoin_row(entry, moment)
+                for entry in entries:
+                    _gcoin_row(entry, moment, compact=True)
 
 
 # ---------- 开箱与分解 ----------
