@@ -73,15 +73,17 @@ def test_register_gcoin_with_custom_days_requires_a_number(monkeypatch):
 
 def test_gcoin_list_shows_days_left_and_registration_time(monkeypatch):
     document = vault.empty_document()
+    at = vault.now()
     for amount, choice in ((9880, "31+天"), (500, "7天")):
-        expiry = vault.expiry_from_choice(choice, datetime.fromisoformat(AT))
-        document = vault.add_gcoin(document, amount, expiry["expires_at"], expiry["open_ended"], at=AT)
+        expiry = vault.expiry_from_choice(choice, datetime.fromisoformat(at))
+        document = vault.add_gcoin(document, amount, expiry["expires_at"], expiry["open_ended"], at=at)
     app, _state = harness(monkeypatch, document)
     app.run()
     assert not app.exception and not app.error
+    registered = datetime.fromisoformat(at).strftime("%m-%d %H:%M")
     texts = [item.value for item in app.markdown]
     assert texts.index("### 500") < texts.index("### 9,880")
-    assert any("游戏显示 31+天" in text and "登记 12-09 22:00" in text for text in texts)
+    assert any("游戏显示 31+天" in text and f"登记 {registered}" in text for text in texts)
     assert app.metric[0].value == "10,380"
 
 
