@@ -8,6 +8,7 @@ This English change log mirrors the project history maintained in `CHANGELOG_ZH-
 ## 2026-12-23
 
 - **Submission tracker (trial script)**: checks DingTalk files and archived files against a roster, lists received, unclear and missing submissions by person or department, and drafts a reminder. A local page lets you set or undo a status, edit the roster and create collections. It never sends messages, and the roster and collection details stay on the local computer. Email is not connected yet, and matching uses file names only. See the [guide](integrations/submission_tracker/README.md) (Chinese).
+- **M39 G-Coin expiry reminders**: DingTalk messages go out three days and one day before expiry, and stop once a coin entry is marked as used. They run on a schedule on the Mac; nothing is sent while it is off, and a check runs after the next login. See the [guide](docs/guides/m39_gcoin_reminder.md) (Chinese).
 
 ## v1.0.0 — 2026-12-10
 
