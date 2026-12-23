@@ -12,7 +12,6 @@ from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = PROJECT_ROOT / "assets" / "awesome-design-md"
-DESIGN_ROOT = REPOSITORY_ROOT / "design-md"
 _TOP_LEVEL_METADATA_RE = re.compile(r"^([A-Za-z0-9_-]+):\s*(.*?)\s*$")
 _HEADING_RE = re.compile(r"^#{2,3}\s+(.+?)\s*$", re.MULTILINE)
 

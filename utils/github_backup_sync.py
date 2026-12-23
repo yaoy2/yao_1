@@ -322,19 +322,3 @@ def ensure_local_file(local_path, repo_path, secrets=None, environ=None, session
     if Path(local_path).exists() and not refresh:
         return {"ok": True, "skipped": True, "reason": "local_exists"}
     return download_file_from_github(local_path, repo_path, secrets=secrets, environ=environ, session=session)
-
-
-def sync_many_to_github(files, message, secrets=None, environ=None, session=None):
-    results = []
-    for local_path, repo_path in files:
-        results.append(
-            sync_file_to_github(
-                local_path,
-                repo_path,
-                message,
-                secrets=secrets,
-                environ=environ,
-                session=session,
-            )
-        )
-    return results

@@ -114,10 +114,6 @@ def update_record(record_id, record_date=None, category=None, unit=None, spender
     sync_backup_files()
 
 
-def set_status(record_id, status):
-    update_record(record_id, status=status)
-
-
 def update_records(updates):
     """Apply an already validated table edit in one local transaction."""
     conn = get_connection()
@@ -399,21 +395,6 @@ def get_category_summary():
     """).fetchall()
     conn.close()
     return {r["category"]: {"reimbursed": r["reimbursed"], "unreimbursed": r["unreimbursed"]} for r in rows}
-
-
-def get_total_summary():
-    conn = get_connection()
-    row = conn.execute("""
-        SELECT
-            SUM(CASE WHEN reimbursement_status = '已报销' THEN amount ELSE 0 END) as total_reimbursed,
-            SUM(CASE WHEN reimbursement_status = '未报销' THEN amount ELSE 0 END) as total_unreimbursed
-        FROM expense_records
-    """).fetchone()
-    conn.close()
-    return {
-        "total_reimbursed": row["total_reimbursed"] or 0,
-        "total_unreimbursed": row["total_unreimbursed"] or 0,
-    }
 
 
 def get_unit_summary_by_category(category):

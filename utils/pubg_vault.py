@@ -223,14 +223,6 @@ def check_transition(before, after):
     _require(after["revision"] == before["revision"] + 1, "账本修订号未按顺序递增，未覆盖。")
 
 
-def shot_paths(document):
-    paths = set()
-    for name in ("notes", "events"):
-        for record in document[name]:
-            paths.update(record["shots"])
-    return paths
-
-
 # ---------- parsing ----------
 
 _LEVEL_PATTERNS = (

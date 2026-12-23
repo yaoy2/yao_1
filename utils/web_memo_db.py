@@ -42,26 +42,6 @@ def get_connection():
     return conn
 
 
-def has_local_memos():
-    if not os.path.exists(DB_PATH):
-        return False
-    conn = None
-    try:
-        conn = get_connection()
-        table = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'web_memos'"
-        ).fetchone()
-        if not table:
-            return False
-        row = conn.execute("SELECT COUNT(*) AS total FROM web_memos").fetchone()
-        return int(row["total"] or 0) > 0
-    except sqlite3.Error:
-        return False
-    finally:
-        if conn is not None:
-            conn.close()
-
-
 def init_db():
     conn = get_connection()
     conn.execute(
@@ -972,40 +952,6 @@ def _estimate_memo_card_height(record):
         visual_lines += max(1, (len(line) + 17) // 18)
     tag_rows = 1 if record.get("tags") else 0
     return 122 + visual_lines * 28 + tag_rows * 30
-
-
-def build_printable_html(records):
-    blocks = []
-    for record in records:
-        tags = "、".join(record.get("tags") or [])
-        blocks.append(
-            f"""
-            <article>
-              <div class="date">{record.get('memo_date', '')}</div>
-              <p>{_escape_html(record.get('content', ''))}</p>
-              <div class="meta">分类：{_escape_html(record.get('category', '待整理'))} ｜ 标签：{_escape_html(tags)}</div>
-            </article>
-            """
-        )
-    return f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<title>灵感便签盒导出</title>
-<style>
-body {{ font-family: "Microsoft YaHei", Arial, sans-serif; color: #182230; line-height: 1.7; margin: 42px; }}
-h1 {{ font-size: 28px; }}
-article {{ break-inside: avoid; border-bottom: 1px solid #e5e7eb; padding: 18px 0; }}
-.date {{ font-weight: 700; color: #1B3A5C; }}
-.meta {{ color: #667085; font-size: 13px; }}
-@media print {{ body {{ margin: 22mm; }} }}
-</style>
-</head>
-<body>
-<h1>灵感便签盒</h1>
-{''.join(blocks)}
-</body>
-</html>"""
 
 
 def build_pdf_export(records):

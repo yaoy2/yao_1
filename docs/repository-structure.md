@@ -23,7 +23,7 @@ E:\gh\yao_1\
 ├── hello.py                         # 首页、模块元数据与分区导航唯一来源
 ├── pages\                           # Streamlit 页面；文件名前缀只控制原生侧栏顺序
 │   ├── 18_19_concept_fables.py     # M19 概念寓言馆
-│   ├── 19_20_ding2026.py           # M20 已停用，仅保留说明
+│   ├── 19_20_ding2026.py           # M20 文件分发说明；实际分发由 Ding2026 桌面程序执行
 │   ├── 20_21_awesome_design_md.py  # M21 Awesome Design MD 只读展示
 │   ├── 21_22_gpt_planner_luna_executor.py # M22 AI 协作流程只读展示
 │   ├── 22_23_docker_monitor.py     # M23 docker-monitor 只读展示
@@ -33,7 +33,6 @@ E:\gh\yao_1\
 │   └── 26_27_ai_discussion_room.py # M27 问山集，本机三模型并行对话入口
 ├── utils\                           # 主应用可复用逻辑、数据校验和主题辅助
 ├── assets\                          # 可随主库部署的静态资产
-│   ├── ding2026_m20_snapshot.json  # M20 脱敏聚合快照
 │   └── awesome-design-md\           # M21 固定来源快照及许可证
 ├── concept_fables\                 # M19 目录逻辑与只读页面；条目在 data/concept_fables.json
 ├── data\                            # 主应用动态数据和恢复备份，修改前先同步远端
@@ -61,7 +60,7 @@ E:\gh\yao_1\
 ## M19—M27 边界
 
 - **M19**：`concept_fables/` 提供目录逻辑和只读页面，实际条目存于 `data/concept_fables.json`；新增寓言由对应 Skill 写入，页面本身不提供写入操作。
-- **M20**：已停用并归入 archived，页面只显示停用说明；原有功能和统计不再生效。旧聚合快照保留历史用途，不代表当前页面仍在读取。
+- **M20**：文件分发在用。源码在 `integrations/file_distribution/`，由 Ding2026 目录内的桌面程序在本机预览并执行；校历、命名和归档规则见根目录 `AGENTS.md`。
 - **M21**：页面只读 `assets/awesome-design-md/design-md/`。来源 URL 和固定提交记录在 `assets/awesome-design-md/SOURCE.md`；源仓库的 `.git` 元数据不嵌入主库，避免线上部署遗漏资产。
 - **M22**：页面介绍 `gpt-planner-luna-executor/` 与 `codex-grok-builder/` 两条路线的任务路由、交接边界、优化前后对照和实测记录，不创建代理、不调用模型、不控制浏览器，也不修改项目。公开脱敏记录位于 [docs/history/2026-09-05-skill-cost-optimization.md](history/2026-09-05-skill-cost-optimization.md)，区分独立通道验证与成本结论。
 - **M23**：只读展示三个任务（TrendRadar、AIHOT 增量、德亚显卡报价），GLM 已移除。不访问网络、不启容器、不读取本机状态、不发钉钉。真实监控在独立私有仓库 [yaoy2/docker-monitor](https://github.com/yaoy2/docker-monitor) 和本机 TrendRadar 容器，主库没有运行时依赖。
@@ -70,7 +69,7 @@ E:\gh\yao_1\
 - **M26**：查看仓库内的 PUBG 密室地图图片，支持缩放、拖动和原图下载；排除帕拉莫和卡拉金。图片是固定资源，不代表实时游戏状态。
 - **M27**：问山集通过 `wenshanji/local-room/` 启动本机并行对话工作台，上方统一输入问题，同时交给 GPT、Grok、Gemini，各模型保留独立上下文；Claude 仅预留一栏，暂未接入。需要本机启动器和已登录的对应 CLI；线上页面只提供入口说明，不运行 CLI 或保存对话。`wenshanji/src/` 中原 Next.js 圆桌实验保留并暂停。
 
-完整的 27 个入口（行政 5、教学 1、个人 10、archived 11）见[模块目录](guides/module-catalog.md)。测试从 `hello.py` 提取注册信息，核对目录中的编号、分区、状态和页面路径。
+完整的 38 个入口（行政 10、个人 17、已归档 11）见[模块目录](guides/module-catalog.md)。测试从 `hello.py` 提取注册信息，核对目录中的编号、分区、状态和页面路径。
 
 ## 演示与贡献
 

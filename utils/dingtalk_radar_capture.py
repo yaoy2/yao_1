@@ -6,7 +6,6 @@ from itertools import groupby
 import json
 import os
 from pathlib import Path
-import re
 import secrets
 import subprocess
 import tempfile

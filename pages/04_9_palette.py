@@ -53,13 +53,6 @@ def parse_palettes(text: str) -> list[dict]:
     return palettes
 
 
-def color_text(hex_code: str) -> str:
-    r, g, b = int(hex_code[1:3], 16), int(hex_code[3:5], 16), int(hex_code[5:7], 16)
-    lum = 0.299 * r + 0.587 * g + 0.114 * b
-    fg = "#ffffff" if lum < 140 else "#000000"
-    return f'<span style="background:{hex_code};color:{fg};padding:6px 14px;margin:2px;border-radius:4px;font-family:monospace;font-weight:bold">{hex_code}</span>'
-
-
 def get_contrast_color(hex_code: str) -> str:
     r, g, b = int(hex_code[1:3], 16), int(hex_code[3:5], 16), int(hex_code[5:7], 16)
     lum = 0.299 * r + 0.587 * g + 0.114 * b

@@ -17,15 +17,6 @@ st.set_page_config(page_title="灵感便签盒", page_icon="🧾", layout="wide"
 render_home_link()
 
 
-def color_text(hex_code):
-    hex_code = hex_code or "#1B3A5C"
-    r = int(hex_code[1:3], 16)
-    g = int(hex_code[3:5], 16)
-    b = int(hex_code[5:7], 16)
-    lum = 0.299 * r + 0.587 * g + 0.114 * b
-    return "#ffffff" if lum < 140 else "#182230"
-
-
 def get_available_tags():
     fallback_tags = [
         "摘录",

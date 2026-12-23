@@ -5,7 +5,6 @@ import hashlib
 from pathlib import Path
 from unittest.mock import Mock
 
-import pytest
 from streamlit.testing.v1 import AppTest
 
 from utils import budget_auth

@@ -4,7 +4,6 @@ import re
 
 
 NOTICE_NUMBER_PREFIX = "健康医疗科技学院通知〔2026〕"
-NOTICE_NUMBER_SUFFIX = "号"
 SECTION_HEADING_RE = re.compile(r"^[一二三四五六七八九十]+、")
 
 

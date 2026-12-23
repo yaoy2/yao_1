@@ -9,8 +9,6 @@ STATUS_LABELS = {
     "moved": "已分发", "copied": "已补齐副本", "error": "失败", "ignored": "不在范围内",
     "work": "判为工作材料", "excluded": "不是收藏",
 }
-MODE_LABELS = {"monthly": "月报分发", "weekly": "纪要考勤分发", "invoice": "发票归档", "news": "学院新闻",
-               "dispatch": "学院发文", "collection": "个人收藏"}
 RULE_LABELS = {"minutes": "会议纪要", "attendance": "考勤记录", "monthly": "月报", "invoice": "发票", "news": "学院新闻",
                "dispatch": "学院发文", "collection": "个人收藏"}
 MODE_RULES = {"monthly": ("monthly",), "weekly": ("minutes", "attendance"), "invoice": ("invoice",), "news": ("news",),

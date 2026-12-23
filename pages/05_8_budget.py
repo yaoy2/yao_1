@@ -278,7 +278,6 @@ st.subheader("🏢 分类别单位支出看板")
 # 一、单类别单位支出明细
 pick_cat = st.selectbox("选择费用类别", list(BUDGET_CATEGORIES.keys()), index=list(BUDGET_CATEGORIES.keys()).index("学生实践费") if "学生实践费" in BUDGET_CATEGORIES else 0)
 unit_data = get_unit_summary_by_category(pick_cat)
-cat_budget = BUDGET_CATEGORIES.get(pick_cat, 0)
 
 if unit_data:
     cat_total_used = round(sum(d["reimbursed"] + d["unreimbursed"] for d in unit_data), 2)

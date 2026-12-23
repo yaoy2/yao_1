@@ -331,14 +331,6 @@ def _ocr_pages(doc, numbers):
         raise PartialExtraction(f"OCR 未取到文字的页 {_ranges(missing)}（{reason}）")
 
 
-def extract_pdf_ocr(path, pages):
-    """Read just the given one-based page numbers for a delayed OCR pass."""
-    import pymupdf
-
-    with pymupdf.open(path) as doc:
-        yield from _ocr_pages(doc, pages)
-
-
 def _pdf(path, ocr):
     import pymupdf
 

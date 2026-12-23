@@ -746,20 +746,6 @@ def _insert_todo_record(record, conn=None):
             conn.close()
 
 
-def _todo_identities(record):
-    identities = set()
-    record_id = _coerce_int(record.get("id"))
-    if record_id:
-        identities.add(("id", record_id))
-    content_key = (
-        str(record.get("record_date", "")).strip(),
-        _normalize_content(record.get("content", "")),
-    )
-    if content_key[0] and content_key[1]:
-        identities.add(content_key)
-    return identities
-
-
 def _normalize_content(content):
     return re.sub(r"\s+", "", str(content or ""))
 
