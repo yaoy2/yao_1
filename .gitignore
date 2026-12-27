@@ -70,6 +70,7 @@ data/mac_buyer_quotes.json
 data/pubg_vault.json
 data/pubg_vault/
 data/dingtalk_radar*.json
+data/collection_ledger.json
 data/dingtalk_radar_archive/
 data/market_review/
 data/grade_workbench/

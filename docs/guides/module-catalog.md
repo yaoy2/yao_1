@@ -2,7 +2,7 @@
 
 [Project home](../../README.md) · [Online project overview / 在线项目总览](https://whatsup.streamlit.app/project_overview) · [Repository map](../repository-structure.md) · [Getting started](getting-started.md)
 
-The registry in [hello.py](../../hello.py) is authoritative. This table describes 38 entries, including 11 archived entries. The online overview reflects the full registry.
+The registry in [hello.py](../../hello.py) is authoritative. This table describes 39 entries, including 11 archived entries. The online overview reflects the full registry.
 
 The online overview reads the same registry for descriptions, categories, statuses and entry links. Brief public updates are maintained in [public_project_updates.json](../../config/public_project_updates.json); neither the overview nor its update list reads private project inventories or business records. The overview is a navigation page, not an additional numbered module.
 
@@ -10,13 +10,14 @@ The online overview reads the same registry for descriptions, categories, status
 
 | Section | Entries |
 | --- | --- |
-| Administration | 10 |
+| Administration | 11 |
 | Teaching | 0 |
 | Personal | 17 |
 | Archived | 11 |
 
 | ID | Section | Status | Entry point | Behavior and requirements |
 | --- | --- | --- | --- | --- |
+| M40 | Administration | Current | [工作台](../../pages/39_40_workbench.py) | A password-gated, read-only page that combines collection progress, reminder drafts merged by person, and open M14 todos. Progress comes from a private ledger updated by a local scheduled check. See the [guide](m40_workbench.md). |
 | M39 | Personal | Current | [PUBG 仓库](../../pages/38_39_pubg_vault.py) | Tracks notes with screenshots, expiring G-Coin, crate openings, dismantling, and progressive weapon inventory in the private data repository. |
 | M38 | Administration | Current | [钉钉事项雷达](../../pages/37_38_dingtalk_radar.py) | A separately authenticated board for tracked DingTalk matters. An explicit transfer creates an M14 todo and closes the original radar item. Collection and storage require local and private-repository configuration. |
 | M37 | Personal | Current | [MAC跟踪](../../pages/36_37_mac_buyer.py) | Records and ranks Mac quotes, compares memory, storage, and chip upgrade value, and identifies configurations that meet office or graphics needs. |
@@ -58,6 +59,6 @@ The online overview reads the same registry for descriptions, categories, status
 
 M12 was removed. Module numbers preserve introduction order and are intentionally discontinuous. Independent subprojects are described separately in the [project overview](../../README.md).
 
-中文目录共 38 个入口，含行政 10、教学 0、个人 17、已归档 11。其中 27 个位于当前分区。M34 提供工作指南和历年办理记录，M35 封存市场复盘与政策原文，M36 按内容查找本地文档，M37 记录和比较 Mac 报价，M38 跟踪钉钉事项并按需转入 M14，M39 管理 PUBG 笔记、G 币和武器记录。
+中文目录共 39 个入口，含行政 11、教学 0、个人 17、已归档 11。其中 28 个位于当前分区。M34 提供工作指南和历年办理记录，M35 封存市场复盘与政策原文，M36 按内容查找本地文档，M37 记录和比较 Mac 报价，M38 跟踪钉钉事项并按需转入 M14，M39 管理 PUBG 笔记、G 币和武器记录，M40 汇总收件进度、催办文字和待办。
 
 M31 介绍 L 上的 QQ 群归档、按需 AI 理解、指令、保存位置与验收进度，页面不读取群资料或控制接收服务；M30 支持查阅已确认评审要求、分别登记电子版与纸质版收件、保存带材料出处的初审、待补问题及学院汇总，动态数据同步到配置的私有仓库；M20 页面与 Ding2026 内的双击程序共用月报、系部例会纪要、考勤和发票规则，发票先核对票面再归入现有年度发票目录，文件预览与分发由程序完成，入口可随 Drive 同步到 L；M11、M16、M17、M24 已停用，M29 支持《高性价比人生指南》PDF 翻阅、关键词与条件检索及按问题定位条目；M28 自 2026-11-02 起暂停，采集、发布及阅读同步均停止，历史资料保留；M27 问山集为本机三模型并行对话入口，Claude 仅预留、暂未接入；M25 需要本地组件，M26 查看仓库内地图图片，M23 当前只介绍三项任务。展示页不代表主库已经运行对应的外部系统。

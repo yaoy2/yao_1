@@ -32,11 +32,13 @@ def test_sidebar_pins_frequent_tools_before_other_modules():
     tools = _get_sidebar_tools(_load_homepage_tools())
     codes = [tool["code"] for tool in tools]
     assert codes[:4] == ["M15", "M14", "M08", "M06"]
-    assert codes[4:23] == ["M39", "M38", "M37", "M36", "M34", "M33", "M32", "M31", "M30", "M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21", "M20", "M19"]
-    assert tools[4]["page"] == "pages/38_39_pubg_vault.py"
-    assert tools[4]["section"] == "个人" and "locked" not in tools[4]
-    assert tools[5]["page"] == "pages/37_38_dingtalk_radar.py"
-    assert tools[5]["section"] == "行政" and tools[5]["locked"] is True
+    assert codes[4:24] == ["M40", "M39", "M38", "M37", "M36", "M34", "M33", "M32", "M31", "M30", "M29", "M28", "M27", "M26", "M25", "M23", "M22", "M21", "M20", "M19"]
+    assert tools[4]["page"] == "pages/39_40_workbench.py"
+    assert tools[4]["section"] == "行政" and tools[4]["locked"] is True
+    assert tools[5]["page"] == "pages/38_39_pubg_vault.py"
+    assert tools[5]["section"] == "个人" and "locked" not in tools[5]
+    assert tools[6]["page"] == "pages/37_38_dingtalk_radar.py"
+    assert tools[6]["section"] == "行政" and tools[6]["locked"] is True
     assert tools[codes.index("M37")]["page"] == "pages/36_37_mac_buyer.py"
     assert tools[codes.index("M37")]["section"] == "个人"
     assert "locked" not in tools[codes.index("M37")]
@@ -258,8 +260,8 @@ def test_registered_sidebar_groups_and_filter_render_flat_matches():
     assert [item.value for item in app.sidebar.markdown if "custom-nav-section" in item.value] == [
         f'<div class="custom-nav-section">{label}</div>' for label in ("置顶常用", "行政", "个人")
     ]
-    assert _sidebar_codes(app.sidebar)[:11] == [
-        "索引", "M15", "M14", "M08", "M06", "M38", "M34", "M31", "M30", "M25", "M20",
+    assert _sidebar_codes(app.sidebar)[:12] == [
+        "索引", "M15", "M14", "M08", "M06", "M40", "M38", "M34", "M31", "M30", "M25", "M20",
     ]
     (archived,) = app.sidebar.expander
     assert archived.label == "已归档 (11)" and not archived.proto.expanded

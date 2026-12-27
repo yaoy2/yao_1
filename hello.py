@@ -17,6 +17,18 @@ from utils.version import get_app_version
 
 TOOLS = [
     {
+        "title": "工作台",
+        "desc": "在一页里看收件进度、缺交名单、按人合并的催办文字和未完成待办。进度由本机定时查收后更新。",
+        "tag": "收件进度 · 催办 · 待办",
+        "created": "2026_12_27",
+        "page": "pages/39_40_workbench.py",
+        "code": "M40",
+        "icon": "🗂️",
+        "accent": "green",
+        "locked": True,
+        "section": "行政",
+    },
+    {
         "title": "PUBG 仓库",
         "desc": "记录游戏时间、内容和截图；登记 G币数量与到期时间，越快到期越靠前；记下每天开到和分解的武器，管理成长武器库存。",
         "tag": "G币到期 · 开箱分解 · 成长武器",

@@ -46,8 +46,9 @@ with auth_gate_card(code="M08", title="预算 <台账>", note="试用 & 核验")
         ("M14", "14_todos.py", "待办清单", "进入待办清单", "todo_authenticated"),
         ("M34", "33_34_work_guides.py", "工作导航", "进入工作导航", "m34_authenticated"),
         ("M38", "37_38_dingtalk_radar.py", "钉钉事项雷达", "解锁", "m38_auth"),
+        ("M40", "39_40_workbench.py", "工作台", "进入工作台", "m40_auth"),
     ],
-    ids=["M08", "M13", "M14", "M34", "M38"],
+    ids=["M08", "M13", "M14", "M34", "M38", "M40"],
 )
 def test_locked_page_rejects_wrong_password_without_side_effects(
     code, filename, title, button_label, auth_key, monkeypatch,

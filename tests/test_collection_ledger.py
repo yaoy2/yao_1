@@ -1,0 +1,166 @@
+from copy import deepcopy
+from datetime import date, datetime, timedelta
+import base64
+import json
+
+import pytest
+
+from scripts import collection_ledger as command
+from utils import collection_ledger as ledger
+from utils import collection_ledger_sync as cloud
+
+
+def stamp(**delta):
+    return (datetime.now(ledger.BEIJING) - timedelta(**delta)).isoformat(timespec="seconds")
+
+
+def make_item(item_id="form", **changes):
+    item = {"id": item_id, "title": "信息登记表", "cycle": "once", "period": "", "start": "2026-12-11",
+            "deadline": "2026-12-28", "channels": ["钉钉", "邮箱"], "how": "发给我", "rules": "", "state": "open",
+            "checked_at": "", "check_note": "",
+            "targets": [ledger.new_target("甲一", "一系"), ledger.new_target("乙二", "二系")]}
+    return {**item, **changes}
+
+
+def make_document(*items):
+    document = ledger.empty_document()
+    for item in items or (make_item(),):
+        document = ledger.add_item(document, item)
+    return document
+
+
+def check(item="form", **changes):
+    return {"item": item, "checked_at": stamp(minutes=1), **changes}
+
+
+def test_receiving_everything_closes_the_item_and_a_correction_reopens_it():
+    document = ledger.apply_check(make_document(), check(updates=[
+        {"name": "甲一", "status": ledger.DONE, "source": "钉钉"}, {"name": "乙二", "status": ledger.EXEMPT, "note": "长期病假"}]))
+    assert document["items"][0]["state"] == "done" and ledger.progress(document["items"][0]) == (1, 1)
+    assert ledger.urge_list(document) == []
+    reopened = ledger.apply_check(document, check(updates=[
+        {"name": "甲一", "status": ledger.MISSING, "note": "交的是空模板", "correct": True}]))
+    assert reopened["items"][0]["state"] == "open"
+
+
+def test_a_failed_search_cannot_take_back_a_received_form():
+    document = ledger.apply_check(make_document(), check(updates=[{"name": "甲一", "status": ledger.DONE, "source": "邮箱"}]))
+    with pytest.raises(ValueError, match="不能直接退回"):
+        ledger.apply_check(document, check(updates=[{"name": "甲一", "status": ledger.MISSING}]))
+
+
+@pytest.mark.parametrize("update, message", [
+    ({"name": "丙三", "status": ledger.DONE, "source": "钉钉"}, "没有这个人"),
+    ({"name": "甲一", "status": ledger.DONE}, "写明来源"),
+    ({"name": "甲一", "status": ledger.CHECK}, "写明原因"),
+    ({"name": "甲一", "status": ledger.CHECK, "note": "电话 13800000000"}, "长数字"),
+    ({"name": "甲一", "status": ledger.CHECK, "note": "510100 19900101 1234"}, "长数字"),
+    ({"name": "甲一", "status": "交了"}, "状态无效"),
+])
+def test_bad_updates_are_refused(update, message):
+    with pytest.raises(ValueError, match=message):
+        ledger.apply_check(make_document(), check(updates=[update]))
+
+
+def test_checks_must_move_forward_in_time():
+    document = ledger.apply_check(make_document(), check())
+    with pytest.raises(ValueError, match="早于"):
+        ledger.apply_check(document, {"item": "form", "checked_at": stamp(hours=2)})
+    with pytest.raises(ValueError, match="不能晚于"):
+        ledger.apply_check(document, {"item": "form", "checked_at": stamp(hours=-2)})
+
+
+def test_weekly_template_opens_each_period_once():
+    template = {"id": "weekly", "title": "例会纪要和考勤表", "cycle": "weekly", "channels": ["邮箱"], "how": "发邮件给我", "rules": "",
+                "targets": [ledger.new_target("甲一", "一系", "纪要"), ledger.new_target("甲一", "一系", "考勤表")],
+                "calendar": [{"period": "第1周", "start": "2026-09-14", "deadline": "2026-09-18"},
+                             {"period": "第2周", "start": "2026-09-21", "deadline": "2026-09-25"}]}
+    document = {**ledger.empty_document(), "templates": [template]}
+    first = ledger.roll(document, date(2026, 9, 15))
+    assert [item["period"] for item in first["items"]] == ["第1周"]
+    assert ledger.roll(first, date(2026, 9, 20)) is first
+    second = ledger.roll(first, date(2026, 9, 21))
+    assert [item["period"] for item in second["items"]] == ["第1周", "第2周"]
+    second["items"][1]["targets"][0]["status"] = ledger.DONE
+    assert second["templates"][0]["targets"][0]["status"] == ledger.MISSING
+
+
+def test_urging_merges_by_person_and_leaves_out_uncertain_ones():
+    report = make_item("report", title="学院月报", period="12月", deadline="2026-12-29", targets=[
+        ledger.new_target("甲一", "一系", deadline="2026-12-27"),
+        ledger.new_target("乙二", "二系", status=ledger.CHECK, note="附件打不开")])
+    people = ledger.urge_list(make_document(make_item(), report))
+    assert [person["name"] for person in people] == ["甲一", "乙二"]
+    assert [entry["title"] for entry in people[0]["missing"]] == ["学院月报（12月）", "信息登记表"]
+    text = ledger.urge_text(people[0], date(2026, 12, 28))
+    assert "1. 学院月报（12月），截止日是12月27日" in text and "2. 信息登记表，请在12月28日前发给我" in text
+    assert "学院月报" not in ledger.urge_text(people[1], date(2026, 12, 28))
+
+
+def test_old_checks_are_marked_stale():
+    moment = datetime.now(ledger.BEIJING)
+    assert ledger.is_stale(make_item(), moment)
+    assert ledger.is_stale(make_item(checked_at=stamp(hours=30)), moment)
+    assert not ledger.is_stale(make_item(checked_at=stamp(hours=3)), moment)
+
+
+class FakeGitHub:
+    def __init__(self, document=None, private=True):
+        self.content, self.private, self.puts, self.conflicts = document, private, 0, 0
+
+    def _reply(self, status, body):
+        return type("Reply", (), {"status_code": status, "json": lambda _self: body})()
+
+    @property
+    def sha(self):
+        return f"{self.puts + 1:040x}"
+
+    def get(self, url, **_options):
+        if not url.endswith(ledger.REPO_PATH):
+            return self._reply(200, {"private": self.private, "full_name": cloud.PRIVATE_REPO})
+        if self.content is None:
+            return self._reply(404, {})
+        data = base64.b64encode(ledger.serialize(self.content).encode()).decode()
+        return self._reply(200, {"encoding": "base64", "sha": self.sha, "content": data})
+
+    def put(self, _url, json=None, **_options):
+        if self.conflicts:
+            self.conflicts -= 1
+            return self._reply(409, {})
+        assert json.get("sha") == (self.sha if self.content else None)
+        self.content = globals()["json"].loads(base64.b64decode(json["content"]))
+        self.puts += 1
+        return self._reply(201, {"content": {"sha": self.sha}})
+
+
+OPTIONS = {"environ": {"GITHUB_BACKUP_TOKEN": "test"}}
+
+
+def test_sync_saves_reads_back_and_retries_one_conflict():
+    remote = FakeGitHub()
+    document = make_document()
+    assert cloud.save_document(document, None, session=remote, **OPTIONS)["ok"]
+    remote.conflicts = 1
+    result = cloud.change(lambda current: ledger.apply_check(current, check()), session=remote, **OPTIONS)
+    assert result["ok"] and remote.puts == 2 and remote.content["revision"] == document["revision"] + 1
+
+
+def test_sync_refuses_a_public_repo_and_a_stale_version():
+    assert not cloud.load_document(session=FakeGitHub(make_document(), private=False), **OPTIONS)["ok"]
+    result = cloud.save_document(make_document(), "f" * 40, session=FakeGitHub(make_document()), **OPTIONS)
+    assert result["conflict"]
+
+
+def test_command_line_applies_several_items_as_one_change(monkeypatch, tmp_path, capsys):
+    remote = FakeGitHub(make_document(make_item(), make_item("other")))
+    original = cloud.change
+    monkeypatch.setattr(command.cloud, "change", lambda operation, secrets=None: original(operation, session=remote, **OPTIONS))
+    base = remote.content["revision"]
+    source = tmp_path / "result.json"
+    source.write_text(json.dumps([check(updates=[{"name": "甲一", "status": ledger.DONE, "source": "钉钉"}]), check("other")]), encoding="utf-8")
+    assert command.main(["apply", str(source)]) == 0
+    assert json.loads(capsys.readouterr().out)["items"][0]["missing"] == {"二系": ["乙二"]}
+    assert remote.puts == 1 and remote.content["revision"] == base + 1
+    before = deepcopy(remote.content)
+    source.write_text(json.dumps(check(updates=[{"name": "没有的人", "status": ledger.DONE, "source": "钉钉"}])), encoding="utf-8")
+    assert command.main(["apply", str(source)]) == 1 and remote.content == before

@@ -39,13 +39,13 @@ For the full toolbox, use `首次安装.bat`, then `启动YaoYao工具箱.bat`. 
 
 ## What is in the repository?
 
-The catalog has 38 entries (Administration 10, Teaching 0, Personal 17, Archived 11). Twenty-seven entries are in current sections, including read-only guides and showcases.
+The catalog has 39 entries (Administration 11, Teaching 0, Personal 17, Archived 11). Twenty-eight entries are in current sections, including read-only guides and showcases.
 
 The Warm Editorial interface unifies the homepage and tool pages with a paper palette, searchable grouped navigation, breadcrumbs, and consistent password cards.
 
 | Area | Examples | Boundary |
 | --- | --- | --- |
-| Administration | Notices, timetables, M14 todos, budgets, file distribution, M38 DingTalk Matter Radar | M38 can transfer a tracked matter to M14 on demand. M20 shares distribution rules with the Ding2026 desktop program. |
+| Administration | Notices, timetables, M14 todos, budgets, file distribution, M38 DingTalk Matter Radar, M40 Workbench | M38 can transfer a tracked matter to M14 on demand. M40 combines collection progress, reminder drafts and M14 todos. M20 shares distribution rules with the Ding2026 desktop program. |
 | Teaching | No current entries | The former assessment workbench and its guide are in Archived. |
 | Personal | Notes, concept fables, M37 Mac tracking, M39 PUBG Vault | M37 compares recorded quotes and upgrades. M39 tracks expiring G-Coin, gameplay notes, and weapon inventory. |
 | Archived | Recorder, mail workbench, grading workflows, and M35 market review | Retained for history; not recommended entry points. |

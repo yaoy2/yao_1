@@ -5,6 +5,10 @@
 
 This English change log mirrors the project history maintained in `CHANGELOG_ZH-CN.md`. It keeps the same dated structure and preserves the operational notes that matter for later troubleshooting: what changed, why it changed, what failed or detoured, and how the work was verified.
 
+## 2026-12-27
+
+- **M40 Workbench**: one page for collection progress, missing submissions, reminder drafts merged by person, and M14 todos. A scheduled local Codex check writes progress to the private repository. It records names, departments, status, time and source, never the submitted material. The page warns when a check is over a day old or a channel was not fully searched. It is read-only and sends nothing. See the [guide](docs/guides/m40_workbench.md).
+
 ## 2026-12-23
 
 - **Weekly work album update**: every Sunday the Mac identifies new work photos and videos locally and adds them to the "工作" (Work) album in Photos. It only adds items, never deletes or moves them, and has no network access. Items you remove are not added back, and uncertain ones are only counted. A run missed while the Mac is off waits until the next week. See the [guide](integrations/work_album/README.md) (Chinese).
