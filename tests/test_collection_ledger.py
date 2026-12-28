@@ -97,6 +97,32 @@ def test_urging_merges_by_person_and_leaves_out_uncertain_ones():
     assert "学院月报" not in ledger.urge_text(people[1], date(2026, 12, 28))
 
 
+def test_tracking_dates_stay_in_collections_without_becoming_deadlines_or_reminders():
+    track = make_item("reference", how=ledger.TRACK_ONLY, title="会议材料", deadline="2026-12-22")
+    regular = make_item("regular", deadline="2026-12-28")
+    document = make_document(track, regular)
+    assert [i["id"] for i in ledger.open_items(document)] == ["reference", "regular"]
+    assert ledger.due_items(document, date(2026, 12, 27)) == []
+    assert [i["id"] for i in ledger.due_items(document, date(2026, 12, 28))] == ["regular"]
+    people = ledger.urge_list(document)
+    assert len(people) == 2
+    for person in people:
+        assert [row["title"] for row in person["missing"]] == ["信息登记表"]
+
+
+def test_tracking_only_still_accepts_receipts_and_stops_when_complete():
+    document = make_document(make_item(how=ledger.TRACK_ONLY))
+    assert not ledger.urge_list(document)
+    partial = ledger.apply_check(document, check(updates=[
+        {"name": "甲一", "status": ledger.DONE, "source": "邮箱"}]))
+    assert ledger.progress(ledger.open_items(partial)[0]) == (1, 2)
+    assert not ledger.urge_list(partial)
+    done = ledger.apply_check(partial, check(updates=[
+        {"name": "乙二", "status": ledger.DONE, "source": "钉钉"}]))
+    assert not ledger.open_items(done)
+    assert ledger.tracking_only(ledger.validate_document(json.loads(ledger.serialize(done)))["items"][0])
+
+
 def test_old_checks_are_marked_stale():
     moment = datetime.now(ledger.BEIJING)
     assert ledger.is_stale(make_item(), moment)

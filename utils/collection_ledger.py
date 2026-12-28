@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 import json
 import re
 
-LEDGER_VERSION = 1
+LEDGER_VERSION = 2
 SCHEMA_VERSION = 1
 REPO_PATH = "data/collection_ledger.json"
 MAX_DOCUMENT_BYTES = 900_000
@@ -17,6 +17,8 @@ CYCLES = {"weekly": "每周", "monthly": "每月", "once": "临时"}
 CHANNELS = ("钉钉", "邮箱", "本地")
 STATES = ("open", "done", "closed")
 STALE_HOURS = 26
+# 沿用已有的交件方式字段，兼容仍在读取第一版台账的客户端。
+TRACK_ONLY = "仅跟踪，不催办"
 
 _ITEM_KEYS = {"id", "title", "cycle", "period", "start", "deadline", "channels", "how", "rules",
               "state", "checked_at", "check_note", "targets"}
@@ -214,6 +216,11 @@ def deadline_of(item, target):
     return date.fromisoformat(target["deadline"] or item["deadline"])
 
 
+def tracking_only(item):
+    """只有会议日或对外报送日时，日期用于核对进度，不作为内部交件期限。"""
+    return item["how"] == TRACK_ONLY
+
+
 def next_deadline(item):
     """还有人没交时，取其中最早的截止日。"""
     days = [deadline_of(item, target) for target in item["targets"] if target["status"] in (MISSING, CHECK)]
@@ -222,6 +229,10 @@ def next_deadline(item):
 
 def open_items(document):
     return sorted((item for item in document["items"] if item["state"] == "open"), key=lambda item: (next_deadline(item), item["id"]))
+
+
+def due_items(document, through):
+    return [item for item in open_items(document) if not tracking_only(item) and next_deadline(item) <= through]
 
 
 def by_status(item, *statuses):
@@ -257,6 +268,8 @@ def urge_list(document):
     """按人合并所缺材料。只列暂未查到的，待核的先由本人判断。"""
     people = {}
     for item in open_items(document):
+        if tracking_only(item):
+            continue
         for target in by_status(item, MISSING):
             person = people.setdefault(target["name"], {"name": target["name"], "unit": target["unit"], "missing": []})
             person["missing"].append({"title": full_title(item), "part": target["part"],

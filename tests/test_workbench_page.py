@@ -49,6 +49,16 @@ def test_stale_check_is_called_out_before_urging(monkeypatch):
     assert any("催之前请先核对" in warning.value for warning in app.warning)
 
 
+def test_external_reference_date_is_visible_without_due_badge_or_urge(monkeypatch):
+    today = datetime.now(ledger.BEIJING).date()
+    item = make_item(how=ledger.TRACK_ONLY, deadline=today.isoformat(), checked_at=stamp(minutes=5))
+    app = open_page(monkeypatch, make_document(item))
+    assert [metric.value for metric in app.metric][:2] == ["0", "0"]
+    body = html(app)
+    assert "甲一" in body and "核对进度，不催办" in body
+    assert "今天截止" not in body and not app.code
+
+
 def test_unreadable_ledger_never_looks_like_everything_arrived(monkeypatch):
     app = open_page(monkeypatch, None, ledger_ok=False)
     assert any("台账没读到" in warning.value for warning in app.warning)

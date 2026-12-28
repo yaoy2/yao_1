@@ -19,7 +19,7 @@ from utils.auth_gate import auth_gate_card
 if getattr(ui_theme, "UI_THEME_VERSION", 0) < 9:
     ui_theme = importlib.reload(ui_theme)
 render_home_link = ui_theme.render_home_link
-if getattr(ledger, "LEDGER_VERSION", 0) < 1:
+if getattr(ledger, "LEDGER_VERSION", 0) < 2:
     ledger = importlib.reload(ledger)
 if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 1:
     cloud = importlib.reload(cloud)
@@ -126,13 +126,16 @@ def checked_text(item, moment):
 
 def item_html(item, today, moment):
     done, total = ledger.progress(item)
+    day = ledger.next_deadline(item)
+    when = (f'<span class="wb-badge">{day.month}月{day.day}日 · 核对进度，不催办</span>'
+            if ledger.tracking_only(item) else day_badge(day, today))
     missing, unsure = ledger.by_status(item, ledger.MISSING), ledger.by_status(item, ledger.CHECK)
     share = round(done * 100 / total) if total else 100
     body = f'<div class="wb-muted">暂未查到 {len(missing)}</div>{names_html(missing)}' if missing else ""
     if unsure:
         body += f'<div class="wb-muted">待核 {len(unsure)}</div>{names_html(unsure)}'
     return (f'<div class="wb-card"><div class="wb-head"><span class="wb-title">{escape(ledger.full_title(item))}</span>'
-            f'<span class="wb-badge">{ledger.CYCLES[item["cycle"]]}</span>{day_badge(ledger.next_deadline(item), today)}'
+            f'<span class="wb-badge">{ledger.CYCLES[item["cycle"]]}</span>{when}'
             f'<span class="wb-count">{done} / {total}</span></div>'
             f'<div class="wb-bar"><span style="width:{share}%"></span></div>{body}{checked_text(item, moment)}</div>')
 
@@ -152,7 +155,7 @@ def due_soon(todos, today):
 
 def render_today(document, todos, today, moment):
     items = ledger.open_items(document)
-    urgent = [item for item in items if ledger.next_deadline(item) <= today + timedelta(days=1)]
+    urgent = ledger.due_items(document, today + timedelta(days=1))
     people = ledger.urge_list(document)
     unsure = [(item, target) for item in items for target in ledger.by_status(item, ledger.CHECK)]
     soon = due_soon(todos, today)
@@ -201,7 +204,8 @@ def render_urge(document, today, moment):
     if not people:
         st.success("没有要催的人。")
         return
-    if any(ledger.is_stale(item, moment) or item["check_note"] for item in ledger.open_items(document)):
+    if any(ledger.is_stale(item, moment) or item["check_note"] for item in ledger.open_items(document)
+           if not ledger.tracking_only(item)):
         st.warning("有收件项没有查全或超过一天没更新，催之前请先核对。")
     st.caption(f"{len(people)} 人，同一个人缺的几样合在一起。点右上角可复制文字，目前不会自动发送。")
     for person in people:
