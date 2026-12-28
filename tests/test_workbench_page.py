@@ -73,6 +73,19 @@ def test_unreadable_ledger_never_looks_like_everything_arrived(monkeypatch):
     assert "<table" not in html(app) and not app.success and not app.info
 
 
+def test_weekly_recheck_is_visible_once_and_new_week_does_not_trigger_reminders(monkeypatch):
+    today = datetime.now(ledger.BEIJING).date()
+    last = make_item("last", cycle="weekly", deadline=(today - timedelta(days=3)).isoformat(),
+                     title="上周例会", checked_at=stamp(minutes=5), targets=[
+                         ledger.new_target("甲一", "一系", status=ledger.DONE, source="邮箱")])
+    upcoming = make_item("next", cycle="weekly", title="下次例会", deadline=(today + timedelta(days=4)).isoformat())
+    app = open_page(monkeypatch, make_document(last, upcoming))
+    assert "在收 0 项" in summary(app) and "周材料复核 1 项" in summary(app)
+    assert "催办 0 人" in summary(app) and not app.code
+    assert html(app).count("上周例会") == 1 and "下次例会" not in html(app)
+    assert "已交 1 / 1" in html(app) and "未查到" not in html(app)
+
+
 def test_overdue_and_finished_collections_are_told_apart(monkeypatch):
     today = datetime.now(ledger.BEIJING).date()
     late = make_item("late", title="过期材料", deadline=(today - timedelta(days=2)).isoformat(), checked_at=stamp(minutes=5))

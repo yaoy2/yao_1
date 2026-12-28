@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 import json
 import re
 
-LEDGER_VERSION = 3
+LEDGER_VERSION = 4
 SCHEMA_VERSION = 1
 REPO_PATH = "data/collection_ledger.json"
 MAX_DOCUMENT_BYTES = 900_000
@@ -15,6 +15,7 @@ DONE, MISSING, CHECK, EXEMPT = "已交", "暂未查到", "待核", "免交"
 STATUSES = (DONE, MISSING, CHECK, EXEMPT)
 CYCLES = {"weekly": "每周", "monthly": "每月", "once": "临时"}
 CHANNELS = ("钉钉", "邮箱", "本地")
+CONFIRMED = "用户确认"
 STATES = ("open", "done", "closed")
 STALE_HOURS = 26
 # 沿用已有的交件方式字段，兼容仍在读取第一版台账的客户端。
@@ -222,7 +223,9 @@ def apply_check(document, result):
             _require(update.get("correct") is True and str(update.get("note", "")).strip(),
                      "已交或免交的不能直接退回，更正时要写明原因。")
         if update["status"] == DONE:
-            _require(update.get("source") in CHANNELS, "标为已交时要写明来源。")
+            _require(update.get("source") in (*CHANNELS, CONFIRMED), "标为已交时要写明来源。")
+            if update["source"] == CONFIRMED:
+                _require(str(update.get("note", "")).strip(), "按用户确认登记时要说明依据。")
         if update["status"] == CHECK:
             _require(str(update.get("note", "")).strip(), "标为待核时要写明原因。")
         row.update(status=update["status"], at=update.get("at", ""), source=update.get("source", ""),
@@ -269,12 +272,45 @@ def next_deadline(item):
     return min(days) if days else date.fromisoformat(item["deadline"])
 
 
-def open_items(document):
-    return sorted((item for item in document["items"] if item["state"] == "open"), key=lambda item: (next_deadline(item), item["id"]))
+def weekly_cutoff(item):
+    """周材料的开始日期用于搜索邮件，到了收件时点才切换核对周次。"""
+    clock = re.search(r"(?<!\d)([01]?\d|2[0-3])[:：]([0-5]\d)(?!\d)", item.get("due", ""))
+    hour, minute = map(int, clock.groups()) if clock else (0, 0)
+    return datetime.fromisoformat(item["deadline"]).replace(hour=hour, minute=minute, tzinfo=BEIJING)
 
 
-def due_items(document, through):
-    return [item for item in open_items(document) if not tracking_only(item) and next_deadline(item) <= through]
+def open_items(document, moment=None):
+    moment = moment or datetime.now(BEIJING)
+    rows = (item for item in document["items"] if item["state"] == "open"
+            and (item["cycle"] != "weekly" or weekly_cutoff(item) <= moment))
+    return sorted(rows, key=lambda item: (next_deadline(item), item["id"]))
+
+
+def weekly_rechecks(document, moment=None):
+    """最近到期的一周即使收齐也核对补交和修订，不计入缺交或催办。"""
+    moment = moment or datetime.now(BEIJING)
+    latest = {}
+    for item in document["items"]:
+        if item["cycle"] != "weekly":
+            continue
+        cutoff = weekly_cutoff(item)
+        if not cutoff <= moment < cutoff + timedelta(days=7):
+            continue
+        series = item["id"].removesuffix("-" + item["start"])
+        if series == item["id"]:
+            series = item["title"]
+        if series not in latest or weekly_cutoff(latest[series]) < cutoff:
+            latest[series] = item
+    return [item for item in latest.values() if item["state"] == "done"]
+
+
+def review_items(document, moment=None):
+    moment = moment or datetime.now(BEIJING)
+    return open_items(document, moment) + weekly_rechecks(document, moment)
+
+
+def due_items(document, through, moment=None):
+    return [item for item in open_items(document, moment) if not tracking_only(item) and next_deadline(item) <= through]
 
 
 def by_status(item, *statuses):
@@ -314,10 +350,10 @@ def is_stale(item, moment):
     return not item["checked_at"] or moment - datetime.fromisoformat(item["checked_at"]) > timedelta(hours=STALE_HOURS)
 
 
-def urge_list(document):
+def urge_list(document, moment=None):
     """按人合并所缺材料。只列暂未查到的，待核的先由本人判断。"""
     people = {}
-    for item in open_items(document):
+    for item in open_items(document, moment):
         if tracking_only(item):
             continue
         for target in by_status(item, MISSING):

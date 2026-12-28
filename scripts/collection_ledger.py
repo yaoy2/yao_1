@@ -1,6 +1,6 @@
 """M40 收件台账命令行，供本机 Codex 查收任务读写进度。不发送消息，不读写材料文件。
 
-  python scripts/collection_ledger.py show              开出到期的新一期，输出还没收齐的收件项
+  python scripts/collection_ledger.py show              输出本次待查项和最近到期的周材料复核项
   python scripts/collection_ledger.py show --all        同时输出已收齐和已结束的
   python scripts/collection_ledger.py apply 结果.json    写入一次查收结果，文件名用 - 时从标准输入读取
   python scripts/collection_ledger.py edit 修改.json     修改材料名、收件时间、通知出处等说明，不改交件状态
@@ -20,11 +20,11 @@ from utils.todo_chat import local_secrets
 
 
 def show(everything=False):
-    today = datetime.now(ledger.BEIJING).date()
-    result = cloud.change(lambda document: ledger.roll(document, today), secrets=local_secrets())
+    moment = datetime.now(ledger.BEIJING)
+    result = cloud.change(lambda document: ledger.roll(document, moment.date()), secrets=local_secrets())
     if not result["ok"]:
         return result, 1
-    items = result["document"]["items"] if everything else ledger.open_items(result["document"])
+    items = result["document"]["items"] if everything else ledger.review_items(result["document"], moment)
     return {"ok": True, "updated_at": result["document"]["updated_at"], "items": items}, 0
 
 

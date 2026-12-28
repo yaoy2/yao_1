@@ -49,6 +49,49 @@ def test_a_failed_search_cannot_take_back_a_received_form():
         ledger.apply_check(document, check(updates=[{"name": "甲一", "status": ledger.MISSING}]))
 
 
+def test_user_confirmation_is_not_a_file_receipt_and_can_be_supplemented():
+    confirmed = {"name": "甲一", "status": ledger.DONE, "source": ledger.CONFIRMED}
+    with pytest.raises(ValueError, match="说明依据"):
+        ledger.apply_check(make_document(), check(updates=[confirmed]))
+    document = ledger.apply_check(make_document(), check(updates=[{**confirmed, "note": "已确认，待收原件"}]))
+    assert ledger.progress(document["items"][0]) == (1, 2)
+    assert document["items"][0]["targets"][0]["at"] == ""
+    assert [p["name"] for p in ledger.urge_list(document)] == ["乙二"]
+    updated = ledger.apply_check(document, check(updates=[{**confirmed, "source": "邮箱", "at": stamp(minutes=2)}]))
+    assert ledger.progress(updated["items"][0]) == (1, 2)
+    assert updated["items"][0]["targets"][0]["source"] == "邮箱"
+
+
+def test_weekly_cutover_hides_the_new_week_until_its_exact_beijing_deadline():
+    previous = make_item("weekly-2026-12-21", cycle="weekly", start="2026-12-21", deadline="2026-12-25",
+                         period="上期", due="16:00前", targets=[
+                             ledger.new_target("甲一", "一系", status=ledger.DONE, source="邮箱")])
+    upcoming = make_item("weekly-2026-12-28", cycle="weekly", start="2026-12-28", deadline="2027-01-01",
+                         period="本期", due="16：00前")
+    document = make_document(previous, upcoming)
+    initial = deepcopy(document)
+    cutoff = datetime.fromisoformat("2027-01-01T08:00:00+00:00")
+    for moment in (cutoff - timedelta(days=4), cutoff - timedelta(seconds=1)):
+        assert [i["period"] for i in ledger.review_items(document, moment)] == ["上期"]
+        assert not ledger.open_items(document, moment)
+        assert not ledger.due_items(document, date(2027, 1, 2), moment)
+        assert not ledger.urge_list(document, moment)
+    assert [i["period"] for i in ledger.review_items(document, cutoff)] == ["本期"]
+    assert not ledger.weekly_rechecks(document, cutoff)
+    assert len(ledger.urge_list(document, cutoff)) == 2
+    assert document == initial
+
+
+def test_unresolved_weeks_remain_open_and_old_completed_weeks_stop_reappearing():
+    past = make_item("prior", cycle="weekly", deadline="2026-12-18")
+    current = make_item("new", cycle="weekly", deadline="2026-12-25", targets=[
+        ledger.new_target("甲一", "一系", status=ledger.DONE, source="邮箱")])
+    document = make_document(past, current, make_item("monthly", cycle="monthly", deadline="2027-01-04"))
+    today = datetime(2026, 12, 28, tzinfo=ledger.BEIJING)
+    assert [i["id"] for i in ledger.review_items(document, today)] == ["prior", "monthly", "new"]
+    assert [i["id"] for i in ledger.review_items(document, today + timedelta(days=7))] == ["prior", "monthly"]
+
+
 @pytest.mark.parametrize("update, message", [
     ({"name": "丙三", "status": ledger.DONE, "source": "钉钉"}, "没有这个人"),
     ({"name": "甲一", "status": ledger.DONE}, "写明来源"),

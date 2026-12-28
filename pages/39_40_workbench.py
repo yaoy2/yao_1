@@ -19,7 +19,7 @@ from utils.auth_gate import auth_gate_card
 if getattr(ui_theme, "UI_THEME_VERSION", 0) < 9:
     ui_theme = importlib.reload(ui_theme)
 render_home_link = ui_theme.render_home_link
-if getattr(ledger, "LEDGER_VERSION", 0) < 3:
+if getattr(ledger, "LEDGER_VERSION", 0) < 4:
     ledger = importlib.reload(ledger)
 if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 1:
     cloud = importlib.reload(cloud)
@@ -204,26 +204,31 @@ def todo_html(todo, today):
             f'<span class="wb-count">{when} {clock}</span></div></div>')
 
 
-def summary_text(document, todos, today):
-    items = [item for item in ledger.open_items(document) if not ledger.tracking_only(item)]
+def summary_text(document, todos, today, moment=None):
+    active = ledger.open_items(document, moment)
+    items = [item for item in active if not ledger.tracking_only(item)]
     late = sum(ledger.next_deadline(item) < today for item in items)
-    soon = len(ledger.due_items(document, today + timedelta(days=1))) - late
-    unsure = sum(len(ledger.by_status(item, ledger.CHECK)) for item in ledger.open_items(document))
+    soon = len(ledger.due_items(document, today + timedelta(days=1), moment)) - late
+    unsure = sum(len(ledger.by_status(item, ledger.CHECK)) for item in active)
     due = sum(bool(todo["due_date"]) and date.fromisoformat(todo["due_date"]) <= today + timedelta(days=1) for todo in todos)
-    return (f"在收 {len(ledger.open_items(document))} 项 · 已过期 {late} 项 · 今明截止 {soon} 项 · "
-            f"待你核对 {unsure} 条 · 催办 {len(ledger.urge_list(document))} 人 · 明天前到期的待办 {due} 条")
+    rechecks = ledger.weekly_rechecks(document, moment)
+    extra = f" · 周材料复核 {len(rechecks)} 项" if rechecks else ""
+    return (f"在收 {len(active)} 项{extra} · 已过期 {late} 项 · 今明截止 {soon} 项 · "
+            f"待你核对 {unsure} 条 · 催办 {len(ledger.urge_list(document, moment))} 人 · 明天前到期的待办 {due} 条")
 
 
 def render_items(document, todos, today, moment):
-    st.caption(summary_text(document, todos, today))
-    items = ledger.open_items(document)
-    if items:
+    st.caption(summary_text(document, todos, today, moment))
+    items = ledger.open_items(document, moment)
+    rechecks = ledger.weekly_rechecks(document, moment)
+    if items or rechecks:
         st.html(table_html((("", [item for item in items if not ledger.tracking_only(item)]),
+                            ("最近一期周材料已收齐，复核补交和修订", rechecks),
                             ("仅跟踪，不催办。日期只作核对参考", [item for item in items if ledger.tracking_only(item)])),
                            today, moment))
     else:
         st.info("没有正在收的材料。")
-    finished = sorted((item for item in document["items"] if item["state"] != "open"),
+    finished = sorted((item for item in document["items"] if item["state"] != "open" and item not in rechecks),
                       key=lambda item: item["deadline"], reverse=True)
     if finished:
         with st.expander(f"已收齐或已结束 {len(finished)}"):
@@ -231,11 +236,11 @@ def render_items(document, todos, today, moment):
 
 
 def render_urge(document, today, moment):
-    people = ledger.urge_list(document)
+    people = ledger.urge_list(document, moment)
     if not people:
         st.success("没有要催的人。")
         return
-    if any(ledger.is_stale(item, moment) or item["check_note"] for item in ledger.open_items(document)
+    if any(ledger.is_stale(item, moment) or item["check_note"] for item in ledger.open_items(document, moment)
            if not ledger.tracking_only(item)):
         st.warning("有收件项没有查全或超过一天没更新，催之前请先核对。")
     st.caption(f"{len(people)} 人，同一个人缺的几样合在一起。点右上角可复制文字，目前不会自动发送。")
