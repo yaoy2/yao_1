@@ -7,7 +7,7 @@ import streamlit as st
 
 from utils import project_overview, ui_theme
 
-if getattr(ui_theme, "UI_THEME_VERSION", 0) < 8:
+if getattr(ui_theme, "UI_THEME_VERSION", 0) < 9:
     ui_theme = importlib.reload(ui_theme)
 if getattr(project_overview, "PROJECT_OVERVIEW_VERSION", 0) < 6:
     project_overview = importlib.reload(project_overview)

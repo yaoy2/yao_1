@@ -10,11 +10,11 @@ import streamlit as st
 from streamlit.runtime.scriptrunner import get_script_run_ctx
 
 from utils.styles import load_theme_css
-from utils.tool_catalog import PINNED_CODES, matching_tools, tool_order
+from utils.tool_catalog import matching_tools, tool_order
 from utils.version import version_badge_text
 
 
-UI_THEME_VERSION = 8
+UI_THEME_VERSION = 9
 ARCHIVE_PAGE = "pages/archived_modules.py"
 _OVERVIEW = {"section": "导航", "code": "索引", "title": "项目总览", "page": "pages/project_overview.py"}
 _BRAND = '<div class="custom-nav-title"><span class="custom-nav-brand-mark">Y</span>YaoYao 工具箱</div>'
@@ -48,7 +48,7 @@ def _parse_homepage_tools(hello_path, modified_ns, size):
 
 
 def _get_sidebar_tools(tools):
-    return sorted(tools, key=lambda tool: (tool.get("code") not in PINNED_CODES, tool_order(tool)))
+    return sorted(tools, key=lambda tool: (not tool.get("pinned"), tool_order(tool)))
 
 
 @lru_cache(maxsize=128)
@@ -127,7 +127,7 @@ def _sidebar_groups(tools):
     for tool in tools:
         if tool.get("blocked"):
             groups["已归档"].append(tool)
-        elif tool.get("code") in PINNED_CODES:
+        elif tool.get("pinned"):
             groups["置顶常用"].append(tool)
         elif tool.get("section") in ("行政", "教学"):
             groups[tool["section"]].append(tool)

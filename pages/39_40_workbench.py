@@ -16,7 +16,7 @@ from utils import collection_ledger_sync as cloud
 from utils.auth_gate import auth_gate_card
 
 # Cloud can rerun an updated page while its worker still holds the previous modules.
-if getattr(ui_theme, "UI_THEME_VERSION", 0) < 8:
+if getattr(ui_theme, "UI_THEME_VERSION", 0) < 9:
     ui_theme = importlib.reload(ui_theme)
 render_home_link = ui_theme.render_home_link
 if getattr(ledger, "LEDGER_VERSION", 0) < 1:

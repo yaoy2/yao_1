@@ -2,7 +2,6 @@
 
 SECTION_LABELS = {"行政": "行政", "教学": "教学", "个人": "个人", "archived": "已归档"}
 STATUS_LABELS = {"current": "当前入口", "paused": "已暂停", "archived": "已归档"}
-PINNED_CODES = ("M40", "M14", "M08")
 
 
 def project_status(tool: dict) -> str:

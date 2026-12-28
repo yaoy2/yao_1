@@ -5,9 +5,9 @@ from urllib.parse import quote
 import streamlit as st
 
 from utils import home_theme, ui_theme
-from utils.tool_catalog import PINNED_CODES, SECTION_LABELS, filter_projects, project_status, tool_order
+from utils.tool_catalog import SECTION_LABELS, filter_projects, project_status, tool_order
 
-if getattr(ui_theme, "UI_THEME_VERSION", 0) < 8:
+if getattr(ui_theme, "UI_THEME_VERSION", 0) < 9:
     ui_theme = importlib.reload(ui_theme)
 # Refresh legacy Cloud imports so stylesheet changes become visible immediately.
 if getattr(home_theme, "HOME_THEME_VERSION", 0) < 5:
@@ -23,6 +23,7 @@ TOOLS = [
         "created": "2026_12_27",
         "page": "pages/39_40_workbench.py",
         "code": "M40",
+        "pinned": True,
         "icon": "🗂️",
         "accent": "green",
         "locked": True,
@@ -310,6 +311,7 @@ TOOLS = [
         "created": "2026_06_29",
         "page": "pages/14_todos.py",
         "code": "M14",
+        "pinned": True,
         "accent": "green",
         "locked": True,
         "section": "行政",
@@ -365,6 +367,7 @@ TOOLS = [
         "created": "2026_05_16",
         "page": "pages/05_8_budget.py",
         "code": "M08",
+        "pinned": True,
         "accent": "magenta",
         "locked": True,
         "section": "行政",
@@ -521,14 +524,13 @@ def build_nav_html(current_section, groups):
     )
 
 
-def build_quick_links(by_code):
+def build_quick_links(tools):
     links = []
-    for code in PINNED_CODES:
-        tool = by_code.get(code)
-        if tool and project_status(tool) == "current":
+    for tool in sorted(tools, key=tool_order):
+        if tool.get("pinned") and project_status(tool) == "current":
             links.append(
                 f'<a href="{escape(ui_theme.tool_page_href(tool))}" target="_self">'
-                f'<span class="quick-code">{code}</span>{escape(tool["title"])}'
+                f'<span class="quick-code">{escape(tool["code"])}</span>{escape(tool["title"])}'
                 f'{build_tool_status_icon_html(tool)}</a>'
             )
     return f'<nav class="quick-links" aria-label="置顶常用">{"".join(links)}</nav>'
@@ -596,7 +598,7 @@ def render_home():
           <div class="eyebrow">Yao · Campus · AI Operations</div>
           <h1>学院行政智能中枢</h1>
           <p class="lead-playful">Don't worry. Be happy.</p>
-          {build_quick_links(by_code)}
+          {build_quick_links(TOOLS)}
         </section>
         """,
         unsafe_allow_html=True,
