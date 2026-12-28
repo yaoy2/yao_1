@@ -51,8 +51,8 @@ def test_home_search_matches_across_sections_and_clears_back_to_selection(monkey
 def test_home_links_preserve_app_prefix_and_cover_each_tool_once_in_navigation():
     app = AppTest.from_file(hello.__file__).run()
     page = home_html(app)
-    assert [item.text for item in page.select(".quick-code")] == ["M15", "M14", "M08", "M06"]
-    assert len(page.select(".quick-links .tool-lock")) == 2
+    assert [item.text for item in page.select(".quick-code")] == ["M40", "M14", "M08"]
+    assert len(page.select(".quick-links .tool-lock")) == 3
     links = [item["href"] for item in page.select(".nav-flyout a")]
     assert len(set(links)) == len(links) == len(hello.TOOLS)
     prefix = "https://example.test/~/+/"
