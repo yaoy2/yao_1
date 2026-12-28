@@ -57,6 +57,25 @@ def test_stale_check_is_called_out_before_urging(monkeypatch):
     assert any("催之前请先核对" in warning.value for warning in app.warning)
 
 
+def test_breakdown_is_visible_before_details_and_does_not_count_exemptions_twice(monkeypatch):
+    item = make_item(targets=[
+        ledger.new_target("甲一", "一系", "纪要", status=ledger.DONE, source="邮箱"),
+        ledger.new_target("甲一", "一系", "签到表", status=ledger.EXEMPT),
+        ledger.new_target("乙二", "二系", "纪要", status=ledger.DONE, source="邮箱"),
+        ledger.new_target("乙二", "二系", "签到表", status=ledger.DONE, source="邮箱")])
+    body = html(open_page(monkeypatch, make_document(item))).split("<details>")[0]
+    assert "已交 3 / 3" in body and "纪要 2/2" in body and "签到表 1/1（免交 1）" in body
+
+
+def test_split_dates_and_manual_confirmation_have_distinct_counts(monkeypatch):
+    item = make_item(deadline="2026-12-28", targets=[
+        ledger.new_target("甲一", "一系", status=ledger.DONE, source=ledger.CONFIRMED, note="用户已确认"),
+        ledger.new_target("乙二", "二系", deadline="2026-12-29")])
+    body = html(open_page(monkeypatch, make_document(item))).split("<details>")[0]
+    assert "12月28日 1/1" in body and "12月29日 0/1" in body
+    assert "含用户确认 1" in body and "暂未查到 1" in body
+
+
 def test_external_reference_date_is_visible_without_due_badge_or_urge(monkeypatch):
     today = datetime.now(ledger.BEIJING).date()
     item = make_item(how=ledger.TRACK_ONLY, deadline=today.isoformat(), checked_at=stamp(minutes=5))

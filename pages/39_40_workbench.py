@@ -156,6 +156,29 @@ def person_line(target):
     return f'<div><b>{escape(target["name"])}</b>　{escape(" · ".join(filter(None, facts)))}</div>'
 
 
+def breakdown_html(item):
+    """多份材料按份数拆开，同一材料分批收时按交件日拆开。"""
+    rows = item["targets"]
+    parts = {row["part"] for row in rows}
+    groups = {}
+    if len(parts) > 1:
+        for row in rows:
+            groups.setdefault(row["part"] or "其他", []).append(row)
+    elif len(ledger.schedule(item)) > 1:
+        for row in sorted(rows, key=lambda r: ledger.deadline_of(item, r)):
+            day = ledger.deadline_of(item, row)
+            groups.setdefault(ledger.day_text(day), []).append(row)
+    counts = []
+    for label, targets in groups.items():
+        done, due = ledger.progress({"targets": targets})
+        spare = len(targets) - due
+        counts.append(f"{label} {done}/{due}" + (f"（免交 {spare}）" if spare else ""))
+    confirmed = [row for row in rows if row["status"] == ledger.DONE and row["source"] == ledger.CONFIRMED]
+    if confirmed:
+        counts.append(f"含用户确认 {len(confirmed)}")
+    return f'<div class="wb-muted">{escape(" · ".join(counts))}</div>' if counts else ""
+
+
 def progress_html(item, moment):
     """收缴情况：先看收了几份、差谁、谁待核，逐人记录收在明细里。"""
     done, total = ledger.progress(item)
@@ -163,7 +186,8 @@ def progress_html(item, moment):
     share = round(done * 100 / total) if total else 100
     text = (f'<div class="wb-got"><span class="wb-num">已交 {done} / {total}</span>{muted(f"免交 {exempt}" if exempt else "")}'
             f'<div class="wb-bar"><span style="width:{share}%"></span></div></div>')
-    text += names_line("未查到", ledger.by_status(item, ledger.MISSING)) + names_line("待核", ledger.by_status(item, ledger.CHECK))
+    text += breakdown_html(item)
+    text += names_line("暂未查到", ledger.by_status(item, ledger.MISSING)) + names_line("待核", ledger.by_status(item, ledger.CHECK))
     checked = "还没有查收过"
     if item["checked_at"]:
         checked = f'查收到 {datetime.fromisoformat(item["checked_at"]).astimezone(ledger.BEIJING):%m-%d %H:%M}'
