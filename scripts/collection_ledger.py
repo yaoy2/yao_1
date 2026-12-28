@@ -3,6 +3,7 @@
   python scripts/collection_ledger.py show              开出到期的新一期，输出还没收齐的收件项
   python scripts/collection_ledger.py show --all        同时输出已收齐和已结束的
   python scripts/collection_ledger.py apply 结果.json    写入一次查收结果，文件名用 - 时从标准输入读取
+  python scripts/collection_ledger.py edit 修改.json     修改材料名、收件时间、通知出处等说明，不改交件状态
 """
 
 import argparse
@@ -27,19 +28,34 @@ def show(everything=False):
     return {"ok": True, "updated_at": result["document"]["updated_at"], "items": items}, 0
 
 
-def apply(source):
-    results = json.loads(sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8"))
-    results = results if isinstance(results, list) else [results]
+def read_entries(source):
+    entries = json.loads(sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf-8"))
+    return entries if isinstance(entries, list) else [entries]
 
+
+def save_all(entries, step):
     def operation(document):
         base = document["revision"]
-        for result in results:
-            document = ledger.apply_check(document, result)
+        for entry in entries:
+            document = step(document, entry)
         # 一次写入多项也只算一次修改。
-        document["revision"] = base + 1 if results else base
+        document["revision"] = base + 1 if entries else base
         return document
 
-    saved = cloud.change(operation, secrets=local_secrets())
+    return cloud.change(operation, secrets=local_secrets())
+
+
+def edit(source):
+    changes = read_entries(source)
+    saved = save_all(changes, ledger.edit_entry)
+    if not saved["ok"]:
+        return saved, 1
+    return {"ok": True, "edited": [change.get("item") or change.get("template") for change in changes]}, 0
+
+
+def apply(source):
+    results = read_entries(source)
+    saved = save_all(results, ledger.apply_check)
     if not saved["ok"]:
         return saved, 1
     touched = {result["item"] for result in results}
@@ -59,9 +75,11 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("show").add_argument("--all", action="store_true")
     commands.add_parser("apply").add_argument("source")
+    commands.add_parser("edit").add_argument("source")
     args = parser.parse_args(argv)
     try:
-        output, code = show(args.all) if args.command == "show" else apply(args.source)
+        output, code = (show(args.all) if args.command == "show"
+                        else {"apply": apply, "edit": edit}[args.command](args.source))
     except (OSError, ValueError, KeyError, TypeError) as error:
         output, code = {"ok": False, "message": str(error)}, 1
     print(json.dumps(output, ensure_ascii=False, indent=1))

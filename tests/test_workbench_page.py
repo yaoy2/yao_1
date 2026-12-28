@@ -28,7 +28,11 @@ def html(app):
     return "".join(element.proto.body for element in app.get("html"))
 
 
-def test_page_shows_missing_people_urge_text_and_todos(monkeypatch):
+def summary(app):
+    return next(caption.value for caption in app.caption if caption.value.startswith("在收"))
+
+
+def test_page_shows_the_four_columns_urge_text_and_todos(monkeypatch):
     today = datetime.now(ledger.BEIJING).date()
     item = make_item(deadline=today.isoformat(), checked_at=stamp(minutes=5), targets=[
         ledger.new_target("甲一", "一系"), ledger.new_target("乙二", "二系", status=ledger.DONE, source="钉钉"),
@@ -36,9 +40,13 @@ def test_page_shows_missing_people_urge_text_and_todos(monkeypatch):
     app = open_page(monkeypatch, make_document(item), [
         {"content": "交报告", "due_date": (today + timedelta(days=1)).isoformat(), "due_time": "17:00"},
         {"content": "以后再说", "due_date": "", "due_time": ""}])
-    assert [tab.label for tab in app.tabs] == ["今天", "收件", "催办", "待办"]
-    assert [metric.value for metric in app.metric] == ["1", "1", "1", "1"]
+    assert [tab.label for tab in app.tabs] == ["收件", "催办", "待办"]
+    assert summary(app) == "在收 1 项 · 已过期 0 项 · 今明截止 1 项 · 待你核对 1 条 · 催办 1 人 · 明天前到期的待办 1 条"
     body = html(app)
+    heads = [body.index(f"<th>{label}</th>") for label in ("材料名", "收件时间", "通知出处", "收缴情况")]
+    assert heads == sorted(heads)
+    cells = [body.index(text) for text in ("信息登记表", f"{today.month}月{today.day}日", "12月22日会议纪要", "已交 1 / 3")]
+    assert cells == sorted(cells)
     assert "甲一" in body and "今天截止" in body and "&lt;打不开&gt;" in body and "<打不开>" not in body
     assert len(app.code) == 1 and "甲一老师您好" in app.code[0].value and "丙三" not in app.code[0].value
 
@@ -53,13 +61,37 @@ def test_external_reference_date_is_visible_without_due_badge_or_urge(monkeypatc
     today = datetime.now(ledger.BEIJING).date()
     item = make_item(how=ledger.TRACK_ONLY, deadline=today.isoformat(), checked_at=stamp(minutes=5))
     app = open_page(monkeypatch, make_document(item))
-    assert [metric.value for metric in app.metric][:2] == ["0", "0"]
+    assert "今明截止 0 项" in summary(app) and "催办 0 人" in summary(app)
     body = html(app)
-    assert "甲一" in body and "核对进度，不催办" in body
+    assert "甲一" in body and "仅跟踪，不催办" in body
     assert "今天截止" not in body and not app.code
 
 
 def test_unreadable_ledger_never_looks_like_everything_arrived(monkeypatch):
     app = open_page(monkeypatch, None, ledger_ok=False)
     assert any("台账没读到" in warning.value for warning in app.warning)
-    assert not app.metric and not app.success and not app.info
+    assert "<table" not in html(app) and not app.success and not app.info
+
+
+def test_overdue_and_finished_collections_are_told_apart(monkeypatch):
+    today = datetime.now(ledger.BEIJING).date()
+    late = make_item("late", title="过期材料", deadline=(today - timedelta(days=2)).isoformat(), checked_at=stamp(minutes=5))
+    done = make_item("done", title="收齐材料", deadline=(today - timedelta(days=2)).isoformat(), checked_at=stamp(hours=90),
+                     targets=[ledger.new_target("乙二", "二系", status=ledger.DONE, source="钉钉")])
+    app = open_page(monkeypatch, make_document(late, done))
+    assert "在收 1 项 · 已过期 1 项" in summary(app)
+    open_table, finished_table = [element.proto.body for element in app.get("html") if "<table" in element.proto.body]
+    assert "过期材料" in open_table and "已过 2 天" in open_table and "收齐材料" not in open_table
+    assert "已交 1 / 1" in finished_table and "已过" not in finished_table
+
+
+def test_countdown_follows_the_date_that_is_still_open(monkeypatch):
+    today = datetime.now(ledger.BEIJING).date()
+    later = today + timedelta(days=5)
+    item = make_item(deadline=today.isoformat(), checked_at=stamp(minutes=5), targets=[
+        ledger.new_target("甲一", "一系"), ledger.new_target("乙二", "二系", deadline=later.isoformat())])
+    body = html(open_page(monkeypatch, make_document(item)))
+    assert f'{ledger.day_text(today)} <span class="wb-badge soon">今天截止</span>' in body and "还有 5 天" not in body
+    item["targets"][0].update(status=ledger.DONE, source="钉钉")
+    body = html(open_page(monkeypatch, make_document(item)))
+    assert "今天截止" not in body and "还有 5 天" in body

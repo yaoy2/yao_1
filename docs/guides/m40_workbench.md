@@ -1,6 +1,20 @@
 # M40 工作台
 
-一页看收件进度、缺交名单、催办文字和 M14 待办。目前只读，不发送消息。
+打开就是一张收件表，另有催办文字和 M14 待办两页。目前只读，不发送消息。
+
+## 收件表
+
+每项材料一行，固定四列，按还没收齐的最早日期排列，过期的在最上面。
+
+| 列 | 内容 | 台账字段 |
+| --- | --- | --- |
+| 材料名 | 名称和期次。时间、对象不写进名称 | `title`、`period` |
+| 收件时间 | 通知要求交到本人手里的时间。个别单位另有日期时单独列出 | `deadline`、`due`，个人另定日期用名单里的 `deadline` |
+| 通知出处 | 哪天的哪封邮件、哪个群或哪次纪要 | `notice` |
+| 收缴情况 | 已交几份、谁没查到、谁待核。逐人的时间、来源和说明点「明细」看 | `targets` |
+
+`due` 直接接在日期后面显示，如“下班前”“中午12点前”，没有就留空。新建收件项必须写 `notice`。
+仅跟踪的收件项排在表格下方，日期后面用括号注明含义，如“（学院报学校）”。已收齐的收在页面底部。
 
 ## 数据怎样流动
 
@@ -26,6 +40,7 @@
 ```bash
 python scripts/collection_ledger.py show
 python scripts/collection_ledger.py apply 结果.json
+python scripts/collection_ledger.py edit 修改.json
 ```
 
 `show` 会先按模板日历开出已到日期的新一期，再输出还没收齐的收件项。`apply` 的内容可以是一项或一组：
@@ -36,6 +51,12 @@ python scripts/collection_ledger.py apply 结果.json
 ```
 
 没有变化也要写入 `checked_at`。某个渠道没查全时，在 `check_note` 写明，页面会显示。
+
+`edit` 修改一项或一组的说明，不改交件状态。可改 `title`、`period`、`deadline`、`due`、`notice`、`how`、`rules`。改收件时间时必须同时写新的 `notice`。每周模板用 `template` 代替 `item`，不能改 `period` 和 `deadline`。
+
+```json
+[{"item": "收件项编号", "deadline": "2026-01-02", "due": "下班前", "notice": "1月1日邮件"}]
+```
 
 ## 访问密码
 

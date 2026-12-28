@@ -17,7 +17,7 @@ def stamp(**delta):
 def make_item(item_id="form", **changes):
     item = {"id": item_id, "title": "信息登记表", "cycle": "once", "period": "", "start": "2026-12-11",
             "deadline": "2026-12-28", "channels": ["钉钉", "邮箱"], "how": "发给我", "rules": "", "state": "open",
-            "checked_at": "", "check_note": "",
+            "notice": "12月22日会议纪要", "due": "", "checked_at": "", "check_note": "",
             "targets": [ledger.new_target("甲一", "一系"), ledger.new_target("乙二", "二系")]}
     return {**item, **changes}
 
@@ -72,12 +72,14 @@ def test_checks_must_move_forward_in_time():
 
 def test_weekly_template_opens_each_period_once():
     template = {"id": "weekly", "title": "例会纪要和考勤表", "cycle": "weekly", "channels": ["邮箱"], "how": "发邮件给我", "rules": "",
+                "notice": "9月7日会议纪要", "due": "16:00前",
                 "targets": [ledger.new_target("甲一", "一系", "纪要"), ledger.new_target("甲一", "一系", "考勤表")],
                 "calendar": [{"period": "第1周", "start": "2026-09-14", "deadline": "2026-09-18"},
                              {"period": "第2周", "start": "2026-09-21", "deadline": "2026-09-25"}]}
     document = {**ledger.empty_document(), "templates": [template]}
     first = ledger.roll(document, date(2026, 9, 15))
     assert [item["period"] for item in first["items"]] == ["第1周"]
+    assert first["items"][0]["notice"] == "9月7日会议纪要" and ledger.schedule(first["items"][0]) == [(date(2026, 9, 18), "9月18日16:00前", "")]
     assert ledger.roll(first, date(2026, 9, 20)) is first
     second = ledger.roll(first, date(2026, 9, 21))
     assert [item["period"] for item in second["items"]] == ["第1周", "第2周"]
@@ -121,6 +123,39 @@ def test_tracking_only_still_accepts_receipts_and_stops_when_complete():
         {"name": "乙二", "status": ledger.DONE, "source": "钉钉"}]))
     assert not ledger.open_items(done)
     assert ledger.tracking_only(ledger.validate_document(json.loads(ledger.serialize(done)))["items"][0])
+
+
+def test_new_collections_need_a_notice_but_older_ledgers_still_load():
+    with pytest.raises(ValueError, match="通知出处"):
+        make_document(make_item(notice=""))
+    document = make_document()
+    for key in ("notice", "due"):
+        del document["items"][0][key]
+    ledger.validate_document(document)
+    assert ledger.schedule(document["items"][0]) == [(date(2026, 12, 28), "12月28日", "")]
+    assert "请在12月28日前发给我" in ledger.urge_text(ledger.urge_list(document)[0], date(2026, 12, 27))
+
+
+def test_changing_the_date_requires_the_new_notice_and_keeps_receipts():
+    document = ledger.apply_check(make_document(), check(updates=[{"name": "甲一", "status": ledger.DONE, "source": "钉钉"}]))
+    with pytest.raises(ValueError, match="通知出处"):
+        ledger.edit_entry(document, {"item": "form", "deadline": "2026-12-29"})
+    with pytest.raises(ValueError, match="格式无效"):
+        ledger.edit_entry(document, {"item": "form", "targets": []})
+    with pytest.raises(ValueError, match="没有这项"):
+        ledger.edit_entry(document, {"item": "other", "title": "新名称"})
+    moved = ledger.edit_entry(document, {"item": "form", "deadline": "2026-12-29", "due": "下班前", "notice": "12月28日邮件"})
+    assert moved["revision"] == document["revision"] + 1
+    assert ledger.schedule(moved["items"][0]) == [(date(2026, 12, 29), "12月29日下班前", "")]
+    assert moved["items"][0]["targets"] == document["items"][0]["targets"]
+    assert "请在12月29日下班前发给我" in ledger.urge_text(ledger.urge_list(moved)[0], date(2026, 12, 28))
+
+
+def test_schedule_names_the_units_with_their_own_date_and_merges_parts_by_person():
+    item = make_item(targets=[ledger.new_target("甲一", "一系", "纪要"), ledger.new_target("甲一", "一系", "考勤表"),
+                              ledger.new_target("乙二", "二系", deadline="2026-12-29"), ledger.new_target("丙三", "二系", deadline="2026-12-29")])
+    assert ledger.schedule(item) == [(date(2026, 12, 28), "12月28日", ""), (date(2026, 12, 29), "12月29日", "二系")]
+    assert ledger.people_names(item["targets"]) == ["甲一（纪要、考勤表）", "乙二", "丙三"]
 
 
 def test_old_checks_are_marked_stale():

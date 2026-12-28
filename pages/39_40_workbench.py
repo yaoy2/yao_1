@@ -1,4 +1,4 @@
-"""M40 工作台：收件进度、催办和 M14 待办放在一页看。目前只读。"""
+"""M40 工作台：一张表看清材料名、收件时间、通知出处和收缴情况，另附催办文字和 M14 待办。目前只读。"""
 
 from datetime import date, datetime, timedelta
 from hashlib import sha256
@@ -19,12 +19,14 @@ from utils.auth_gate import auth_gate_card
 if getattr(ui_theme, "UI_THEME_VERSION", 0) < 9:
     ui_theme = importlib.reload(ui_theme)
 render_home_link = ui_theme.render_home_link
-if getattr(ledger, "LEDGER_VERSION", 0) < 2:
+if getattr(ledger, "LEDGER_VERSION", 0) < 3:
     ledger = importlib.reload(ledger)
 if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 1:
     cloud = importlib.reload(cloud)
 
-TABS = ("今天", "收件", "催办", "待办")
+TABS = ("收件", "催办", "待办")
+COLUMNS = ("材料名", "收件时间", "通知出处", "收缴情况")
+NAMES_SHOWN = 8
 CACHE_SECONDS = 60
 CSS = """
 <style>
@@ -42,6 +44,25 @@ CSS = """
 .wb-bar span {display: block; height: 100%; background: var(--colors-success);}
 .wb-line {font-size: .85rem; line-height: 1.55; overflow-wrap: anywhere;}
 .wb-line b {font-weight: 600; margin-right: .4rem;}
+.wb-table {width: 100%; border-collapse: collapse; font-size: .88rem; line-height: 1.5; table-layout: fixed;}
+.wb-table th {text-align: left; font-size: .78rem; font-weight: 600; color: var(--colors-ink-muted-80);
+    padding: .35rem .6rem; border-bottom: 1px solid var(--colors-ink-muted-48);}
+.wb-table th:nth-child(1) {width: 25%;} .wb-table th:nth-child(2) {width: 18%;} .wb-table th:nth-child(3) {width: 21%;}
+.wb-table td {padding: .38rem .6rem; vertical-align: top; border-bottom: 1px solid var(--colors-hairline); overflow-wrap: anywhere;}
+.wb-table .wb-group td {background: var(--colors-surface-pearl); color: var(--colors-ink-muted-80); font-size: .78rem; padding: .3rem .6rem;}
+.wb-got {display: flex; align-items: center; gap: .5rem;}
+.wb-got .wb-bar {flex: 1; max-width: 10rem; margin: 0;}
+.wb-num {font-weight: 650; font-variant-numeric: lining-nums tabular-nums;}
+.wb-table summary {cursor: pointer; color: var(--colors-ink-muted-48); font-size: .78rem;}
+.wb-people {max-height: 20rem; overflow-y: auto; margin-top: .3rem; font-size: .8rem;}
+@media (max-width: 700px) {
+    .wb-table thead {display: none;}
+    .wb-table, .wb-table tbody, .wb-table tr, .wb-table td {display: block; width: auto;}
+    .wb-table tr {border-bottom: 1px solid var(--colors-ink-muted-48); padding: .4rem 0;}
+    .wb-table td {border: 0; padding: .1rem .3rem .1rem 4.6rem; position: relative;}
+    .wb-table .wb-group td {padding-left: .3rem;}
+    .wb-table td[data-label]::before {content: attr(data-label); position: absolute; left: .3rem; color: var(--colors-ink-muted-48); font-size: .75rem;}
+}
 .wb-muted {color: var(--colors-ink-muted-48); font-size: .78rem;}
 .wb-warn {color: var(--colors-danger); font-size: .8rem;}
 </style>
@@ -107,37 +128,72 @@ def day_badge(day, today):
     return f'<span class="wb-badge {tone}">{day.month}月{day.day}日 · {ledger.days_text(day, today)}</span>'
 
 
-def names_html(targets):
-    return "".join(f'<div class="wb-line"><b>{escape(unit)}</b>{escape("、".join(names))}</div>'
-                   for unit, names in ledger.group_by_unit(targets).items())
+def muted(text):
+    return f' <span class="wb-muted">{escape(text)}</span>' if text else ""
 
 
-def checked_text(item, moment):
-    if not item["checked_at"]:
-        return '<div class="wb-warn">还没有查收过，下面的名单不能当作没交。</div>'
-    at = datetime.fromisoformat(item["checked_at"]).astimezone(ledger.BEIJING)
-    text = f"查收到 {at:%m-%d %H:%M} · {'、'.join(item['channels'])}"
-    if ledger.is_stale(item, moment):
-        return f'<div class="wb-warn">{text}。已超过一天没有更新，名单可能不准。</div>'
-    if item["check_note"]:
-        return f'<div class="wb-warn">{text}。{escape(item["check_note"])}</div>'
-    return f'<div class="wb-muted">{text}</div>'
+def time_html(item, today):
+    """倒计时只跟在还没收齐的最早一个日期后面。"""
+    current = None if item["state"] != "open" or ledger.tracking_only(item) else ledger.next_deadline(item)
+    lines = []
+    for day, when, who in ledger.schedule(item):
+        tone = "late" if day < today else "soon" if day <= today + timedelta(days=1) else ""
+        badge = f' <span class="wb-badge {tone}">{ledger.days_text(day, today)}</span>' if day == current else ""
+        lines.append(f"<div>{escape(when)}{muted(who)}{badge}</div>")
+    return "".join(lines)
 
 
-def item_html(item, today, moment):
+def names_line(label, targets):
+    if not targets:
+        return ""
+    names = ledger.people_names(targets)
+    more = f" 等 {len(names)} 人" if len(names) > NAMES_SHOWN else ""
+    return f'<div><b>{label} {len(targets)}</b>　{escape("、".join(names[:NAMES_SHOWN]))}{more}</div>'
+
+
+def person_line(target):
+    facts = (target["unit"], target["part"], target["status"], target["at"][5:16].replace("T", " "), target["source"], target["note"])
+    return f'<div><b>{escape(target["name"])}</b>　{escape(" · ".join(filter(None, facts)))}</div>'
+
+
+def progress_html(item, moment):
+    """收缴情况：先看收了几份、差谁、谁待核，逐人记录收在明细里。"""
     done, total = ledger.progress(item)
-    day = ledger.next_deadline(item)
-    when = (f'<span class="wb-badge">{day.month}月{day.day}日 · 核对进度，不催办</span>'
-            if ledger.tracking_only(item) else day_badge(day, today))
-    missing, unsure = ledger.by_status(item, ledger.MISSING), ledger.by_status(item, ledger.CHECK)
+    exempt = len(ledger.by_status(item, ledger.EXEMPT))
     share = round(done * 100 / total) if total else 100
-    body = f'<div class="wb-muted">暂未查到 {len(missing)}</div>{names_html(missing)}' if missing else ""
-    if unsure:
-        body += f'<div class="wb-muted">待核 {len(unsure)}</div>{names_html(unsure)}'
-    return (f'<div class="wb-card"><div class="wb-head"><span class="wb-title">{escape(ledger.full_title(item))}</span>'
-            f'<span class="wb-badge">{ledger.CYCLES[item["cycle"]]}</span>{when}'
-            f'<span class="wb-count">{done} / {total}</span></div>'
-            f'<div class="wb-bar"><span style="width:{share}%"></span></div>{body}{checked_text(item, moment)}</div>')
+    text = (f'<div class="wb-got"><span class="wb-num">已交 {done} / {total}</span>{muted(f"免交 {exempt}" if exempt else "")}'
+            f'<div class="wb-bar"><span style="width:{share}%"></span></div></div>')
+    text += names_line("未查到", ledger.by_status(item, ledger.MISSING)) + names_line("待核", ledger.by_status(item, ledger.CHECK))
+    checked = "还没有查收过"
+    if item["checked_at"]:
+        checked = f'查收到 {datetime.fromisoformat(item["checked_at"]).astimezone(ledger.BEIJING):%m-%d %H:%M}'
+    if item["state"] == "open" and not item["checked_at"]:
+        text += '<div class="wb-warn">还没有查收过，名单不能当作没交。</div>'
+    elif item["state"] == "open" and ledger.is_stale(item, moment):
+        text += '<div class="wb-warn">已超过一天没有更新，名单可能不准。</div>'
+    note = f'<div class="wb-warn">查收说明：{escape(item["check_note"])}</div>' if item["check_note"] else ""
+    people = "".join(person_line(target) for target in ledger.by_status(item, ledger.CHECK, ledger.MISSING)
+                     + ledger.by_status(item, ledger.DONE, ledger.EXEMPT))
+    return (f'{text}<details><summary>明细 · {checked}{" · 有查收说明" if note else ""}</summary>'
+            f'<div class="wb-people">{note}{people}</div></details>')
+
+
+def row_html(item, today, moment):
+    period = f'<div class="wb-muted">{escape(item["period"])}</div>' if item["period"] else ""
+    notice = item.get("notice", "")
+    cells = (f'<div class="wb-title">{escape(item["title"])}</div>{period}', time_html(item, today),
+             escape(notice) if notice else '<span class="wb-warn">还没写出处</span>', progress_html(item, moment))
+    return "<tr>" + "".join(f'<td data-label="{label}">{cell}</td>' for label, cell in zip(COLUMNS, cells)) + "</tr>"
+
+
+def table_html(groups, today, moment):
+    body = ""
+    for label, items in groups:
+        if items and label:
+            body += f'<tr class="wb-group"><td colspan="{len(COLUMNS)}">{escape(label)}</td></tr>'
+        body += "".join(row_html(item, today, moment) for item in items)
+    head = "".join(f"<th>{label}</th>" for label in COLUMNS)
+    return f'<table class="wb-table"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
 
 
 def todo_html(todo, today):
@@ -148,55 +204,30 @@ def todo_html(todo, today):
             f'<span class="wb-count">{when} {clock}</span></div></div>')
 
 
-def due_soon(todos, today):
-    rows = [todo for todo in todos if todo["due_date"] and date.fromisoformat(todo["due_date"]) <= today + timedelta(days=1)]
-    return sorted(rows, key=lambda todo: (todo["due_date"], todo["due_time"] or "99"))
+def summary_text(document, todos, today):
+    items = [item for item in ledger.open_items(document) if not ledger.tracking_only(item)]
+    late = sum(ledger.next_deadline(item) < today for item in items)
+    soon = len(ledger.due_items(document, today + timedelta(days=1))) - late
+    unsure = sum(len(ledger.by_status(item, ledger.CHECK)) for item in ledger.open_items(document))
+    due = sum(bool(todo["due_date"]) and date.fromisoformat(todo["due_date"]) <= today + timedelta(days=1) for todo in todos)
+    return (f"在收 {len(ledger.open_items(document))} 项 · 已过期 {late} 项 · 今明截止 {soon} 项 · "
+            f"待你核对 {unsure} 条 · 催办 {len(ledger.urge_list(document))} 人 · 明天前到期的待办 {due} 条")
 
 
-def render_today(document, todos, today, moment):
+def render_items(document, todos, today, moment):
+    st.caption(summary_text(document, todos, today))
     items = ledger.open_items(document)
-    urgent = ledger.due_items(document, today + timedelta(days=1))
-    people = ledger.urge_list(document)
-    unsure = [(item, target) for item in items for target in ledger.by_status(item, ledger.CHECK)]
-    soon = due_soon(todos, today)
-    for column, (label, value) in zip(st.columns(4), (
-            ("今明截止的收件", len(urgent)), ("还差的人", len(people)), ("待你判断", len(unsure)), ("今明到期的待办", len(soon)))):
-        column.metric(label, value)
-    if urgent:
-        st.markdown("##### 收件")
-        st.html("".join(item_html(item, today, moment) for item in urgent))
-    if unsure:
-        st.markdown("##### 待你判断")
-        st.html("".join(
-            f'<div class="wb-card"><div class="wb-line"><b>{escape(target["name"])}</b>{escape(ledger.full_title(item))}'
-            f'{escape(" · " + target["part"] if target["part"] else "")}</div>'
-            f'<div class="wb-muted">{escape(target["note"])}</div></div>' for item, target in unsure))
-    if soon:
-        st.markdown("##### 待办")
-        st.html("".join(todo_html(todo, today) for todo in soon))
-    if not (urgent or unsure or soon):
-        st.info("今明两天没有要处理的事。")
-
-
-def render_items(document, today, moment):
-    items = ledger.open_items(document)
-    if not items:
+    if items:
+        st.html(table_html((("", [item for item in items if not ledger.tracking_only(item)]),
+                            ("仅跟踪，不催办。日期只作核对参考", [item for item in items if ledger.tracking_only(item)])),
+                           today, moment))
+    else:
         st.info("没有正在收的材料。")
-    for item in items:
-        st.html(item_html(item, today, moment))
-        received = ledger.by_status(item, ledger.DONE, ledger.EXEMPT)
-        if received:
-            with st.expander(f"已交和免交 {len(received)}"):
-                st.dataframe([{"姓名": row["name"], "单位": row["unit"], "材料": row["part"], "状态": row["status"],
-                               "时间": row["at"][:16].replace("T", " "), "来源": row["source"], "说明": row["note"]}
-                              for row in received], hide_index=True, width="stretch")
-    finished = [item for item in document["items"] if item["state"] != "open"]
+    finished = sorted((item for item in document["items"] if item["state"] != "open"),
+                      key=lambda item: item["deadline"], reverse=True)
     if finished:
         with st.expander(f"已收齐或已结束 {len(finished)}"):
-            st.html("".join(
-                f'<div class="wb-line"><b>{escape(ledger.full_title(item))}</b>'
-                f'{ledger.progress(item)[0]} / {ledger.progress(item)[1]}</div>'
-                for item in sorted(finished, key=lambda item: item["deadline"], reverse=True)))
+            st.html(table_html((("", finished),), today, moment))
 
 
 def render_urge(document, today, moment):
@@ -242,12 +273,10 @@ def main():
     tabs = st.tabs(TABS)
     if document is not None:
         with tabs[0]:
-            render_today(document, todos, today, moment)
+            render_items(document, todos, today, moment)
         with tabs[1]:
-            render_items(document, today, moment)
-        with tabs[2]:
             render_urge(document, today, moment)
-    with tabs[3]:
+    with tabs[2]:
         render_todos(todos, today)
 
 

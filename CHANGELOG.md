@@ -5,6 +5,10 @@
 
 This English change log mirrors the project history maintained in `CHANGELOG_ZH-CN.md`. It keeps the same dated structure and preserves the operational notes that matter for later troubleshooting: what changed, why it changed, what failed or detoured, and how the work was verified.
 
+## 2026-12-28
+
+- **M40 collection table**: the workbench now opens on one table with material, due time, source notice and submission progress, in that order. Overdue items come first, and per-person records open under "明细" (Details). The former "今天" (Today) tab is merged into it. The ledger gains fields for the source notice and time of day. New collections must cite a notice, and changing a due time requires the new notice. Existing ledgers still load. See the [guide](docs/guides/m40_workbench.md) (Chinese).
+
 ## 2026-12-27
 
 - **M40 Workbench**: one page for collection progress, missing submissions, reminder drafts merged by person, and M14 todos. A scheduled local Codex check writes progress to the private repository. It records names, departments, status, time and source, never the submitted material. The page warns when a check is over a day old or a channel was not fully searched. It is read-only and sends nothing. See the [guide](docs/guides/m40_workbench.md).

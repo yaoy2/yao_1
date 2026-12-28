@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 import json
 import re
 
-LEDGER_VERSION = 2
+LEDGER_VERSION = 3
 SCHEMA_VERSION = 1
 REPO_PATH = "data/collection_ledger.json"
 MAX_DOCUMENT_BYTES = 900_000
@@ -24,6 +24,9 @@ _ITEM_KEYS = {"id", "title", "cycle", "period", "start", "deadline", "channels",
               "state", "checked_at", "check_note", "targets"}
 _TARGET_KEYS = {"name", "unit", "part", "deadline", "status", "at", "source", "note"}
 _TEMPLATE_KEYS = {"id", "title", "cycle", "channels", "how", "rules", "targets", "calendar"}
+# 后加的字段，旧台账里可能没有。notice 是通知出处，due 接在日期后面显示，如“下班前”。
+_ADDED_KEYS = {"notice", "due"}
+_EDITABLE = {"title", "period", "deadline", "due", "notice", "how", "rules"}
 # 手机号、身份证号、银行卡号都是长数字串，不允许进入台账。
 _LONG_NUMBER = re.compile(r"\d(?:[ -]?\d){10,}")
 
@@ -80,6 +83,10 @@ def _validate_target(target):
         _moment(target["at"], "交件时间")
 
 
+def _keys_fit(entry, required):
+    return type(entry) is dict and required <= set(entry) <= required | _ADDED_KEYS
+
+
 def _validate_common(entry, label):
     _text(entry["id"], f"{label}编号", 60, True)
     _text(entry["title"], "标题", 80, True)
@@ -87,6 +94,8 @@ def _validate_common(entry, label):
     _require(type(entry["channels"]) is list and entry["channels"]
              and set(entry["channels"]) <= set(CHANNELS), "查收渠道无效。")
     _text(entry["how"], "交件方式", 80)
+    _text(entry.get("notice", ""), "通知出处", 120)
+    _text(entry.get("due", ""), "收件时点", 20)
     _text(entry["rules"], "查收规则", 2000)
     _require(type(entry["targets"]) is list and entry["targets"], "应交名单不能为空。")
     for target in entry["targets"]:
@@ -102,7 +111,7 @@ def validate_document(document):
     _require(type(document["revision"]) is int and document["revision"] >= 0, "台账序号无效。")
     _moment(document["updated_at"], "更新时间")
     for template in document["templates"]:
-        _require(type(template) is dict and set(template) == _TEMPLATE_KEYS, "模板格式无效。")
+        _require(_keys_fit(template, _TEMPLATE_KEYS), "模板格式无效。")
         _validate_common(template, "模板")
         for slot in template["calendar"]:
             _require(type(slot) is dict and set(slot) == {"period", "start", "deadline"}, "模板日历无效。")
@@ -110,7 +119,7 @@ def validate_document(document):
             _day(slot["start"], "开始日期")
             _day(slot["deadline"], "截止日期")
     for item in document["items"]:
-        _require(type(item) is dict and set(item) == _ITEM_KEYS, "收件项格式无效。")
+        _require(_keys_fit(item, _ITEM_KEYS), "收件项格式无效。")
         _validate_common(item, "收件")
         _text(item["period"], "期次", 40)
         _day(item["start"], "开始日期")
@@ -145,6 +154,7 @@ def _settle(item):
 def add_item(document, item):
     document = deepcopy(document)
     _require(all(other["id"] != item["id"] for other in document["items"]), "已有同编号的收件项。")
+    _require(str(item.get("notice", "")).strip(), "新收件项要写明通知出处。")
     item = deepcopy(item)
     _settle(item)
     document["items"].append(item)
@@ -163,12 +173,28 @@ def roll(document, today):
             fresh.append({
                 "id": item_id, "period": slot["period"], "start": slot["start"], "deadline": slot["deadline"],
                 "state": "open", "checked_at": "", "check_note": "",
+                "notice": template.get("notice", ""), "due": template.get("due", ""),
                 **{key: deepcopy(template[key]) for key in ("title", "cycle", "channels", "how", "rules", "targets")},
             })
     if not fresh:
         return document
     document = deepcopy(document)
     document["items"] += fresh
+    return _commit(document)
+
+
+def edit_entry(document, change):
+    """修改收件项或模板的说明。改收件时间必须同时写明新的通知出处，不改交件状态。"""
+    _require(type(change) is dict and len({"item", "template"} & set(change)) == 1, "要写明修改哪一项。")
+    kind = "item" if "item" in change else "template"
+    fields = {key: value for key, value in change.items() if key != kind}
+    _require(fields and set(fields) <= (_EDITABLE if kind == "item" else _EDITABLE - {"period", "deadline"}), "修改内容格式无效。")
+    document = deepcopy(document)
+    entry = next((entry for entry in document[f"{kind}s"] if entry["id"] == change[kind]), None)
+    _require(entry is not None, "没有这项收件。")
+    if any(key in fields and fields[key] != entry.get(key, "") for key in ("deadline", "due")) or "notice" in fields:
+        _require(str(fields.get("notice", "")).strip(), "改收件时间时要写明通知出处。")
+    entry.update(fields)
     return _commit(document)
 
 
@@ -221,6 +247,22 @@ def tracking_only(item):
     return item["how"] == TRACK_ONLY
 
 
+def day_text(day):
+    return f"{day.month}月{day.day}日"
+
+
+def schedule(item):
+    """收件时间，按日期排列。个别单位另有日期时单独列出，写明是谁。"""
+    days = {}
+    for target in item["targets"]:
+        units = days.setdefault(deadline_of(item, target), [])
+        if target["unit"] not in units:
+            units.append(target["unit"])
+    usual = date.fromisoformat(item["deadline"])
+    return [(day, day_text(day) + item.get("due", ""), "" if day == usual else "、".join(units))
+            for day, units in sorted(days.items())]
+
+
 def next_deadline(item):
     """还有人没交时，取其中最早的截止日。"""
     days = [deadline_of(item, target) for target in item["targets"] if target["status"] in (MISSING, CHECK)]
@@ -242,6 +284,14 @@ def by_status(item, *statuses):
 def progress(item):
     due = [target for target in item["targets"] if target["status"] != EXEMPT]
     return sum(target["status"] == DONE for target in due), len(due)
+
+
+def people_names(targets):
+    """同一个人缺几样时合成一条，如“甲一（纪要、考勤表）”。"""
+    parts = {}
+    for target in targets:
+        parts.setdefault(target["name"], []).append(target["part"])
+    return [name + (f"（{'、'.join(filter(None, owned))}）" if any(owned) else "") for name, owned in parts.items()]
 
 
 def group_by_unit(targets):
@@ -273,7 +323,8 @@ def urge_list(document):
         for target in by_status(item, MISSING):
             person = people.setdefault(target["name"], {"name": target["name"], "unit": target["unit"], "missing": []})
             person["missing"].append({"title": full_title(item), "part": target["part"],
-                                      "deadline": deadline_of(item, target), "how": item["how"]})
+                                      "deadline": deadline_of(item, target), "due": item.get("due", ""),
+                                      "how": item["how"]})
     for person in people.values():
         person["missing"].sort(key=lambda entry: entry["deadline"])
     return sorted(people.values(), key=lambda person: (person["missing"][0]["deadline"], -len(person["missing"]), person["name"]))
@@ -282,8 +333,9 @@ def urge_list(document):
 def urge_text(person, today):
     def line(entry):
         what = entry["title"] + (f"的{entry['part']}" if entry["part"] else "")
-        when = f"{entry['deadline'].month}月{entry['deadline'].day}日"
-        return what, f"截止日是{when}" if entry["deadline"] < today else f"请在{when}前{entry['how'] or '发给我'}"
+        when = day_text(entry["deadline"])
+        return what, (f"截止日是{when}" if entry["deadline"] < today
+                      else f"请在{when}{entry['due'] or '前'}{entry['how'] or '发给我'}")
 
     entries = [line(entry) for entry in person["missing"]]
     if len(entries) == 1:
