@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 import json
 import re
 
-LEDGER_VERSION = 4
+LEDGER_VERSION = 5
 SCHEMA_VERSION = 1
 REPO_PATH = "data/collection_ledger.json"
 MAX_DOCUMENT_BYTES = 900_000
@@ -171,12 +171,14 @@ def roll(document, today):
             item_id = f"{template['id']}-{slot['start']}"
             if item_id in known or date.fromisoformat(slot["start"]) > today:
                 continue
-            fresh.append({
+            item = {
                 "id": item_id, "period": slot["period"], "start": slot["start"], "deadline": slot["deadline"],
                 "state": "open", "checked_at": "", "check_note": "",
                 "notice": template.get("notice", ""), "due": template.get("due", ""),
                 **{key: deepcopy(template[key]) for key in ("title", "cycle", "channels", "how", "rules", "targets")},
-            })
+            }
+            _settle(item)
+            fresh.append(item)
     if not fresh:
         return document
     document = deepcopy(document)
@@ -203,16 +205,24 @@ def apply_check(document, result):
     """写入一次查收结果。
 
     已交的不会因为这次没查到就退回，确需更正时逐条写明 correct 和原因。
+    明确结束的期次只记依据，保留真实交件记录。
     """
-    _require(type(result) is dict and set(result) <= {"item", "checked_at", "check_note", "updates"}
+    _require(type(result) is dict and set(result) <= {"item", "checked_at", "check_note", "updates", "close_reason"}
              and {"item", "checked_at"} <= set(result), "查收结果格式无效。")
     document = deepcopy(document)
     item = next((entry for entry in document["items"] if entry["id"] == result["item"]), None)
     _require(item is not None, "没有这项收件。")
+    _require(item["state"] != "closed", "该期收件已结束，不能继续写入查收结果。")
     _moment(result["checked_at"], "查收时间")
     _require(datetime.fromisoformat(result["checked_at"]) <= datetime.now(BEIJING) + timedelta(minutes=5), "查收时间不能晚于现在。")
     _require(not item["checked_at"] or datetime.fromisoformat(result["checked_at"])
              >= datetime.fromisoformat(item["checked_at"]), "这次查收早于台账已有记录。")
+    if "close_reason" in result:
+        _text(result["close_reason"], "结束依据", 300, True)
+        _require(not result.get("updates") and not result.get("check_note"), "结束收件时请单独登记结束依据。")
+        _require(item["state"] == "open", "该期已收齐，无需另行结束。")
+        item.update(state="closed", checked_at=result["checked_at"], check_note=result["close_reason"].strip())
+        return _commit(document)
     rows = {(target["name"], target["part"]): target for target in item["targets"]}
     for update in result.get("updates", []):
         _require(type(update) is dict and {"name", "status"} <= set(update)
@@ -280,33 +290,11 @@ def weekly_cutoff(item):
 
 
 def open_items(document, moment=None):
+    """查收、工作台和催办共用同一范围。收齐或明确结束的当期立即退出。"""
     moment = moment or datetime.now(BEIJING)
     rows = (item for item in document["items"] if item["state"] == "open"
             and (item["cycle"] != "weekly" or weekly_cutoff(item) <= moment))
     return sorted(rows, key=lambda item: (next_deadline(item), item["id"]))
-
-
-def weekly_rechecks(document, moment=None):
-    """最近到期的一周即使收齐也核对补交和修订，不计入缺交或催办。"""
-    moment = moment or datetime.now(BEIJING)
-    latest = {}
-    for item in document["items"]:
-        if item["cycle"] != "weekly":
-            continue
-        cutoff = weekly_cutoff(item)
-        if not cutoff <= moment < cutoff + timedelta(days=7):
-            continue
-        series = item["id"].removesuffix("-" + item["start"])
-        if series == item["id"]:
-            series = item["title"]
-        if series not in latest or weekly_cutoff(latest[series]) < cutoff:
-            latest[series] = item
-    return [item for item in latest.values() if item["state"] == "done"]
-
-
-def review_items(document, moment=None):
-    moment = moment or datetime.now(BEIJING)
-    return open_items(document, moment) + weekly_rechecks(document, moment)
 
 
 def due_items(document, through, moment=None):

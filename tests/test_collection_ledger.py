@@ -72,24 +72,51 @@ def test_weekly_cutover_hides_the_new_week_until_its_exact_beijing_deadline():
     initial = deepcopy(document)
     cutoff = datetime.fromisoformat("2027-01-01T08:00:00+00:00")
     for moment in (cutoff - timedelta(days=4), cutoff - timedelta(seconds=1)):
-        assert [i["period"] for i in ledger.review_items(document, moment)] == ["上期"]
         assert not ledger.open_items(document, moment)
         assert not ledger.due_items(document, date(2027, 1, 2), moment)
         assert not ledger.urge_list(document, moment)
-    assert [i["period"] for i in ledger.review_items(document, cutoff)] == ["本期"]
-    assert not ledger.weekly_rechecks(document, cutoff)
+    assert [i["period"] for i in ledger.open_items(document, cutoff)] == ["本期"]
     assert len(ledger.urge_list(document, cutoff)) == 2
     assert document == initial
 
 
-def test_unresolved_weeks_remain_open_and_old_completed_weeks_stop_reappearing():
+def test_unresolved_weeks_remain_open_but_the_latest_finished_week_stops_immediately():
     past = make_item("prior", cycle="weekly", deadline="2026-12-18")
     current = make_item("new", cycle="weekly", deadline="2026-12-25", targets=[
         ledger.new_target("甲一", "一系", status=ledger.DONE, source="邮箱")])
     document = make_document(past, current, make_item("monthly", cycle="monthly", deadline="2027-01-04"))
     today = datetime(2026, 12, 28, tzinfo=ledger.BEIJING)
-    assert [i["id"] for i in ledger.review_items(document, today)] == ["prior", "monthly", "new"]
-    assert [i["id"] for i in ledger.review_items(document, today + timedelta(days=7))] == ["prior", "monthly"]
+    for moment in (today, today + timedelta(days=7)):
+        assert [i["id"] for i in ledger.open_items(document, moment)] == ["prior", "monthly"]
+
+
+def test_explicit_end_stops_checks_without_changing_the_submission_history():
+    document = ledger.apply_check(make_document(), check(updates=[
+        {"name": "甲一", "status": ledger.DONE, "source": "邮箱"}]))
+    closed = ledger.apply_check(document, check(close_reason="主办方已书面通知结束收件"))
+    item = closed["items"][0]
+    assert item["state"] == "closed" and item["check_note"] == "主办方已书面通知结束收件"
+    assert item["targets"] == document["items"][0]["targets"] and ledger.progress(item) == (1, 2)
+    assert not ledger.open_items(closed) and not ledger.urge_list(closed)
+    assert not ledger.due_items(closed, date.max)
+    with pytest.raises(ValueError, match="已结束"):
+        ledger.apply_check(closed, check())
+    with pytest.raises(ValueError, match="结束依据"):
+        ledger.apply_check(document, check(close_reason="  "))
+    with pytest.raises(ValueError, match="单独登记"):
+        ledger.apply_check(document, check(close_reason="取消", updates=[{"name": "乙二", "status": ledger.EXEMPT}]))
+
+
+def test_correction_stays_pending_until_the_correct_form_arrives():
+    document = make_document(make_item(targets=[
+        ledger.new_target("甲一", "一系", status=ledger.DONE, source="钉钉"),
+        ledger.new_target("乙二", "二系", status=ledger.EXEMPT)]))
+    pending = ledger.apply_check(document, check(updates=[
+        {"name": "甲一", "status": ledger.CHECK, "source": "钉钉", "correct": True, "note": "表种不符，待重填"}]))
+    assert ledger.open_items(pending) and not ledger.urge_list(pending)
+    assert not ledger.by_status(pending["items"][0], ledger.MISSING)
+    done = ledger.apply_check(pending, check(updates=[{"name": "甲一", "status": ledger.DONE, "source": "邮箱"}]))
+    assert not ledger.open_items(done) and ledger.progress(done["items"][0]) == (1, 1)
 
 
 @pytest.mark.parametrize("update, message", [
@@ -128,6 +155,14 @@ def test_weekly_template_opens_each_period_once():
     assert [item["period"] for item in second["items"]] == ["第1周", "第2周"]
     second["items"][1]["targets"][0]["status"] = ledger.DONE
     assert second["templates"][0]["targets"][0]["status"] == ledger.MISSING
+    closed = ledger.apply_check(first, check(first["items"][0]["id"], close_reason="本周例会取消"))
+    rolled = ledger.roll(closed, date(2026, 9, 25))
+    assert [i["state"] for i in rolled["items"]] == ["closed", "open"]
+    assert [i["period"] for i in ledger.open_items(rolled, datetime(2026, 9, 25, 16, tzinfo=ledger.BEIJING))] == ["第2周"]
+    for target in template["targets"]:
+        target["status"] = ledger.EXEMPT
+    exempt = ledger.roll(document, date(2026, 9, 25))
+    assert [i["state"] for i in exempt["items"]] == ["done", "done"]
 
 
 def test_urging_merges_by_person_and_leaves_out_uncertain_ones():
@@ -238,6 +273,24 @@ class FakeGitHub:
 
 
 OPTIONS = {"environ": {"GITHUB_BACKUP_TOKEN": "test"}}
+
+
+def test_command_line_omits_finished_and_closed_but_keeps_them_in_history(monkeypatch, tmp_path, capsys):
+    today = datetime.now(ledger.BEIJING).date()
+    week = make_item("week", cycle="weekly", deadline=today.isoformat(), targets=[
+        ledger.new_target("甲一", "一系", status=ledger.DONE, source="邮箱")])
+    remote = FakeGitHub(make_document(week, make_item("cancelled"), make_item("active")))
+    original = cloud.change
+    monkeypatch.setattr(command.cloud, "change", lambda operation, secrets=None: original(operation, session=remote, **OPTIONS))
+    source = tmp_path / "close.json"
+    source.write_text(json.dumps(check("cancelled", close_reason="用户确认结束")), encoding="utf-8")
+    assert command.main(["apply", str(source)]) == 0
+    assert json.loads(capsys.readouterr().out)["items"][0]["state"] == "closed"
+    assert command.main(["show"]) == 0
+    assert [i["id"] for i in json.loads(capsys.readouterr().out)["items"]] == ["active"]
+    assert command.main(["show", "--all"]) == 0
+    assert [i["state"] for i in json.loads(capsys.readouterr().out)["items"]] == ["done", "closed", "open"]
+    assert remote.puts == 1
 
 
 def test_sync_saves_reads_back_and_retries_one_conflict():
