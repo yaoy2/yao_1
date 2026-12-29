@@ -10,7 +10,7 @@ from .readers import MAX_FILE_BYTES, normalized
 
 
 DISPATCH_KIND = "学院发文"
-DISPATCH_ARCHIVE = "07_年度工作档案/{year}年/通知发文"
+DISPATCH_ARCHIVE = "通知发文/学院发文/{year}"
 _PREFIX = re.compile(r"^(?:成\s*东\s*软\s*)?健\s*康\s*(?:学\s*)?院\s*发")
 _NUMBER = re.compile(_PREFIX.pattern + r"\s*[\[〔【(]\s*(20\d{2})\s*[\]〕】)]\s*0*([1-9]\d*)\s*号")
 _DATE = r"(20\d{2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日"

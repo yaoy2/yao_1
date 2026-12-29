@@ -37,7 +37,7 @@ def test_material_dates_determine_semester_without_batch_context(stamp, week):
     assert week in result.reason
 
 
-@pytest.mark.parametrize('hint', ['第七周', '10月28日', '10-28', '10_28', '10.28'])
+@pytest.mark.parametrize('hint', ['第六周', '10月28日', '10-28', '10_28', '10.28'])
 def test_partial_dates_and_weeks_need_explicit_batch_context(hint):
     name = f'健康体育部{hint}会议纪要.doc'
     assert classify_weekly(name).status == 'ready'
@@ -88,6 +88,7 @@ def test_cross_week_attendance_and_exam_labels():
 
 
 def test_execution_reuses_preview_calendar_context_and_records_it(tmp_path):
+    (tmp_path / "会议与考勤").mkdir()
     source = write_minutes(tmp_path, name='健康体育部第4周会议纪要.docx', text=['健康体育部第4周会议纪要', '一、工作安排'])
     assert engine.scan(tmp_path, 'weekly', calendar_period='').items[0].status == 'review'
     plan = engine.scan(tmp_path, 'weekly')

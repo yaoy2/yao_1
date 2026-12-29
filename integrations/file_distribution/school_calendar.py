@@ -156,7 +156,7 @@ def filing_month(evidence: list[str], period: str) -> tuple[str, str]:
         return "", error
     for month, day in short_dates:
         if period != CALENDAR_PERIOD:
-            return "", "材料仅有月日，缺少该学期校历，无法核对月度汇总月份"
+            return "", "材料仅有月日，缺少该学期校历，无法核对归档月份"
         candidates = []
         for year in (2026, 2027):
             try:
@@ -166,7 +166,7 @@ def filing_month(evidence: list[str], period: str) -> tuple[str, str]:
             if TERM_START <= value <= TERM_END:
                 candidates.append(value)
         if len(candidates) != 1:
-            return "", "材料月日无法据本批校历确定月度汇总月份"
+            return "", "材料月日无法据本批校历确定归档月份"
         dates.extend(candidates)
     if dates:
         months = {(value.year, value.month) for value in dates}
@@ -176,11 +176,34 @@ def filing_month(evidence: list[str], period: str) -> tuple[str, str]:
             return "", error
         weeks = set().union(*groups) if groups else set()
         if period != CALENDAR_PERIOD or not weeks or weeks - WEEK_RANGES.keys():
-            return "", "缺少材料日期或可对应校历的周次，无法确定月度汇总月份"
+            return "", "缺少材料日期或可对应校历的周次，无法确定归档月份"
         months = {(endpoint.year, endpoint.month) for week in weeks for endpoint in WEEK_RANGES[week]}
     if len(months) != 1:
-        return "", "材料日期或校历周跨月，无法确定唯一月度汇总月份，请补充明确会议日期"
-    return f"{next(iter(months))[1]}月", ""
+        return "", "材料日期或校历周跨月，无法确定唯一归档月份，请补充明确会议日期"
+    return f"{next(iter(months))[1]:02d}月", ""
+
+
+def attendance_month(evidence: list[str], period: str) -> tuple[str, str]:
+    dates, short_dates, error = _date_evidence(evidence)
+    if error:
+        return "", error
+    if period == CALENDAR_PERIOD:
+        groups, error = _week_evidence(evidence)
+        if error:
+            return "", error
+        if groups:
+            mondays = {WEEK_RANGES[label][0] for group in groups for label in group}
+        else:
+            label = naming_week_label(evidence, period)
+            mondays = {WEEK_RANGES[label][0]} if label in WEEK_RANGES else set()
+    elif not short_dates:
+        mondays = {day - timedelta(days=day.weekday()) for day in dates}
+    else:
+        mondays = set()
+    months = {day.strftime("%m月") for day in mondays}
+    if len(months) != 1:
+        return "", "无法确定唯一的考勤周一所属月份，请核对日期和周次"
+    return months.pop(), ""
 
 
 def resolve_calendar(evidence: list[str], explicit_period: str, *,

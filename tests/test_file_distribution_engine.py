@@ -23,6 +23,8 @@ from tests.test_file_distribution_monthly import _school_workbook
 def root(tmp_path):
     directory = tmp_path / "Ding2026"
     directory.mkdir()
+    for name in ("会议与考勤", "月报"):
+        (directory / name).mkdir()
     return directory
 
 
@@ -117,7 +119,7 @@ def test_preview_makes_no_writes_and_never_recurses_into_subfolders(root):
     assert plan.scanned_count == 2
     assert inventory(root) == before
     assert not (root / "98_系统").exists()
-    assert not (root / "02_学期工作").exists()
+    assert not list((root / "会议与考勤").iterdir())
 
 
 @pytest.mark.parametrize("mode", ["monthly", "weekly"])
@@ -202,12 +204,12 @@ def test_batch_choice_cannot_replace_archive_added_after_preview(root):
 def monthly_revision(root, request):
     if request.param == "学院月报":
         source = write_monthly(root, content="完成三次课程检查。")
-        target = root / "月报/10月/学院月报/【健康学院】学院月报-副院长-10月-提交人甲.xlsx"
+        target = root / "月报/2026-2027-1/10月/学院月报/【健康学院】学院月报-副院长-10月-提交人甲.xlsx"
         target.parent.mkdir(parents=True)
         write_monthly(target.parent, name=target.name)
         return source, target
     source = root / "健康学院11月重点工作总结及12月重点工作计划.xlsx"
-    target = root / "月报/11月/校办月报" / source.name
+    target = root / "月报/2026-2027-1/11月/校办月报" / source.name
     target.parent.mkdir(parents=True)
     workbook = _school_workbook("11", "12")
     workbook.save(target)
@@ -280,7 +282,7 @@ def test_monthly_replacement_failure_preserves_both_versions(root, monthly_revis
 
 def test_monthly_rename_logs_original_and_final_path_without_touching_archive(root):
     source = write_monthly(root)
-    archive = root / "月报/09月/学院月报"
+    archive = root / "月报/2026-2027-1/09月/学院月报"
     archive.mkdir(parents=True)
     historic = write_monthly(archive)
     before_history = inventory(archive)
@@ -382,7 +384,7 @@ def test_preview_becomes_invalid_after_source_content_or_timestamp_changes(root,
     assert result.moved == 0
 
 
-@pytest.mark.parametrize("same_content,expected", [(True, "ready"), (False, "collision")])
+@pytest.mark.parametrize("same_content,expected", [(True, "duplicate"), (False, "collision")])
 def test_preexisting_target_is_detected_in_preview_and_kept_untouched(root, same_content, expected):
     source = write_minutes(root)
     _, ready = ready_plan(root)
@@ -405,7 +407,7 @@ def test_target_created_after_preview_is_rechecked_before_move(root, same_conten
     target.write_bytes(source.read_bytes() if same_content else b"do not overwrite")
     original_target = target.read_bytes()
     result = engine.execute(plan, [source.name])
-    assert result_item(result, source.name).status == ('copied' if mode == 'weekly' and same_content else expected)
+    assert result_item(result, source.name).status == expected
     assert source.exists()
     assert target.read_bytes() == original_target
     assert result.moved == 0
@@ -421,9 +423,7 @@ def test_different_filename_with_same_content_is_not_duplicated(root):
     before = inventory(root)
     preview = engine.scan(root, "weekly")
     item = next(item for item in preview.items if item.name == source.name)
-    assert item.status == "ready"
-    assert Path(item.destination) == existing
-    assert item.summary_destination
+    assert item.status == "duplicate" and source.exists()
     assert inventory(root) == before
 
 

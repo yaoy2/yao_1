@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 from zipfile import ZipFile
 
@@ -20,7 +21,16 @@ DATE = re.compile(r"(20\d{2})[年/.-](\d{1,2})[月/.-](\d{1,2})(?:日|号)?")
 
 
 def read_image_text(path: Path) -> tuple[str, str]:
-    """Use installed Windows OCR only; an unavailable reader leaves the file in place."""
+    """Use the platform's offline OCR, leaving uncertain images for review."""
+    if sys.platform == "darwin":
+        helper = Path(__file__).with_name("invoice_ocr")
+        try:
+            result = subprocess.run([str(helper), str(path.absolute())], capture_output=True,
+                                    text=True, encoding="utf-8", timeout=30, check=True)
+            text = result.stdout.strip()[:20_000]
+            return text, "" if text else "本机 Vision 未识别到文字，请人工核对"
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return "", "本机 Vision 图片识别不可用或未完成，请人工核对"
     if os.name != "nt":
         return "", "图片需要本机 Windows 文字识别，当前系统不支持"
     executable = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
@@ -83,7 +93,7 @@ def _invoice_evidence(text: str, limitation: str = "") -> Decision:
     if len(years) != 1:
         return Decision("review", kind="发票", reason="票面年份缺失或出现多个年份，无法确定归档年度")
     return Decision("ready", kind="发票", period=years.pop(),
-                    reason="已核对票面抬头、号码、日期及金额，归入现有年度发票目录")
+                    reason="已核对票面抬头、号码、日期及金额，按开票年份归档")
 
 
 def _is_invoice_index(path: Path) -> bool:
@@ -147,8 +157,7 @@ def classify_invoice(path: Path, root: Path) -> Decision:
     if decision.status != "ready":
         return decision
     year = decision.period
-    relative = Path("07_年度工作档案") / f"{year}年" / "财务" / f"{year}年发票"
-    if not (root / relative).is_dir():
-        return Decision("review", kind=decision.kind, period=year,
-                        reason=f"未找到现有的{year}年发票文件夹，不另建或猜测目标")
+    relative = Path("财务") / year / "报销发票"
+    if not (root / "财务").is_dir():
+        return Decision("review", kind=decision.kind, period=year, reason="缺少一级目录“财务”，请核对根目录")
     return Decision("ready", kind=decision.kind, period=year, relative_dir=relative.as_posix(), reason=decision.reason)

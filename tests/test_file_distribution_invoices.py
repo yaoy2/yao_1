@@ -30,7 +30,7 @@ INVOICE_TEXT = """电子发票（普通发票）
 @pytest.fixture
 def root(tmp_path):
     path = tmp_path / "Ding2026"
-    (path / "07_年度工作档案/2026年/财务/2026年发票").mkdir(parents=True)
+    (path / "财务/2026/报销发票").mkdir(parents=True)
     return path
 
 
@@ -55,7 +55,7 @@ def test_explicit_invoice_selection_moves_original_bytes(root, mode):
     assert len(plan.items) == 1
     item = plan.items[0]
     assert (item.status, item.kind, item.period) == ("ready", "发票", "2026")
-    assert Path(item.destination).parent == root / "07_年度工作档案/2026年/财务/2026年发票"
+    assert Path(item.destination).parent == root / "财务/2026/报销发票"
     result = engine.execute(plan, [source.name])
     assert result.moved == 1
     assert not source.exists()
@@ -112,17 +112,18 @@ def test_missing_year_or_conflicting_years_do_not_guess_destination(root):
         assert invoices.classify_invoice(source, root).status == "review"
 
 
-def test_missing_annual_folder_is_not_created(root):
+def test_missing_annual_folder_created_only_on_execution(root):
     source = write_invoice(root, text=INVOICE_TEXT.replace("2026年11月02日", "2025年11月02日"))
     decision = invoices.classify_invoice(source, root)
-    assert decision.status == "review"
-    assert "未找到现有的2025年发票文件夹" in decision.reason
-    assert not (root / "07_年度工作档案/2025年").exists()
+    assert decision.status == "ready"
+    assert not (root / "财务/2025").exists()
+    assert engine.execute(engine.scan(root, "invoice"), [source.name]).moved == 1
+    assert (root / "财务/2025/报销发票" / source.name).is_file()
 
 
 def test_duplicate_under_another_name_is_preserved(root):
     source = write_invoice(root)
-    target = root / "07_年度工作档案/2026年/财务/2026年发票/已保存发票.pdf"
+    target = root / "财务/2026/报销发票/已保存发票.pdf"
     target.write_bytes(source.read_bytes())
     before = hashlib.sha256(source.read_bytes()).hexdigest()
     item = engine.scan(root, "invoice").items[0]
@@ -162,7 +163,7 @@ def test_compressed_package_and_unreadable_scans_stay_for_review(root, monkeypat
 
 def test_invoice_target_does_not_allow_arbitrary_finance_directories(root):
     from integrations.file_distribution.models import Decision
-    decision = Decision("ready", kind="发票", relative_dir="07_年度工作档案/2026年/财务/其他资料")
+    decision = Decision("ready", kind="发票", relative_dir="财务/2026/其他资料")
     with pytest.raises(ValueError):
         engine._target(root, decision, "发票.pdf")
 

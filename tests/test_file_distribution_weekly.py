@@ -19,7 +19,7 @@ class WeeklyClassificationTests(unittest.TestCase):
                 self.assertEqual(result.period, "2026-2027-1")
                 self.assertEqual(
                     result.relative_dir,
-                    f"02_学期工作/2026-2027-1/03_会议_考勤/党政联席会_系部例会/{expected}",
+                    f"会议与考勤/2026-2027-1/09月/系部例会/{expected}",
                 )
 
     def test_chinese_term_short_years_and_unicode(self):
@@ -47,7 +47,7 @@ class WeeklyClassificationTests(unittest.TestCase):
             with self.subTest(week=week):
                 result = classify_weekly(f"健服系26-27-1{week}考勤表.xlsx")
                 self.assertEqual((result.status, result.kind), ("ready", "考勤记录"))
-                self.assertTrue(result.relative_dir.endswith("考勤记录/健康服务与管理系"))
+                self.assertTrue(result.relative_dir.endswith("考勤/健康服务与管理系"))
                 self.assertNotIn("未识别周次", result.reason)
 
     def test_no_week_requires_review_for_standard_filename(self):

@@ -22,7 +22,8 @@ def test_news_preview_and_move_keep_word_and_nested_originals(tmp_path):
     attendance = tmp_path / "健康体育部-第7周-考勤表.png"
     attendance.write_bytes(b"attendance")
     archive = tmp_path / NEWS_DIRECTORY
-    archive.mkdir()
+    archive.mkdir(parents=True)
+    (tmp_path / "会议与考勤").mkdir()
     write_minutes(archive, name="喜报.docx")
     original_word = word.read_bytes()
     plan = scan(tmp_path, ("news", "minutes", "attendance"))
@@ -38,11 +39,12 @@ def test_news_preview_and_move_keep_word_and_nested_originals(tmp_path):
     assert result.moved == 2
     assert (archive / folder.name / photos.name / photo.name).read_bytes() == b"original photo"
     assert (archive / folder.name / word.name).read_bytes() == original_word
-    assert (archive / single.name).is_file()
+    assert (archive / single.stem / single.name).is_file()
     assert minutes.exists() and attendance.exists() and not folder.exists() and not single.exists()
 
 
 def test_weak_candidate_and_mixed_records_have_distinct_controls(tmp_path):
+    (tmp_path / "新闻").mkdir()
     weak = tmp_path / "编号01"
     weak.mkdir()
     (weak / "稿件.doc").write_bytes(b"legacy Word")
@@ -61,6 +63,7 @@ def test_weak_candidate_and_mixed_records_have_distinct_controls(tmp_path):
 
 
 def test_news_folder_changes_and_archive_conflicts_preserve_sources(tmp_path):
+    (tmp_path / "新闻").mkdir()
     folder = tmp_path / "学院新闻稿"
     folder.mkdir()
     (folder / "新闻稿.doc").write_bytes(b"legacy Word")

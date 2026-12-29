@@ -12,6 +12,7 @@ if str(ROOT) not in sys.path:
 from utils.ui_theme import render_home_link
 from integrations.file_distribution.rules import (
     ENTRY_FILENAME,
+    MAC_FILENAME,
     RELEASE_DATE,
     RULE_ROWS,
     USER_GUIDE,
@@ -21,13 +22,13 @@ from integrations.file_distribution.rules import (
 st.set_page_config(page_title="M20 · 文件分发", page_icon="📂", layout="wide")
 render_home_link()
 st.title("M20 · 文件分发")
-st.caption("月报、系部及学院党政联席会纪要、考勤、发票、学院新闻、学院发文和个人收藏，共用一套规则，预览后分发。")
+st.caption("月报、系部及学院党政联席会纪要、考勤、发票、学院新闻、学院发文、专项材料和个人收藏，共用一套规则，预览后分发。")
 st.markdown(
-    f"在 **Ding2026** 文件夹内双击 **{ENTRY_FILENAME}**，分别勾选 **会议纪要**、**考勤记录**、**月报**、**发票**、**学院新闻**、**学院发文**、**个人收藏**。"
+    f"在 **Ding2026** 文件夹内按平台双击 **{ENTRY_FILENAME}** 或 **{MAC_FILENAME}**，分别勾选 **会议纪要**、**考勤记录**、**月报**、**发票**、**学院新闻**、**学院发文**、**专项材料**、**个人收藏**。"
     "默认只选纪要和考勤；点击预览，核对文件去向后点击分发，界面显示实时过程与结果。未选规则不处理。"
 )
 st.table(RULE_ROWS)
-st.info("本页展示与本地程序共用的规则；文件预览和分发在双击程序中完成。")
+st.info("本页展示与本地程序共用的规则；文件预览和分发在双击程序中完成。专项材料也可用本地命令行执行。")
 
 with st.expander("使用与 Drive 同步说明"):
     st.markdown(USER_GUIDE)

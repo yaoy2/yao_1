@@ -5,6 +5,10 @@
 
 This English change log mirrors the project history maintained in `CHANGELOG_ZH-CN.md`. It keeps the same dated structure and preserves the operational notes that matter for later troubleshooting: what changed, why it changed, what failed or detoured, and how the work was verified.
 
+## 2026-12-29
+
+- **M20 1.11.0** pairs Windows and Mac builds from the same commit. Archives are organized by work category. Minutes have one destination, attendance uses Monday’s month, and articles get individual folders. Local special rules support unattended filing. Platform OCR results can differ.
+
 ## 2026-12-28
 
 - **M40 collection table**: the workbench now opens on one table with material, due time, source notice and submission progress, in that order. Overdue items come first, and per-person records open under "明细" (Details). The former "今天" (Today) tab is merged into it. The ledger gains fields for the source notice and time of day. New collections must cite a notice, and changing a due time requires the new notice. Existing ledgers still load. See the [guide](docs/guides/m40_workbench.md) (Chinese).

@@ -8,13 +8,14 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
+import sys
+import unicodedata
 import stat
 from typing import Callable, Iterable
 import uuid
 
 from .models import Decision, ExecutionResult, Plan, PlanItem, ProgressEvent, selected_rules
-from . import collection
+from . import collection, special
 from .dispatch import DISPATCH_ARCHIVE, DISPATCH_KIND, classify_dispatch, dispatch_number, is_dispatch_named
 from .dingtalk_dispatch import DingTalkError, DingTalkRegister, REGISTER_YEAR
 from .file_dates import creation_date_bounds, creation_time_ns, validate_start_date
@@ -24,7 +25,7 @@ from .news import NEWS_DIRECTORY, classify_news_file, classify_news_folder, is_n
 from .readers import read_document_text
 from .rules import RELEASE_DATE, VERSION
 from .school_calendar import CALENDAR_PERIOD
-from .weekly import classify_weekly, with_monthly_summary
+from .weekly import classify_weekly
 
 
 def _now() -> str:
@@ -55,7 +56,7 @@ def _root(path: str | Path) -> Path:
 
 
 @contextmanager
-def _read_locked(path: Path, *, for_move: bool = False):
+def _read_locked(path: Path, *, for_move: bool = False, exclusive: bool = False):
     """Windows denies writes while reading/moving; only our read handle is closed."""
     if os.name == "nt":
         import ctypes
@@ -69,7 +70,7 @@ def _read_locked(path: Path, *, for_move: bool = False):
         access = 0x80000000 | (0x10000 if for_move else 0)
         # The move handle denies rename/delete by another process until verification ends.
         share = 0x1 if for_move else 0x1 | 0x4
-        handle = create(str(path), access, share, None, 3, 0x80, None)
+        handle = create(str(path), access, 0 if exclusive else share, None, 3, 0x80, None)
         if handle == wintypes.HANDLE(-1).value:
             raise ctypes.WinError(ctypes.get_last_error())
         try:
@@ -83,6 +84,9 @@ def _read_locked(path: Path, *, for_move: bool = False):
             yield stream
     else:
         with path.open("rb") as stream:
+            if exclusive:
+                import fcntl
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
             yield stream
 
 
@@ -97,6 +101,37 @@ def _hash_stream(stream) -> str:
 def _hash_file(path: Path) -> str:
     with _read_locked(path) as stream:
         return _hash_stream(stream)
+
+
+def _path_key(value) -> str:
+    return unicodedata.normalize("NFC", str(value)).casefold()
+
+
+def _candidate(path: Path, rules, config):
+    if "special" not in rules or not config:
+        return None
+    decision = special.match(unicodedata.normalize("NFC", path.name), config)
+    if decision and path.is_dir():
+        if any(_path_key(path.name) == _path_key(r.target.split("/")[0]) for r in config):
+            return None
+        if not is_news_directory_name(path.name) and not re.match(r"^\d{2}_", path.name):
+            return None
+    return decision
+
+
+def _decide(path, root, rules, period, candidate):
+    if candidate:
+        # Unattended special runs must also respect confirmed business classifications.
+        priority = ("minutes", "attendance", "invoice", "monthly", "dispatch")
+        if _matches_rules(path.name, priority):
+            business = _classify(path, root, priority, calendar_period=period)
+            if (business.status == "ready" or business.kind == DISPATCH_KIND
+                    or business.kind in {"发票", "发票压缩包"}):
+                return _classify(path, root, rules, calendar_period=period)
+        if is_dispatch_named(path.stem):
+            return Decision("ignored")
+        return candidate
+    return _classify(path, root, rules, calendar_period=period)
 
 
 def _classify(path: Path, root: Path, mode: str | Iterable[str], *, calendar_period: str = CALENDAR_PERIOD) -> Decision:
@@ -134,7 +169,7 @@ def _classify(path: Path, root: Path, mode: str | Iterable[str], *, calendar_per
         decision = replace(decision, reason=f"{decision.reason}；{limitation}")
     elif limitation and not text.strip() and decision.status == "ready":
         decision = replace(decision, reason=f"{decision.reason}；正文未提取，依据文件名及校历核对")
-    return with_monthly_summary(decision, path.name, text)
+    return decision
 
 
 def _matches_rules(name: str, rules: Iterable[str]) -> bool:
@@ -170,21 +205,24 @@ def _target(root: Path, decision: Decision, filename: str) -> Path:
     if (not filename or Path(filename).name != filename or re.search(r'[<>:"/\\|?*\x00-\x1f]', filename)):
         raise ValueError("归档文件名无效")
     relative = Path(decision.relative_dir)
-    if not decision.relative_dir or relative.is_absolute() or ".." in relative.parts:
+    if not relative.parts or relative.is_absolute() or ".." in relative.parts:
         raise ValueError("归档目标不正确")
     if decision.kind in {"发票", "发票压缩包"}:
-        if not re.fullmatch(r"07_年度工作档案/(20\d{2})年/财务/\1年发票", relative.as_posix()):
+        if not re.fullmatch(r"财务/20\d{2}/报销发票", relative.as_posix()):
             raise ValueError("发票目标不是已核对的年度财务发票目录")
-        if not (root / relative).is_dir():
-            raise ValueError("现有发票目录已变化，请重新预览")
     elif decision.kind == "学院新闻":
-        if relative != Path(NEWS_DIRECTORY):
+        if relative not in (Path(NEWS_DIRECTORY), Path(NEWS_DIRECTORY) / Path(filename).stem):
             raise ValueError("新闻目标不是当前学期新闻目录")
+    elif decision.kind == special.KIND:
+        if len(relative.parts) > 3 or _path_key(relative.parts[0]) == _path_key(filename):
+            raise ValueError("专项归档目标不正确")
     elif decision.kind == DISPATCH_KIND:
         if not re.fullmatch(r"20\d{2}", decision.period) or relative != Path(DISPATCH_ARCHIVE.format(year=decision.period)):
             raise ValueError("发文目标与文号年份不一致")
-    elif relative.parts[0] not in {"月报", "02_学期工作"}:
+    elif relative.parts[0] not in {"月报", "会议与考勤"}:
         raise ValueError("归档目标不在本程序规则内")
+    if not (root / relative.parts[0]).is_dir():
+        raise ValueError(f"缺少一级目录“{relative.parts[0]}”，请核对根目录")
     target = _normal_path(root / relative / filename, root=root)
     for parent in target.parents:
         if parent == root:
@@ -234,7 +272,7 @@ def _folder_members(folder: Path) -> dict[str, os.stat_result]:
         for path in parent.iterdir():
             info = path.lstat()
             if _is_link(path) or not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
-                raise ValueError("新闻文件夹含链接或特殊文件，请核对后重新预览")
+                raise ValueError("文件夹含链接或特殊文件，请核对后重新预览")
             members[path.relative_to(folder).as_posix()] = info
             if stat.S_ISDIR(info.st_mode):
                 pending.append(path)
@@ -242,13 +280,14 @@ def _folder_members(folder: Path) -> dict[str, os.stat_result]:
 
 
 def _folder_layout(members: dict[str, os.stat_result]) -> list[tuple[str, int | None]]:
-    return [(name, None if stat.S_ISDIR(info.st_mode) else info.st_size) for name, info in sorted(members.items())]
+    return [(name, None if stat.S_ISDIR(info.st_mode) else info.st_size)
+            for name, info in sorted(members.items(), key=lambda pair: _path_key(pair[0]))]
 
 
 def _confirm_folder_members(folder: Path, members: dict[str, os.stat_result]) -> None:
     current = _folder_members(folder)
     if current.keys() != members.keys() or any(_signature(info) != _signature(current[name]) for name, info in members.items()):
-        raise ValueError("新闻文件夹内容已变化，请重新预览")
+        raise ValueError("文件夹内容已变化，请重新预览")
 
 
 def _folder_digest(folder: Path, members: dict[str, os.stat_result]) -> tuple[str, int]:
@@ -259,57 +298,74 @@ def _folder_digest(folder: Path, members: dict[str, os.stat_result]) -> tuple[st
         if length is not None:
             with _read_locked(_normal_path(folder / name, root=folder)) as stream:
                 if _signature(os.fstat(stream.fileno())) != _signature(members[name]):
-                    raise ValueError("新闻文件夹内容已变化，请重新预览")
+                    raise ValueError("文件夹内容已变化，请重新预览")
                 digest = _hash_stream(stream)
             size += length
-        entries.append((name, length, digest))
+        entries.append((unicodedata.normalize("NFC", name), length, digest))
     _confirm_folder_members(folder, members)
     data = json.dumps(entries, ensure_ascii=True, separators=(",", ":")).encode("ascii")
     return hashlib.sha256(data).hexdigest(), size
 
 
-def _news_folder_duplicate(target: Path, digest: str, members: dict[str, os.stat_result]) -> tuple[str, str]:
-    layout = _folder_layout(members)
+def _folder_duplicate(target: Path, digest: str, members: dict[str, os.stat_result]) -> tuple[str, str]:
+    def layout_of(entries):
+        return [(_path_key(name), size) for name, size in _folder_layout(entries)]
+
+    layout = layout_of(members)
     if target.exists():
         if target.is_dir():
             existing = _folder_members(target)
-            if _folder_layout(existing) == layout and _folder_digest(target, existing)[0] == digest:
-                return "duplicate", "目标已有同名且内容相同的新闻文件夹；原件保留原处"
-        return "collision", "目标已有同名文件或目录；新闻原件保留原处"
+            if layout_of(existing) == layout and _folder_digest(target, existing)[0] == digest:
+                return "duplicate", "目标已有同名且内容相同的文件夹；原件保留原处"
+        return "collision", "目标已有同名文件或目录；原件保留原处"
     if target.parent.is_dir():
         for other in sorted(target.parent.iterdir(), key=lambda path: path.name.casefold()):
             if not other.is_dir() or _is_link(other):
                 continue
             try:
                 existing = _folder_members(other)
-                if _folder_layout(existing) == layout and _folder_digest(other, existing)[0] == digest:
-                    return "duplicate", f"新闻目录已有相同整包内容：{other.name}；原件保留原处"
+                if layout_of(existing) == layout and _folder_digest(other, existing)[0] == digest:
+                    return "duplicate", f"归档目录已有相同整包内容：{other.name}；原件保留原处"
             except (OSError, ValueError):
                 # An unrelated archive may be offline or contain a link.
                 continue
     return "", ""
 
 
-def _summary_target(root: Path, decision: Decision, filename: str) -> Path | None:
-    if not decision.summary_relative_dir:
-        return None
-    return _target(root, replace(decision, relative_dir=decision.summary_relative_dir), filename)
+def _news_duplicate(root, target, digest, size):
+    archive = root / NEWS_DIRECTORY
+    if archive.is_dir():
+        for current, folders, files in os.walk(archive):
+            folders[:] = [name for name in folders if not _is_link(Path(current) / name)]
+            for name in files:
+                other = Path(current) / name
+                if (is_news_word(other) and not _is_link(other) and other.stat().st_size == size
+                        and _hash_file(other) == digest):
+                    return "duplicate", "本学期已有相同稿件，源文件保留原处"
+    if target.parent.exists():
+        return "collision", "本学期已有同名篇目，请核对后再归档"
+    return "", ""
 
 
-def _minute_targets(root: Path, decision: Decision, name: str, digest: str, size: int) -> tuple[Path, Path, str, str, bool, bool]:
-    primary = _target(root, decision, name)
-    summary = _summary_target(root, decision, name)
-    if summary is None:
-        raise ValueError("会议纪要缺少月度汇总目标，请重新预览")
-    first = _destination_state(primary, digest, size)
-    second = _destination_state(summary, digest, size)
-    if any(state[0] == "collision" for state in (first, second)):
-        status, reason = "collision", "原分类或月度汇总目标同名冲突；两处均不写入，源文件保留原处"
-    elif all(state[0] == "duplicate" for state in (first, second)):
-        status, reason = "duplicate", "原分类和月度汇总均已有相同内容；源文件保留原处"
-    else:
-        status, reason = "", ""
-    return first[2], second[2], status, reason, first[0] == "duplicate", second[0] == "duplicate"
+def _package_state(root, source, target, digest, members, kind):
+    status, reason = _folder_duplicate(target, digest, members)
+    if not status and kind == "学院新闻":
+        for name, info in members.items():
+            if stat.S_ISREG(info.st_mode) and is_news_word(source / name):
+                state, note = _news_duplicate(root, target / name, _hash_file(source / name), info.st_size)
+                if state == "duplicate":
+                    return "review", note + "，请核对整包附件"
+    return status, reason
+
+
+def _source_paths(root, rules, config):
+    for path in root.iterdir():
+        if special.program(path) or (config and special.excluded(path)):
+            continue
+        candidate = _candidate(path, rules, config)
+        if (candidate or path.is_file() or path.is_symlink()
+                or "news" in rules and path.is_dir() and is_news_directory_name(path.name)):
+            yield path, candidate
 
 
 def scan(root: str | Path, mode: str | Iterable[str], *,
@@ -328,19 +384,23 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
     plan = Plan(str(root), mode if isinstance(mode, str) else "selected", _now(), uuid.uuid4().hex,
                 rules=list(rules), calendar_period=calendar_period, start_date=start_date, end_time=end_time)
     planned_hashes = {}
-    paths = sorted((path for path in root.iterdir() if path.is_file() or path.is_symlink()
-                    or ("news" in rules and path.is_dir() and is_news_directory_name(path.name))),
-                   key=lambda p: p.name.casefold())
-    for index, path in enumerate(paths, 1):
+    config, warning = special.load(root) if "special" in rules else ((), "")
+    if warning:
+        plan.warnings.append(warning)
+    paths = sorted(_source_paths(root, rules, config), key=lambda pair: _path_key(pair[0].name))
+    for index, (path, candidate) in enumerate(paths, 1):
         plan.scanned_count += 1
         is_directory = path.is_dir()
-        if not (is_directory and "news" in rules or not is_directory and (
+        if not (candidate or is_directory and "news" in rules or not is_directory and (
                 _matches_rules(path.name, rules) or "news" in rules and is_news_word(path))):
             continue
         _notify(on_progress, "scan", index - 1, len(paths), f"正在核对：{path.name}")
         item = PlanItem(path.name, str(path), is_directory=is_directory)
         try:
             _normal_path(path, root=root)
+            if candidate and not is_directory:
+                with _read_locked(path, exclusive=True):
+                    pass
             with _preview_source(path, is_directory) as (before, stream):
                 if bounds:
                     item.creation_time_ns = creation_time_ns(before)
@@ -349,16 +409,18 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
                         continue
                 members = {}
                 if is_directory:
-                    if not any(is_news_word(child) and (child.is_file() or _is_link(child)) for child in path.iterdir()):
+                    if not candidate and not any(is_news_word(child) and (child.is_file() or _is_link(child)) for child in path.iterdir()):
                         continue
                     members = _folder_members(path)
-                    decision = _classify_news_folder(path, members)
+                    decision = candidate or _classify_news_folder(path, members)
                 else:
-                    decision = _classify(path, root, rules, calendar_period=calendar_period)
+                    decision = _decide(path, root, rules, calendar_period, candidate)
                 if decision.status == "ignored":
                     continue
                 item.status, item.kind, item.period = decision.status, decision.kind, decision.period
                 item.department, item.reason = decision.department, decision.reason
+                if decision.kind == special.KIND:
+                    item.rule = "special"
                 item.manual_selection = decision.manual_selection
                 item.document_number = decision.document_number
                 item.document_title = decision.document_title
@@ -375,33 +437,28 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
                         raise ValueError("扫描时材料发生变化，请重新预览")
                     if bounds and creation_time_ns(current) != item.creation_time_ns:
                         raise ValueError("扫描时文件创建时间发生变化，请重新预览")
-                    if decision.summary_relative_dir:
-                        target, summary, status, reason, primary_exists, _ = _minute_targets(
-                            root, decision, path.name, item.sha256, item.size)
-                        item.summary_destination = str(summary)
-                        if primary_exists and not status:
-                            item.reason += "；原分类已有相同内容，本次补齐月度副本并保留源文件"
+                    target = _target(root, decision, path.name)
+                    if is_directory:
+                        status, reason = _package_state(root, path, target, item.sha256, members, item.kind)
+                    elif decision.kind == "学院新闻":
+                        status, reason = _news_duplicate(root, target, item.sha256, item.size)
+                    elif item.document_number:
+                        status, reason = _dispatch_duplicate(target, item.document_number, item.sha256, item.size)
                     else:
-                        target = _target(root, decision, path.name)
-                        if is_directory:
-                            status, reason = _news_folder_duplicate(target, item.sha256, members)
-                        elif item.document_number:
-                            status, reason = _dispatch_duplicate(target, item.document_number, item.sha256, item.size)
+                        status, reason = _duplicate(target, item.sha256, item.size)
+                    if status == "collision" and item.kind in MONTHLY_KINDS and target.is_file():
+                        previous_digest = _hash_file(_normal_path(target, root=root))
+                        if previous_digest != item.sha256:
+                            item.previous_archive_sha256 = previous_digest
+                            item.monthly_version_choice = True
+                            reason = "归档位置已有同名月报。采用此版本后更新归档，旧稿留存。"
                         else:
-                            status, reason = _duplicate(target, item.sha256, item.size)
-                        if status == "collision" and item.kind in MONTHLY_KINDS and target.is_file():
-                            previous_digest = _hash_file(_normal_path(target, root=root))
-                            if previous_digest != item.sha256:
-                                item.previous_archive_sha256 = previous_digest
-                                item.monthly_version_choice = True
-                                reason = "归档位置已有同名月报。采用此版本后更新归档，旧稿留存。"
-                            else:
-                                status, reason = "duplicate", "目标已有同名且内容相同的文件。"
+                            status, reason = "duplicate", "目标已有同名且内容相同的文件。"
                     item.destination = str(target)
                     if target.name != path.name:
                         item.reason += f"；分发后统一命名为：{target.name}"
-                    key = (str(target.parent).casefold(), str(Path(item.summary_destination).parent).casefold()
-                           if item.summary_destination else "", item.sha256)
+                    scope = root / NEWS_DIRECTORY if item.kind == "学院新闻" else target.parent
+                    key = (_path_key(scope), item.sha256)
                     if not status and key in planned_hashes:
                         status, reason = "duplicate", f"与本批文件内容相同：{planned_hashes[key]}；先处理该文件，当前源文件保留原处"
                     if status:
@@ -421,9 +478,10 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
         if item.document_number and item.sha256:
             document_numbers.setdefault(item.document_number, []).append(item)
         if item.destination and item.sha256 and item.status in {"ready", "duplicate"}:
-            for destination in (item.destination, item.summary_destination):
-                if destination:
-                    destinations.setdefault(destination.casefold(), []).append(item)
+            destination = Path(item.destination)
+            if item.kind == "学院新闻" and not item.is_directory:
+                destination = destination.parent
+            destinations.setdefault(_path_key(destination), []).append(item)
     for group in destinations.values():
         if len({item.sha256 for item in group}) > 1:
             monthly_group = all(item.kind in MONTHLY_KINDS for item in group)
@@ -447,8 +505,11 @@ def _scan_collection(root: Path, plan: Plan, bounds, on_progress) -> None:
     def progress(stage, completed, total, message):
         _notify(on_progress, stage, completed, total, message)
 
+    skip = {item.source for item in plan.items}
+    if "special" in plan.rules and not plan.warnings:
+        skip.update(str(path) for path in root.iterdir() if special.excluded(path))
     items, scanned, outside = collection.scan_items(
-        root, bounds=bounds, skip_sources={item.source for item in plan.items}, on_progress=progress)
+        root, bounds=bounds, skip_sources=skip, on_progress=progress)
     plan.items.extend(items)
     plan.scanned_count += scanned
     plan.date_excluded_count += outside
@@ -535,30 +596,12 @@ def _move_no_replace(source: Path, target: Path, stream=None) -> None:
         rename.restype = wintypes.BOOL
         if not rename(msvcrt.get_osfhandle(stream.fileno()), 3, buffer, len(buffer)):
             raise ctypes.WinError(ctypes.get_last_error())
+    elif sys.platform == "darwin":
+        _move_directory_no_replace(source, target)
     else:
         # Same-volume no-overwrite move for tests and optional non-Windows CLI use.
         os.link(source, target, follow_symlinks=False)
         source.unlink()
-
-
-def _copy_no_replace(stream, target: Path, digest: str) -> None:
-    """Only discard an incomplete file created by this copy; never replace existing content."""
-    created = None
-    try:
-        with target.open("xb") as output:
-            created = os.fstat(output.fileno())
-            stream.seek(0)
-            shutil.copyfileobj(stream, output, 1024 * 1024)
-            output.flush()
-            os.fsync(output.fileno())
-        if _hash_file(target) != digest:
-            raise ValueError("月度汇总副本内容校验失败，源文件保留")
-    except Exception:
-        if created and target.exists():
-            current = target.lstat()
-            if (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino):
-                target.unlink()
-        raise
 
 
 def _move_directory_no_replace(source: Path, target: Path) -> None:
@@ -579,7 +622,7 @@ def _move_directory_no_replace(source: Path, target: Path) -> None:
         raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()), str(target))
 
 
-def _execute_news_folder(root: Path, source: Path, item: PlanItem, bounds, log) -> None:
+def _execute_folder(root: Path, source: Path, item: PlanItem, bounds, log, candidate) -> None:
     before = source.stat()
     if bounds and (creation_time_ns(before) != item.creation_time_ns
                    or not bounds[0] <= item.creation_time_ns <= bounds[1]):
@@ -588,27 +631,27 @@ def _execute_news_folder(root: Path, source: Path, item: PlanItem, bounds, log) 
     members = _folder_members(source)
     digest, size = _folder_digest(source, members)
     if (size, before.st_mtime_ns, digest) != (item.size, item.mtime_ns, item.sha256):
-        item.status, item.reason = "changed", "预览后新闻文件夹已变化，请重新预览"
+        item.status, item.reason = "changed", "预览后文件夹已变化，请重新预览"
         return
-    decision = _classify_news_folder(source, members)
+    decision = candidate or _classify_news_folder(source, members)
     if decision.status != "ready":
         item.status, item.reason = "review", "执行前重新核对未通过，请重新预览"
         return
     target = _target(root, decision, source.name)
-    if target != Path(item.destination) or item.summary_destination:
+    if target != Path(item.destination) or item.kind != decision.kind:
         item.status, item.reason = "changed", "目标与预览不一致，请重新预览"
         return
-    status, reason = _news_folder_duplicate(target, digest, members)
+    status, reason = _package_state(root, source, target, digest, members, item.kind)
     if status:
         item.status, item.reason = status, reason
         return
     _write_record(log, "planned", file=asdict(item))
-    target.parent.mkdir(exist_ok=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
     _target(root, decision, source.name)
     _normal_path(source, root=root)
     _confirm_folder_members(source, members)
     if _signature(source.stat()) != _signature(before):
-        raise ValueError("执行前新闻文件夹已变化，请重新预览")
+        raise ValueError("执行前文件夹已变化，请重新预览")
     _move_directory_no_replace(source, target)
     try:
         if _folder_digest(target, _folder_members(target)) != (digest, size):
@@ -675,6 +718,7 @@ def retry_dispatch_sync(root: str | Path, *, on_progress=None) -> ExecutionResul
                         completed.add(key)
                     else:
                         # A crash may occur after move but before the `result` event is written.
+                        details.pop("summary_destination", None)  # legacy records
                         pending[key] = PlanItem(**details)
         items = [item for key, item in pending.items() if key not in completed]
         if not items:
@@ -757,7 +801,6 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                 continue
             replacing_archive = item.name in adopted and bool(item.previous_archive_sha256)
             moved = False
-            summary_saved = False
             _notify(on_progress, "moving", completed, len(selected), f"正在分发：{item.name}", item)
             try:
                 if item.rule == collection.COLLECTION_RULE:
@@ -767,16 +810,23 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                     _write_record(log, "result", file=asdict(item))
                     continue
                 source = _normal_path(Path(item.source), root=root)
-                valid_source = ("news" in rules and is_news_directory_name(source.name) and source.is_dir()
+                config, warning = special.load(root) if "special" in rules else ((), "")
+                candidate = None if "special" in rules and special.excluded(source) else _candidate(source, rules, config)
+                if item.rule == "special" and (not candidate or special.program(source)):
+                    raise ValueError(warning or "专项规则或文件占用状态已变化，请重新预览")
+                valid_source = (source.is_dir() and (candidate or "news" in rules and is_news_directory_name(source.name))
                                 if item.is_directory else source.is_file())
                 if source.parent != root or source.name != item.name or not valid_source:
                     item.status, item.reason = "changed", "源材料已不在根目录，请重新预览"
                     _write_record(log, "result", file=asdict(item))
                     continue
                 if item.is_directory:
-                    _execute_news_folder(root, source, item, bounds, log)
+                    _execute_folder(root, source, item, bounds, log, candidate)
                     _write_record(log, "result", file=asdict(item))
                     continue
+                if candidate:
+                    with _read_locked(source, exclusive=True):
+                        pass
                 with _read_locked(source) as stream:
                     info = os.fstat(stream.fileno())
                     if bounds and (creation_time_ns(info) != item.creation_time_ns
@@ -789,32 +839,28 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                         item.status, item.reason = "changed", "预览后文件已变化，请重新预览；本次未移动"
                         _write_record(log, "result", file=asdict(item))
                         continue
-                    decision = _classify(source, root, rules, calendar_period=plan.calendar_period)
+                    decision = _decide(source, root, rules, plan.calendar_period, candidate)
                     if decision.status != "ready":
                         item.status, item.reason = "review", "执行前重新核对未通过：" + decision.reason
                         _write_record(log, "result", file=asdict(item))
                         continue
                     if replacing_archive and (decision.kind not in MONTHLY_KINDS or decision.kind != item.kind):
                         raise ValueError("月报归属与预览不一致，请重新预览")
-                    summary = None
-                    primary_exists = summary_exists = False
-                    if decision.summary_relative_dir:
-                        target, summary, status, reason, primary_exists, summary_exists = _minute_targets(
-                            root, decision, source.name, current_digest, info.st_size)
+                    target = _target(root, decision, source.name)
+                    if decision.kind == DISPATCH_KIND:
+                        expected_fields = (item.document_number, item.document_title, item.document_date)
+                        if (decision.document_number, decision.document_title, decision.document_date) != expected_fields:
+                            item.status, item.reason = "changed", "发文登记信息与预览不一致，请重新预览"
+                            _write_record(log, "result", file=asdict(item))
+                            continue
+                        status, reason = _dispatch_duplicate(target, decision.document_number, current_digest, info.st_size)
+                    elif decision.kind == "学院新闻":
+                        status, reason = _news_duplicate(root, target, current_digest, info.st_size)
+                    elif replacing_archive:
+                        status, reason = "", ""
                     else:
-                        target = _target(root, decision, source.name)
-                        if decision.kind == DISPATCH_KIND:
-                            expected_fields = (item.document_number, item.document_title, item.document_date)
-                            if (decision.document_number, decision.document_title, decision.document_date) != expected_fields:
-                                item.status, item.reason = "changed", "发文登记信息与预览不一致，请重新预览"
-                                _write_record(log, "result", file=asdict(item))
-                                continue
-                            status, reason = _dispatch_duplicate(target, decision.document_number, current_digest, info.st_size)
-                        elif replacing_archive:
-                            status, reason = "", ""
-                        else:
-                            status, reason = _duplicate(target, current_digest, info.st_size)
-                    if target != Path(item.destination) or (str(summary) if summary else "") != item.summary_destination:
+                        status, reason = _duplicate(target, current_digest, info.st_size)
+                    if target != Path(item.destination) or decision.kind != item.kind:
                         item.status, item.reason = "changed", "目标与预览不一致，请重新预览"
                         _write_record(log, "result", file=asdict(item))
                         continue
@@ -832,6 +878,8 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                         if bounds and creation_time_ns(locked) != item.creation_time_ns:
                             raise ValueError("执行前文件创建时间已变化，请重新预览")
                         _target(root, decision, source.name)
+                        if item.rule == "special" and special.excluded(source):
+                            raise ValueError("文件正在使用，已保留原件")
                         if replacing_archive:
                             moved = _replace_monthly_archive(root, source, target, item, move_stream, log, log_path)
                             if not moved:
@@ -839,38 +887,21 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                                 continue
                         else:
                             _write_record(log, "planned", file=asdict(item))
-                            if summary is not None:
-                                summary.parent.mkdir(parents=True, exist_ok=True)
-                                _summary_target(root, decision, source.name)
-                                _normal_path(summary, root=root)
-                                if not summary_exists:
-                                    _copy_no_replace(move_stream, summary, item.sha256)
-                                if _hash_file(summary) != item.sha256:
-                                    raise ValueError("月度汇总副本已变化，源文件保留")
-                                summary_saved = True
-                            if not primary_exists:
-                                target.parent.mkdir(parents=True, exist_ok=True)
-                                _target(root, decision, source.name)
-                                _move_no_replace(source, target, move_stream)
-                                moved = True
+                            target.parent.mkdir(parents=True, exist_ok=decision.kind != "学院新闻")
+                            _target(root, decision, source.name)
+                            _move_no_replace(source, target, move_stream)
+                            moved = True
                         if _hash_file(target) != item.sha256:
                             raise ValueError("已移至预览目标，但内容核验未通过，请根据记录检查目标文件")
-                        if summary is not None and _hash_file(summary) != item.sha256:
-                            raise ValueError("原分类已归档，但月度汇总副本发生变化，请检查记录")
-                        item.status = "moved" if moved else "copied"
+                        item.status = "moved"
                         if replacing_archive:
                             item.reason = "已采用此版本。新稿和旧稿备份均已核验。"
-                        elif summary is not None:
-                            item.reason = ("已分发，原分类和月度汇总两份内容校验一致" if moved
-                                           else "已补齐月度汇总副本，两份内容一致；原分类已有相同内容，源文件保留")
                         else:
                             item.reason = (f"已分发并统一命名为：{target.name}，内容校验一致" if target.name != item.name
                                            else "已分发，原文件名保留，内容校验一致")
             except Exception as exc:
                 item.status = "error"
                 item.reason = ("文件已移动，请检查记录：" if moved else "未移动：") + str(exc)
-                if summary_saved:
-                    item.reason += f"；月度副本已保存于：{item.summary_destination}"
             finally:
                 completed += 1
                 _notify(on_progress, "result", completed, len(selected), item.reason, item)
@@ -879,5 +910,5 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                       and item.kind == DISPATCH_KIND and item.period == REGISTER_YEAR]
         _sync_dispatches(root, dispatches, log, on_progress)
         _write_record(log, "complete", moved=sum(item.status == "moved" for item in items),
-                      copied=sum(item.status == "copied" for item in items), selected=len(selected))
+                      selected=len(selected))
     return ExecutionResult(items, str(log_path))

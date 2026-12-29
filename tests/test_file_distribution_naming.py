@@ -11,6 +11,11 @@ from tests.test_file_distribution_invoices import write_invoice
 from tests.test_file_distribution_party_minutes import STANDARD, HEADING
 
 
+@pytest.fixture(autouse=True)
+def archive(tmp_path):
+    (tmp_path / "会议与考勤").mkdir()
+
+
 @pytest.mark.parametrize('unit,expected', [
     ('医学信息工程系', '医学信息工程系'), ('医学影像系', '医学影像系'),
     ('健康服务与管理系', '健康服务与管理系'), ('健服系', '健康服务与管理系'),
@@ -18,7 +23,7 @@ from tests.test_file_distribution_party_minutes import STANDARD, HEADING
 ])
 @pytest.mark.parametrize('kind,extension', [('会议纪要', '.DOCX'), ('考勤表', '.xlsx')])
 def test_formal_department_names_and_original_extension_are_preserved(unit, expected, kind, extension):
-    result = classify_weekly(f'{unit}2026-2027学年第一学期第七周{kind}{extension}')
+    result = classify_weekly(f'{unit}2026-2027学年第一学期第七周{kind}{extension}', "日期：20261028" if kind == "会议纪要" else "")
     assert result.status == 'ready'
     stem = f'{expected}-会议纪要-第7周' if kind == '会议纪要' else f'考勤表-{expected}-第7周'
     assert result.target_name == stem + extension
@@ -28,7 +33,7 @@ def test_formal_department_names_and_original_extension_are_preserved(unit, expe
 @pytest.mark.parametrize('hint,text,label,date_suffix', [
     ('20261028', '', '第7周', '-20261028'), ('', '会议日期：2026年9月21日', '第2周', '-20260921'),
     ('第六至七周', '考勤日期：2026年10月20日', '第6—7周', '-20261020'),
-    ('第六、八周', '', '第6、8周', ''), ('考试周', '', '考试周', ''), ('总结周', '', '总结周', ''),
+    ('第四、六周', '', '第4、6周', ''), ('考试周', '', '考试周', ''), ('总结周', '', '总结周', ''),
 ])
 def test_calendar_dates_and_full_multi_week_ranges_supply_naming_label(hint, text, label, date_suffix):
     result = classify_weekly(f'健康体育部2026-2027-1-{hint}考勤表.PDF', text)
@@ -47,7 +52,7 @@ def test_two_dated_attendance_images_in_one_week_both_move_without_losing_bytes(
     assert len(plan.items) == 2 and all(item.status == 'ready' for item in plan.items)
     assert {Path(item.destination).name for item in plan.items} == {
         f'考勤表-医学影像系-第8周-{date}.JPG' for date in ('20261103', '20261106')}
-    assert all('正文未提取' in item.reason and not item.summary_destination for item in plan.items)
+    assert all('正文未提取' in item.reason for item in plan.items)
     result = engine.execute(plan, originals)
     assert result.moved == 2
     for item in result.items:
@@ -55,7 +60,7 @@ def test_two_dated_attendance_images_in_one_week_both_move_without_losing_bytes(
         assert not Path(item.source).exists()
 
 
-def test_generic_meeting_pdf_reads_heading_and_uses_both_minute_targets(tmp_path):
+def test_generic_meeting_pdf_reads_heading_and_uses_single_minute_target(tmp_path):
     name = '健康学院医学影像系会议2026-2027-1第8周20261104.pdf'
     source = write_invoice(tmp_path, name, '医学影像系会议纪要\n会议日期：2026年11月4日')
     original = source.read_bytes()
@@ -64,9 +69,9 @@ def test_generic_meeting_pdf_reads_heading_and_uses_both_minute_targets(tmp_path
     item, = plan.items
     assert item.status == 'ready' and item.kind == '会议纪要'
     assert Path(item.destination).name == '医学影像系-会议纪要-第8周.pdf'
-    assert '11月会议纪要-健康学院' in item.summary_destination
+    assert Path(item.destination).parent == tmp_path / "会议与考勤/2026-2027-1/11月/系部例会/医学影像系"
     assert engine.execute(plan, [name]).moved == 1
-    assert Path(item.destination).read_bytes() == Path(item.summary_destination).read_bytes() == original
+    assert Path(item.destination).read_bytes() == original
 
 
 @pytest.mark.parametrize('text', ['', '医学影像系会议议程', '医学影像系第7周会议纪要'])
@@ -90,7 +95,7 @@ def test_only_a_unique_material_date_is_added_to_attendance_name(name, text, suf
 
 
 @pytest.mark.parametrize('name', [
-    '医学信息工程系-会议纪要-第7周.docx', '考勤表-健康体育部-第7周.XLSX',
+    '医学信息工程系-会议纪要-第6周.docx', '考勤表-健康体育部-第7周.XLSX',
 ])
 def test_already_standard_names_are_idempotent(name):
     result = classify_weekly(name)
@@ -100,7 +105,7 @@ def test_already_standard_names_are_idempotent(name):
 def test_old_term_never_uses_current_calendar_to_invent_naming_week():
     dated = classify_weekly('医学影像系2025-2026-1会议纪要20251028.pdf')
     assert dated.status == 'review' and not dated.target_name
-    explicit = classify_weekly('医学影像系2025-2026-1第17周会议纪要.pdf')
+    explicit = classify_weekly('医学影像系2025-2026-1第17周会议纪要20260105.pdf')
     assert explicit.status == 'ready'
     assert explicit.target_name == '医学影像系-会议纪要-第17周.pdf'
     conflict = classify_weekly('医学影像系2025-2026-1第7周会议纪要.pdf', '医学影像系第8周会议纪要')
@@ -160,7 +165,7 @@ def test_existing_standard_name_is_never_overwritten(tmp_path, same_content):
     target.write_bytes(source.read_bytes() if same_content else b'existing different record')
     before = inventory(tmp_path)
     rescanned = engine.scan(tmp_path, 'weekly')
-    assert rescanned.items[0].status == ('ready' if same_content else 'collision')
+    assert rescanned.items[0].status == ('duplicate' if same_content else 'collision')
     # Even the earlier preview is rechecked at execution time.
     result = engine.execute(plan, [source.name])
     assert result.moved == 0 and source.exists()

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import sys
 import calendar
 import queue
 import subprocess
@@ -20,6 +22,9 @@ from .models import ExecutionResult, Plan, PlanItem, ProgressEvent, RULE_LABELS,
 from .file_dates import validate_start_date
 from .rules import RELEASE_DATE, VERSION
 from .school_calendar import CALENDAR_LABEL, CALENDAR_PERIOD
+
+
+FONT = "PingFang SC" if sys.platform == "darwin" else "Microsoft YaHei UI"
 
 
 class DistributionWindow:
@@ -78,18 +83,25 @@ class DistributionWindow:
         height = min(760, max(620, self.window.winfo_screenheight() - 100))
         self.window.geometry(f"{width}x{height}")
         self.window.minsize(960, 620)
-        self.window.configure(background="#F5F6F8")
+        dark = (sys.platform == "darwin" and self.window.tk.call("tk", "windowingsystem") == "aqua"
+                and self.window.winfo_rgb("systemWindowBackgroundColor")[0] < 32768)
+        bg, fg = ("#25262A", "#F0F1F3") if dark else ("#F5F6F8", "#20232A")
+        field = "#34363D" if dark else "#FFFFFF"
+        self.window.configure(background=bg)
         style = ttk.Style(self.window)
         if "clam" in style.theme_names():
             style.theme_use("clam")
-        style.configure("TFrame", background="#F5F6F8")
-        style.configure("TLabel", background="#F5F6F8", font=("Microsoft YaHei UI", 10))
-        style.configure("TButton", font=("Microsoft YaHei UI", 10), padding=(9, 5))
-        style.configure("TCheckbutton", background="#F5F6F8", font=("Microsoft YaHei UI", 10))
-        style.configure("Title.TLabel", font=("Microsoft YaHei UI", 16, "bold"))
-        style.configure("Muted.TLabel", foreground="#5E6674", font=("Microsoft YaHei UI", 9))
-        style.configure("Treeview", font=("Microsoft YaHei UI", 10), rowheight=29)
-        style.configure("Treeview.Heading", font=("Microsoft YaHei UI", 10, "bold"))
+        style.configure(".", foreground=fg, background=bg, fieldbackground=field)
+        style.configure("Treeview", background=field, fieldbackground=field)
+        style.map("TButton", background=[("active", "#4F5864" if dark else "#DEE9F3")])
+        style.configure("TFrame", background=bg)
+        style.configure("TLabel", background=bg, font=(FONT, 10))
+        style.configure("TButton", font=(FONT, 10), padding=(9, 5))
+        style.configure("TCheckbutton", background=bg, font=(FONT, 10))
+        style.configure("Title.TLabel", font=(FONT, 16, "bold"))
+        style.configure("Muted.TLabel", foreground="#B8C6D8" if dark else "#5E6674", font=(FONT, 9))
+        style.configure("Treeview", font=(FONT, 10), rowheight=29)
+        style.configure("Treeview.Heading", font=(FONT, 10, "bold"))
         style.configure("Accent.TButton", foreground="white", background="#185B91")
         style.map("Accent.TButton", background=[("disabled", "#BAC4CF"), ("active", "#174C78")])
 
@@ -138,20 +150,24 @@ class DistributionWindow:
 
         controls = ttk.Frame(frame)
         controls.grid(row=2, column=0, sticky="ew", pady=(0, 8))
-        ttk.Label(controls, text="分发规则：").pack(side="left")
+        choices = ttk.Frame(controls)
+        choices.pack(fill="x", pady=(0, 4))
+        ttk.Label(choices, text="分发规则：").pack(side="left")
         self.rule_buttons: list[ttk.Checkbutton] = []
         for key, label in RULE_LABELS.items():
             button = ttk.Checkbutton(
-                controls, text=label, variable=self.rule_vars[key],
+                choices, text=label, variable=self.rule_vars[key],
                 command=self.change_rules,
             )
-            button.pack(side="left", padx=(0, 14))
+            button.pack(side="left", padx=(0, 6))
             self.rule_buttons.append(button)
-        self.preview_button = ttk.Button(controls, text="预览所选规则", command=self.preview)
+        actions = ttk.Frame(controls)
+        actions.pack(side="left")
+        self.preview_button = ttk.Button(actions, text="预览所选规则", command=self.preview)
         self.preview_button.pack(side="left", padx=(0, 8))
-        self.all_button = ttk.Button(controls, text="全选可分发", command=self.select_all)
+        self.all_button = ttk.Button(actions, text="全选可分发", command=self.select_all)
         self.all_button.pack(side="left", padx=(0, 6))
-        self.clear_button = ttk.Button(controls, text="清空选择", command=self.clear_selection)
+        self.clear_button = ttk.Button(actions, text="清空选择", command=self.clear_selection)
         self.clear_button.pack(side="left")
         self.execute_button = ttk.Button(
             controls, text="分发已选（0）", style="Accent.TButton", command=self.distribute,
@@ -194,16 +210,22 @@ class DistributionWindow:
         horizontal = ttk.Scrollbar(table, orient="horizontal", command=self.tree.xview)
         horizontal.grid(row=1, column=0, sticky="ew")
         self.tree.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
-        for tag, color in {"ready": "#195C3C", "moved": "#175887", "copied": "#175887", "review": "#8B540B",
+        for tag, color in {"ready": "#195C3C", "moved": "#175887", "review": "#8B540B",
                            "collision": "#8B540B", "error": "#A32929", "changed": "#A32929",
                            "duplicate": "#66717F", "skip": "#66717F", "work": "#66717F", "excluded": "#9AA1AB"}.items():
+            if dark:
+                color = {"ready": "#82DEB1", "moved": "#9DCFFF", "review": "#FFD782",
+                         "collision": "#FFD782", "changed": "#FFA7A7", "error": "#FFA7A7"}.get(tag, "#C5CBD4")
             self.tree.tag_configure(tag, foreground=color)
         self.tree.bind("<Button-1>", self._click_row)
         self.tree.bind("<space>", self._space_row)
         self.tree.bind("<<TreeviewSelect>>", self._show_details)
-        self.file_menu = tk.Menu(self.window, tearoff=False, font=("Microsoft YaHei UI", 10))
+        self.file_menu = tk.Menu(self.window, tearoff=False, font=(FONT, 10))
         self._build_file_menu(None)
         self.tree.bind("<Button-3>", self._show_file_menu)
+        if sys.platform == "darwin":
+            self.tree.bind("<Button-2>", self._show_file_menu)
+            self.tree.bind("<Control-Button-1>", self._show_file_menu)
 
         self.tabs = ttk.Notebook(frame)
         self.tabs.grid(row=6, column=0, sticky="ew", pady=(8, 0))
@@ -212,14 +234,14 @@ class DistributionWindow:
         self.tabs.add(activity_frame, text="处理过程")
         self.tabs.add(details_frame, text="文件详情")
         self.activity = tk.Text(activity_frame, height=5, wrap="word", relief="flat",
-                                font=("Microsoft YaHei UI", 9), state="disabled", padx=8, pady=5)
+                                font=(FONT, 9), state="disabled", padx=8, pady=5)
         activity_scroll = ttk.Scrollbar(activity_frame, orient="vertical", command=self.activity.yview)
         activity_scroll.pack(side="right", fill="y")
         self.activity.configure(yscrollcommand=activity_scroll.set)
         self.activity.pack(fill="x")
         self.details = tk.Text(
             details_frame, height=5, wrap="word", relief="flat", borderwidth=0,
-            font=("Microsoft YaHei UI", 9), background="#FFFFFF", foreground="#303743",
+            font=(FONT, 9), background=field, foreground=fg,
             padx=8, pady=5, state="disabled",
         )
         detail_scroll = ttk.Scrollbar(details_frame, orient="vertical", command=self.details.yview)
@@ -449,7 +471,9 @@ class DistributionWindow:
         self._selected = {item.name for item in self._items if item.status == "ready" and not item.manual_selection}
         self._render_rows()
         self._update_summary()
-        self.notice_var.set(self._date_scope(plan) + "。请核对目标，存疑材料需逐项勾选。")
+        self.notice_var.set(" ".join(plan.warnings) or self._date_scope(plan) + "。请核对目标，存疑材料需逐项勾选。")
+        for warning in plan.warnings:
+            self._append_activity(warning)
         self.progress.configure(maximum=1, value=1)
         self.progress_var.set("预览完成，等待点击分发")
         self._append_activity(self._date_scope(plan) + "；" + self.summary_var.get())
@@ -490,13 +514,10 @@ class DistributionWindow:
         if not item.destination:
             return "—"
         target = Path(item.destination).parent
-        labels = []
-        for folder in [target, *([Path(item.summary_destination).parent] if item.summary_destination else [])]:
-            try:
-                labels.append(str(folder.relative_to(Path(self.source_var.get()))))
-            except ValueError:
-                labels.append(str(folder))
-        return "；月度副本：".join(labels)
+        try:
+            return str(target.relative_to(Path(self.source_var.get())))
+        except ValueError:
+            return str(target)
 
     def _is_adopted_monthly(self, item: PlanItem) -> bool:
         return item.monthly_version_choice and item.status == "collision" and item.name in self._selected
@@ -547,8 +568,6 @@ class DistributionWindow:
             parts.append(f"需逐项确认 {manual}")
         if self._consumed:
             parts[1] = f"本次已分发 {counts['moved']}"
-            if counts['copied']:
-                parts.append(f"补齐副本 {counts['copied']}")
         if counts["work"]:
             parts.append(f"判为工作材料 {counts['work']}")
         if counts["excluded"]:
@@ -610,7 +629,7 @@ class DistributionWindow:
             return
         # A new file with the same name may already be back in the source folder.
         # Completed rows must still reveal the archived file from this run.
-        path = Path(item.destination if item.status in {"moved", "copied"} and item.destination else item.source)
+        path = Path(item.destination if item.status == "moved" and item.destination else item.source)
         if original_folder:
             path = Path(item.source).parent
         try:
@@ -625,6 +644,8 @@ class DistributionWindow:
                 subprocess.Popen(command)
             elif hasattr(os, "startfile"):
                 os.startfile(str(folder))
+            elif sys.platform == "darwin":
+                subprocess.Popen(["/usr/bin/open", "-R", str(path)] if select_file else ["/usr/bin/open", str(folder)])
             else:
                 messagebox.showinfo("文件所在位置", str(folder), parent=self.window)
             if not original_folder and not select_file:
@@ -665,7 +686,6 @@ class DistributionWindow:
         if item is not None:
             created = (f"本机创建时间：{datetime.fromtimestamp(item.creation_time_ns / 1_000_000_000):%Y-%m-%d %H:%M:%S}\n"
                        if item.creation_time_ns else "")
-            summary = f"月度汇总副本：{item.summary_destination}\n" if item.summary_destination else ""
             backup = f"旧稿备份：{item.archive_backup}\n" if item.archive_backup else ""
             dispatch = (f"文号：{item.document_number}\n标题：{item.document_title}\n发文时间：{item.document_date or '待核对'}\n"
                         if item.document_number else "")
@@ -675,7 +695,7 @@ class DistributionWindow:
                 ding += f"\n类别：{item.kind or '未归类'}    包含：{listed}"
             self._set_details(
                 f"{'文件夹' if item.is_directory else '文件'}：{item.name}\n来源：{item.source}\n目标：{item.destination or '尚不能确定'}\n"
-                f"{summary}{backup}{created}{dispatch}状态：{self._row_label(item)}    说明：{item.reason}{ding}"
+                f"{backup}{created}{dispatch}状态：{self._row_label(item)}    说明：{item.reason}{ding}"
             )
 
     def _work_items(self) -> list[PlanItem]:
@@ -829,8 +849,8 @@ class DistributionWindow:
             f"材料目录：{self._plan.root}\n分发规则：{'、'.join(RULE_LABELS[key] for key in selected_rules(self._plan.rules or self._plan.mode))}\n"
             f"{self._date_scope(self._plan)}\n\n"
             "系部纪要、考勤和学院月报按预览名称统一命名；党政联席会纪要保留原名。\n"
-            "会议纪要在原分类和当月汇总目录各存一份；两份均核验后完成。\n"
-            "文件移至预览目标；原分类已有相同内容时仅补齐月度副本，源文件保留。确认后开始分发。"
+            "会议纪要按会议月份保存一份。\n"
+            "文件移至预览目标；已有相同内容时保留源文件。确认后开始分发。"
             + monthly_note + ding + collection_note, parent=self.window,
         ):
             return
@@ -853,7 +873,7 @@ class DistributionWindow:
         self._render_rows()
         self._update_summary()
         counts = Counter(item.status for item in self._items)
-        summary = (f"分发完成：已移动 {counts['moved']}，补齐副本 {counts['copied']}，失败 {counts['error']}，"
+        summary = (f"分发完成：已移动 {counts['moved']}，失败 {counts['error']}，"
                    f"待核对 {counts['review'] + counts['changed']}，"
                    f"跳过/未处理 {sum(counts[key] for key in ('skip', 'ready', 'duplicate', 'collision'))}")
         if any(item.ding_status for item in result.items):
@@ -896,6 +916,8 @@ class DistributionWindow:
         try:
             if hasattr(os, "startfile"):
                 os.startfile(str(folder))
+            elif sys.platform == "darwin":
+                subprocess.Popen(["/usr/bin/open", str(folder)])
             else:
                 messagebox.showinfo("分发记录", str(folder), parent=self.window)
         except OSError as error:
@@ -910,7 +932,7 @@ class DistributionWindow:
         guide.transient(self.window)
         guide.columnconfigure(0, weight=1)
         guide.rowconfigure(0, weight=1)
-        content = tk.Text(guide, wrap="word", font=("Microsoft YaHei UI", 10), padx=16, pady=12)
+        content = tk.Text(guide, wrap="word", font=(FONT, 10), padx=16, pady=12)
         content.grid(row=0, column=0, sticky="nsew")
         scrollbar = ttk.Scrollbar(guide, orient="vertical", command=content.yview)
         scrollbar.grid(row=0, column=1, sticky="ns")
@@ -934,7 +956,8 @@ class DistributionWindow:
         self.window.destroy()
 
 
-def run_gui(root: str, mode: str, *, calendar_period: str = CALENDAR_PERIOD, start_date: str = "") -> None:
+def run_gui(root: str, mode: str, *, calendar_period: str = CALENDAR_PERIOD, start_date: str = "",
+            check_window: Path | None = None) -> None:
     """Open the shared M20 local interface; it performs no automatic moves."""
     from .engine import execute, scan
 
@@ -946,6 +969,19 @@ def run_gui(root: str, mode: str, *, calendar_period: str = CALENDAR_PERIOD, sta
         except (AttributeError, OSError):
             pass
     window = tk.Tk()
-    DistributionWindow(window, root, mode, scan_fn=scan, execute_fn=execute,
-                       calendar_period=calendar_period, start_date=start_date)
+    app = DistributionWindow(window, root, mode, scan_fn=scan, execute_fn=execute,
+                             calendar_period=calendar_period, start_date=start_date, auto_preview=not check_window)
+    if check_window:
+        # Read our own controls without Accessibility or Screen Recording permissions.
+        def inspect():
+            try:
+                state = {"title": window.title(), "source": app.source_entry.get(),
+                         "rules": [button.cget("text") for button in app.rule_buttons],
+                         "actions": [button.cget("text") for button in (app.preview_button, app.execute_button)],
+                         "mapped": all(button.winfo_ismapped() for button in [*app.rule_buttons, app.execute_button])}
+                with check_window.open("x", encoding="utf-8") as output:
+                    json.dump(state, output, ensure_ascii=False)
+            finally:
+                app.close()
+        window.after(350, inspect)
     window.mainloop()

@@ -1,0 +1,42 @@
+name: M20 Windows
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install build dependencies
+        run: python -m pip install -r integrations/file_distribution/build-requirements.txt pytest openpyxl reportlab streamlit
+      - name: Test M20
+        run: |
+          $modules = (Get-ChildItem tests/test_file_distribution*.py).FullName
+          python -m pytest -q @modules tests/test_ding2026_showcase_page.py
+      - name: Build portable EXE
+        run: python scripts/build_file_distribution.py
+      - name: Verify packaged previews and Windows metadata
+        run: |
+          $out = "outputs/m20-file-distribution"
+          $manifest = Get-Content "$out/build-manifest.json" -Raw -Encoding utf8 | ConvertFrom-Json
+          $info = (Get-Item (Join-Path $out $manifest.entry)).VersionInfo
+          if ($info.FileVersion -ne $manifest.version -or $info.ProductVersion -ne $manifest.version) { throw "Version mismatch" }
+          python scripts/verify_file_distribution.py --smoke $out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: m20-win
+          path: outputs/m20-file-distribution/
+          retention-days: 1
+          if-no-files-found: error

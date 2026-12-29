@@ -46,9 +46,9 @@ def make_window(tmp_path, tk_root):
         window.withdraw()
         items = [
             PlanItem(name="月报甲.xlsx", source=str(tmp_path / "月报甲.xlsx"),
-                     destination=str(tmp_path / "月报/10月/学院月报/月报甲.xlsx"), status="ready"),
+                     destination=str(tmp_path / "月报/2026-2027-1/10月/学院月报/月报甲.xlsx"), status="ready"),
             PlanItem(name="月报乙.xlsx", source=str(tmp_path / "月报乙.xlsx"),
-                     destination=str(tmp_path / "月报/10月/学院月报/月报乙.xlsx"), status="ready"),
+                     destination=str(tmp_path / "月报/2026-2027-1/10月/学院月报/月报乙.xlsx"), status="ready"),
             PlanItem(name="月份冲突.xlsx", source=str(tmp_path / "月份冲突.xlsx"), status="review"),
             PlanItem(name="重复副本.xlsx", source=str(tmp_path / "重复副本.xlsx"), status="duplicate"),
         ]
@@ -500,15 +500,12 @@ def test_preview_shows_original_and_final_names_before_distribution(make_window,
     executor.assert_not_called()
 
 
-def test_minute_preview_shows_both_locations_and_copy_completion(make_window):
+def test_special_warning_shown_with_preview(make_window):
     app, _, _, plan = make_window()
-    item = plan.items[0]
-    item.summary_destination = str(Path(plan.root) / '纪要' / '10月会议纪要-健康学院' / '医学影像系' / item.name)
+    plan.warnings.append("专项材料已停用：未找到规则文件")
     app._show_plan(plan)
-    assert '月度副本' in app.tree.item('file-0', 'values')[4]
-    assert item.summary_destination in app.details.get('1.0', 'end')
-    app._show_result(ExecutionResult([replace(item, status='copied')], ''))
-    assert '补齐副本 1' in app.progress_var.get()
+    assert plan.warnings[0] in app.notice_var.get()
+    assert "special" in app.rule_vars
 
 
 def test_collection_rows_stay_unchecked_and_work_items_can_be_marked(tmp_path, tk_root, monkeypatch):
@@ -539,7 +536,7 @@ def test_collection_rows_stay_unchecked_and_work_items_can_be_marked(tmp_path, t
         app._refresh_view()
         assert {item.name for item in work} <= {item.name for item in app._rows.values()}
 
-        target_name = "90_中转/AI工具应用专题培训通知.docx"
+        target_name = "AI工具应用专题培训通知.docx"
         app._context_row = next(row for row, item in app._rows.items() if item.name == target_name)
         app.set_collection_category("设备资料")
         edited = next(item for item in app._plan.items if item.name == target_name)

@@ -41,24 +41,19 @@ ARCHIVED = "---\ntitle: 一篇文章\nauthor: 某作者\nsource_url: https://exa
 
 
 def build(root: Path) -> None:
-    write(root / "冯骥_后AI时代最重要的问题_2026_11_30.pdf", b"%PDF-1.4 article")
+    (root / "个人收藏").mkdir()
+    write(root / "作者甲_后AI时代最重要的问题_2026_11_30.pdf", b"%PDF-1.4 article")
     write(root / "0-FY2027部门预算模板-健康学院.xlsx", b"budget")
-    article = root / "workbuddy (1)" / "workbuddy-后AI时代最重要的问题"
-    write(article / "workbuddy-后AI时代最重要的问题.html", '<p>正文</p><img src="media/img01.jpg"><img src="media/img02.png">')
-    write(article / "后AI时代最重要的问题.md", "![图1](media/img01.jpg)\n![图2](media/img02.png)\n")
-    write(article / "media" / "img01.jpg", b"jpg-1")
-    write(article / "media" / "img02.png", b"png-2")
-    write(root / "workbuddy (1)" / "raw" / "workbuddy-谷歌账号登录二维码卡死-20261127.md", ARCHIVED)
-    mixed = root / "90_中转" / "混放"
+    write(root / "旧来源" / "忽略.md", ARCHIVED)
+    write(root / "workbuddy-谷歌账号登录二维码卡死-20261127.md", ARCHIVED)
+    mixed = root
     write(mixed / "情绪地图调研.html", '<img src="img/p.png">')
     write(mixed / "情绪地图调研.pdf", b"%PDF-1.4 report")
     write(mixed / "img" / "p.png", b"png-p")
     write(mixed / "另一份.pdf", b"%PDF-1.4 other")
-    write(root / "90_中转" / "AI工具应用专题培训通知.docx", b"docx")
-    write(root / "90_中转" / "NuPhy Air75 V3 用户手册.pdf", b"%PDF-1.4 manual")
-    write(root / "90_中转" / "佛本是道.txt", "道" * 400_000)
-    write(root / "转Epub" / "metadata.db", b"calibre")
-    write(root / "转Epub" / "Ma Bo Yong" / "Book (2)" / "book.mobi", b"mobi")
+    write(root / "AI工具应用专题培训通知.docx", b"docx")
+    write(root / "NuPhy Air75 V3 用户手册.pdf", b"%PDF-1.4 manual")
+    write(root / "佛本是道.txt", "道" * 400_000)
     write(root / "workbuddy" / "大肥鱼-部署手册.html", "<p>not scanned</p>")
     write(root / "01_学院知识库" / "制度.pdf", b"%PDF-1.4 policy")
 
@@ -75,53 +70,43 @@ def test_preview_groups_formats_classifies_and_writes_nothing(root, cache_dir):
     assert (cache_dir / collection.CACHE_FILE).is_file()
     items = items_by_name(plan)
 
-    single = items["冯骥_后AI时代最重要的问题_2026_11_30.pdf"]
+    single = items["作者甲_后AI时代最重要的问题_2026_11_30.pdf"]
     assert (single.status, single.kind, single.collection_form) == ("ready", "文章与参考", "file")
     assert single.manual_selection
     assert Path(single.destination) == root / "个人收藏" / "文章与参考" / single.name
 
-    folder = items["workbuddy (1)/workbuddy-后AI时代最重要的问题"]
-    assert folder.collection_form == "folder" and len(folder.members) == 4
-    assert Path(folder.destination) == root / "个人收藏" / "文章与参考" / "workbuddy-后AI时代最重要的问题"
-
-    group = items["90_中转/混放/情绪地图调研.html"]
+    assert "旧来源/忽略.md" not in items
+    group = items["情绪地图调研.html"]
     assert group.collection_form == "group"
-    assert sorted(group.members) == ["90_中转/混放/img/p.png", "90_中转/混放/情绪地图调研.html", "90_中转/混放/情绪地图调研.pdf"]
-    assert "90_中转/混放/另一份.pdf" in items
+    assert sorted(group.members) == ["img/p.png", "情绪地图调研.html", "情绪地图调研.pdf"]
+    assert "另一份.pdf" in items
 
-    assert items["workbuddy (1)/raw/workbuddy-谷歌账号登录二维码卡死-20261127.md"].reason.startswith("带作者")
-    assert items["90_中转/NuPhy Air75 V3 用户手册.pdf"].kind == "设备资料"
-    assert items["90_中转/佛本是道.txt"].kind == "藏书"
-    library = items["转Epub"]
-    assert (library.collection_form, library.kind, library.collection_key) == ("library", "藏书", "library:转Epub")
-    assert items["90_中转/AI工具应用专题培训通知.docx"].status == "work"
+    assert items["workbuddy-谷歌账号登录二维码卡死-20261127.md"].reason.startswith("带作者")
+    assert items["NuPhy Air75 V3 用户手册.pdf"].kind == "设备资料"
+    assert items["佛本是道.txt"].kind == "藏书"
+    assert items["AI工具应用专题培训通知.docx"].status == "work"
     assert items["0-FY2027部门预算模板-健康学院.xlsx"].status == "work"
     assert not any(name.startswith(("workbuddy/", "01_学院知识库/")) for name in items)
-    assert "90_中转/混放/img/p.png" not in items
+    assert "img/p.png" not in items
 
 
 def test_selected_units_move_with_images_and_unselected_stay(root):
     build(root)
     plan = engine.scan(root, ("collection",))
-    names = ["冯骥_后AI时代最重要的问题_2026_11_30.pdf", "workbuddy (1)/workbuddy-后AI时代最重要的问题",
-             "90_中转/混放/情绪地图调研.html", "转Epub"]
-    hashes = {name: digest(root / name) for name in ["冯骥_后AI时代最重要的问题_2026_11_30.pdf", "90_中转/混放/img/p.png"]}
+    names = ["作者甲_后AI时代最重要的问题_2026_11_30.pdf", "情绪地图调研.html"]
+    hashes = {name: digest(root / name) for name in ["作者甲_后AI时代最重要的问题_2026_11_30.pdf", "img/p.png"]}
     result = engine.execute(plan, names)
     statuses = {item.name: item.status for item in result.items if item.name in names}
     assert set(statuses.values()) == {"moved"}, [(i.name, i.reason) for i in result.items if i.name in names]
 
     base = root / "个人收藏"
-    assert digest(base / "文章与参考" / "冯骥_后AI时代最重要的问题_2026_11_30.pdf") == hashes["冯骥_后AI时代最重要的问题_2026_11_30.pdf"]
-    moved_page = base / "文章与参考" / "workbuddy-后AI时代最重要的问题"
-    assert (moved_page / "media" / "img02.png").read_bytes() == b"png-2"
-    assert not (root / "workbuddy (1)" / "workbuddy-后AI时代最重要的问题").exists()
+    assert digest(base / "文章与参考" / "作者甲_后AI时代最重要的问题_2026_11_30.pdf") == hashes["作者甲_后AI时代最重要的问题_2026_11_30.pdf"]
     grouped = base / "文章与参考" / "情绪地图调研"
     assert sorted(p.relative_to(grouped).as_posix() for p in grouped.rglob("*") if p.is_file()) == [
         "img/p.png", "情绪地图调研.html", "情绪地图调研.pdf"]
-    assert digest(grouped / "img" / "p.png") == hashes["90_中转/混放/img/p.png"]
-    assert (root / "90_中转" / "混放" / "另一份.pdf").is_file()
-    assert (base / "藏书" / "转Epub" / "Ma Bo Yong" / "Book (2)" / "book.mobi").is_file()
-    assert (root / "90_中转" / "佛本是道.txt").is_file()
+    assert digest(grouped / "img" / "p.png") == hashes["img/p.png"]
+    assert (root / "另一份.pdf").is_file()
+    assert (root / "佛本是道.txt").is_file()
 
     events = [json.loads(line) for line in Path(result.log_path).read_text(encoding="utf-8").splitlines()]
     planned = [e["file"] for e in events if e["event"] == "planned"]
@@ -134,7 +119,7 @@ def test_selected_units_move_with_images_and_unselected_stay(root):
 
 def test_not_collection_mark_hides_until_content_changes(root):
     build(root)
-    notice = items_by_name(engine.scan(root, ("collection",)))["90_中转/AI工具应用专题培训通知.docx"]
+    notice = items_by_name(engine.scan(root, ("collection",)))["AI工具应用专题培训通知.docx"]
     collection.record_judgements(root, [{"key": notice.collection_key, "decision": "not_collection", "name": notice.name}])
     assert items_by_name(engine.scan(root, ("collection",)))[notice.name].status == "excluded"
     write(root / notice.name, b"docx changed")
@@ -152,7 +137,7 @@ def test_seeded_file_hash_overrides_suggestion_and_category(root):
 
 def test_apply_category_turns_work_item_into_candidate(root):
     build(root)
-    item = items_by_name(engine.scan(root, ("collection",)))["90_中转/AI工具应用专题培训通知.docx"]
+    item = items_by_name(engine.scan(root, ("collection",)))["AI工具应用专题培训通知.docx"]
     updated = collection.apply_category(root, item, "设备资料")
     assert (updated.status, updated.kind) == ("ready", "设备资料")
     assert Path(updated.destination) == root / "个人收藏" / "设备资料" / "AI工具应用专题培训通知.docx"
@@ -161,11 +146,11 @@ def test_apply_category_turns_work_item_into_candidate(root):
 def test_existing_content_and_batch_copies_are_duplicates(root):
     build(root)
     write(root / "个人收藏" / "文章与参考" / "旧名字.pdf", b"%PDF-1.4 article")
-    write(root / "workbuddy (1)" / "raw" / "复制件.md", ARCHIVED)
+    write(root / "复制件.md", ARCHIVED)
     items = items_by_name(engine.scan(root, ("collection",)))
-    assert items["冯骥_后AI时代最重要的问题_2026_11_30.pdf"].status == "duplicate"
-    assert "个人收藏" in items["冯骥_后AI时代最重要的问题_2026_11_30.pdf"].reason
-    pair = [items["workbuddy (1)/raw/workbuddy-谷歌账号登录二维码卡死-20261127.md"], items["workbuddy (1)/raw/复制件.md"]]
+    assert items["作者甲_后AI时代最重要的问题_2026_11_30.pdf"].status == "duplicate"
+    assert "个人收藏" in items["作者甲_后AI时代最重要的问题_2026_11_30.pdf"].reason
+    pair = [items["workbuddy-谷歌账号登录二维码卡死-20261127.md"], items["复制件.md"]]
     assert sorted(item.status for item in pair) == ["duplicate", "ready"]
     assert not any(name.startswith("个人收藏/") for name in items)
 
@@ -173,28 +158,28 @@ def test_existing_content_and_batch_copies_are_duplicates(root):
 def test_name_collision_and_shared_images_are_kept(root):
     build(root)
     write(root / "个人收藏" / "设备资料" / "NuPhy Air75 V3 用户手册.pdf", b"different manual")
-    shared = root / "90_中转" / "共用"
+    shared = root
     write(shared / "甲.html", '<img src="pic.png">')
     write(shared / "乙.html", '<img src="pic.png">')
     write(shared / "pic.png", b"pic")
-    outside = root / "90_中转" / "越界"
+    outside = root
     write(outside / "丙.md", "![x](../pic.png)")
     items = items_by_name(engine.scan(root, ("collection",)))
-    assert items["90_中转/NuPhy Air75 V3 用户手册.pdf"].status == "collision"
-    assert items["90_中转/共用/甲.html"].status == "review"
-    assert "也被其他文章使用" in items["90_中转/共用/甲.html"].reason
-    assert items["90_中转/越界/丙.md"].status == "review"
+    assert items["NuPhy Air75 V3 用户手册.pdf"].status == "collision"
+    assert items["甲.html"].status == "review"
+    assert "也被其他文章使用" in items["甲.html"].reason
+    assert items["丙.md"].status == "review"
 
 
 def test_change_after_preview_blocks_move(root):
     build(root)
     plan = engine.scan(root, ("collection",))
-    write(root / "90_中转" / "混放" / "img" / "p.png", b"png-changed")
-    result = engine.execute(plan, ["90_中转/混放/情绪地图调研.html"])
-    item = next(item for item in result.items if item.name == "90_中转/混放/情绪地图调研.html")
+    write(root / "img" / "p.png", b"png-changed")
+    result = engine.execute(plan, ["情绪地图调研.html"])
+    item = next(item for item in result.items if item.name == "情绪地图调研.html")
     assert item.status == "changed"
-    assert (root / "90_中转" / "混放" / "情绪地图调研.html").is_file()
-    assert not (root / "个人收藏").exists()
+    assert (root / "情绪地图调研.html").is_file()
+    assert not list((root / "个人收藏").iterdir())
 
 
 def test_date_filter_uses_newest_member(root):
@@ -218,14 +203,14 @@ def test_group_with_new_pdf_or_images_is_not_blocked_by_existing_html(root):
     write(root / "个人收藏" / "文章与参考" / "另一篇文章" / "img" / "p.png", b"png-p")
 
     # Incoming group brings the same HTML plus a new companion PDF and its image
-    incoming = root / "90_中转" / "补全组"
+    incoming = root
     write(incoming / "情绪地图调研.html", html_body)
     write(incoming / "情绪地图调研.pdf", b"%PDF-1.4 report")
     write(incoming / "img" / "p.png", b"png-p")
     write(incoming / "另一份.pdf", b"%PDF-1.4 other")
 
     items = items_by_name(engine.scan(root, ("collection",)))
-    group = items["90_中转/补全组/情绪地图调研.html"]
+    group = items["情绪地图调研.html"]
     assert group.collection_form == "group"
     assert group.status == "ready"
 
@@ -236,7 +221,7 @@ def test_group_with_new_pdf_or_images_is_not_blocked_by_existing_html(root):
     write(archived_dir / "img" / "p.png", b"png-p")
 
     items_after = items_by_name(engine.scan(root, ("collection",)))
-    group_after = items_after["90_中转/补全组/情绪地图调研.html"]
+    group_after = items_after["情绪地图调研.html"]
     assert group_after.status == "duplicate"
     assert "个人收藏/文章与参考/已归档完整版" in group_after.reason
 

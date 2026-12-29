@@ -1,11 +1,10 @@
 """Classify department minutes and attendance without reading or moving files."""
 
-from dataclasses import replace
 import re
 import unicodedata
 
 from .models import Decision
-from .school_calendar import CALENDAR_PERIOD, WEEK_PATTERN, filing_month, is_date_heading, naming_date_label, naming_week_label, resolve_calendar
+from .school_calendar import CALENDAR_PERIOD, WEEK_PATTERN, attendance_month, filing_month, is_date_heading, naming_date_label, naming_week_label, resolve_calendar
 
 
 _DEPARTMENTS = {
@@ -228,8 +227,12 @@ def classify_weekly(name: str, text: str = "", *, calendar_period: str = CALENDA
         return Decision("review", kind=kind, period=period, department=department,
                         reason="无法确定统一命名所需的周次或周次信息冲突，请核对；不猜测周次")
 
-    group = "党政联席会_系部例会" if kind == "会议纪要" else "考勤记录"
-    relative_dir = f"02_学期工作/{period}/03_会议_考勤/{group}/{department}"
+    minutes = kind == "会议纪要"
+    month, error = (filing_month if minutes else attendance_month)(evidence, period)
+    if error:
+        return Decision("review", kind, period, department, reason=error, week_label=week_label)
+    group = "系部例会" if minutes else "考勤"
+    relative_dir = f"会议与考勤/{period}/{month}/{group}/{department}"
     week = next((match.group() for value in evidence if (match := _WEEK.search(_FULL_PERIOD.sub(" ", value)))), "")
     reason = f"学期、部门和材料类型明确；{week}" if week else "学期、部门和材料类型明确；未识别周次，按部门归档"
     if calendar_note and "材料日期" in calendar_note and not week:
@@ -256,21 +259,11 @@ def _classify_party(evidence: list[str], headings: list[str], calendar_period: s
     period, note, error = _period(evidence, calendar_period)
     if error:
         return Decision("review", kind=kind, department="健康医疗科技学院", reason=error)
+    month, error = filing_month(evidence, period)
+    if error:
+        return Decision("review", kind, period, "健康医疗科技学院", reason=error)
     return Decision(
         "ready", kind, period, "健康医疗科技学院",
-        f"02_学期工作/{period}/03_会议_考勤/党政联席会_系部例会/党政联席会",
+        f"会议与考勤/{period}/{month}/党政联席会",
         "学院党政联席会PDF统一命名已匹配；" + note,
     )
-
-
-def with_monthly_summary(decision: Decision, name: str, text: str) -> Decision:
-    if decision.status != "ready" or decision.kind not in {"会议纪要", "学院党政联席会纪要"}:
-        return decision
-    filename = re.split(r"[\\/]", name)[-1]
-    title = filename.rsplit(".", 1)[0]
-    month, error = filing_month([title, *_heading_lines(text)], decision.period)
-    if error:
-        return replace(decision, status="review", reason=decision.reason + "；" + error)
-    base, group = decision.relative_dir.rsplit("/", 1)
-    return replace(decision, summary_relative_dir=f"{base}/{month}会议纪要-健康学院/{group}",
-                   reason=decision.reason + f"；原分类和{month}会议纪要汇总各保存一份")

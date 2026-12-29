@@ -78,7 +78,9 @@ class MonthlyClassificationTests(unittest.TestCase):
         self.assertEqual(decision.status, "ready", decision.reason)
         self.assertEqual(decision.kind, kind)
         self.assertEqual(decision.period, period)
-        self.assertEqual(decision.relative_dir, f"月报/{period}/{kind}")
+        last = int(period[-3:-1])
+        term = "2026-2027-1" if last >= 9 else f"2025-2026-{1 if last == 1 else 2 if last < 7 else 3}"
+        self.assertEqual(decision.relative_dir, f"月报/{term}/{period}/{kind}")
 
     def test_school_report_uses_summary_month_not_plan_month(self):
         result = self.classify("健康学院10月重点工作总结及11月重点工作计划.xlsx", _school_workbook())

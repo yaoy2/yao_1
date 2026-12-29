@@ -17,7 +17,7 @@ HEADING = '健康医疗科技学院会议纪要\n会议时间：2026年10月26�
 def test_standard_college_pdf_routes_to_existing_joint_meeting_folder(name):
     result = classify_weekly(name, HEADING)
     assert (result.status, result.kind, result.period) == ('ready', '学院党政联席会纪要', '2026-2027-1')
-    assert result.relative_dir == '02_学期工作/2026-2027-1/03_会议_考勤/党政联席会_系部例会/党政联席会'
+    assert result.relative_dir == '会议与考勤/2026-2027-1/10月/党政联席会'
     assert result.target_name == ''
 
 
@@ -46,6 +46,7 @@ def test_standard_name_does_not_override_wrong_document_type(header):
 
 
 def test_actual_pdf_move_obeys_minutes_selection_and_preserves_other_files(tmp_path):
+    (tmp_path / "会议与考勤").mkdir()
     source = write_invoice(tmp_path, STANDARD + '.pdf', HEADING)
     original = source.read_bytes()
     word_draft = tmp_path / (STANDARD + '.docx')
@@ -57,8 +58,6 @@ def test_actual_pdf_move_obeys_minutes_selection_and_preserves_other_files(tmp_p
     assert result.moved == 1
     assert Path(result.items[0].destination).name == source.name
     assert Path(result.items[0].destination).read_bytes() == original
-    summary = Path(result.items[0].summary_destination)
-    assert summary.name == source.name and '10月会议纪要-健康学院' in str(summary)
-    assert summary.read_bytes() == original
+    assert len(list((tmp_path / "会议与考勤").rglob("*.pdf"))) == 1
     assert word_draft.read_bytes() == b'word draft not selected by this rule'
     assert not source.exists()

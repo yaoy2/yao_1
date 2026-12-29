@@ -71,6 +71,7 @@ def test_date_filter_includes_start_and_end_excludes_old_and_future_before_readi
             return cutoff.astimezone(tz) if tz else cutoff.replace(tzinfo=None)
 
     monkeypatch.setattr(engine, 'datetime', Clock)
+    (tmp_path / "会议与考勤").mkdir()
     files = []
     for label, created in [('早于范围', start - timedelta(microseconds=1)), ('起始零点', start),
                            ('截止时刻', cutoff), ('晚于截止', cutoff + timedelta(microseconds=1))]:
@@ -96,6 +97,7 @@ def test_date_filter_includes_start_and_end_excludes_old_and_future_before_readi
 @pytest.mark.skipif(os.name != 'nt', reason='Windows creation-time execution recheck')
 @pytest.mark.parametrize('change', [False, True])
 def test_execution_records_filter_and_rejects_changed_creation_time(tmp_path, change):
+    (tmp_path / "会议与考勤").mkdir()
     source = write_minutes(tmp_path)
     now = datetime.now().astimezone()
     set_creation_time(source, now - timedelta(days=1))

@@ -8,10 +8,13 @@ from .readers import normalized, read_document_text
 from .school_calendar import CALENDAR_PERIOD
 
 
-NEWS_DIRECTORY = f"{CALENDAR_PERIOD}-新闻"
+NEWS_DIRECTORY = f"新闻/{CALENDAR_PERIOD}"
 WORD_EXTENSIONS = {".doc", ".docx"}
 PHOTO_EXTENSIONS = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".tif", ".tiff", ".bmp", ".gif"}
-_ARCHIVE = re.compile(r"^\d{2}_|^\d{4}-\d{4}-[123].*新闻|^(?:新闻word|品牌新闻|月报)$", re.I)
+_ARCHIVE = re.compile(
+    r"^\d{2}_|^(?:会议与考勤|月报|新闻|通知发文|个人收藏|财务|人事|绩效述职|党建|教学教务|学生就业|"
+    r"科研产学研|竞赛|审核评估|资料模板|员工信息登记表-2026-健康学院)$"
+)
 _MARKER = re.compile(r"新闻[稿报道]|新闻报导|通讯稿|喜报|教师风采|学生风采|斩获佳绩|取得佳绩|荣获|获评")
 _UNIT = re.compile(r"学院|[我本]院|我校|健服系|医学.{1,6}系|健康.{1,6}[系部]|师生|代表队|教职工")
 _EVENT = re.compile(r"开展|召开|举行|举办|组织|参加|出席|受邀|走进|走访|赴|夺得|收获|获.{0,18}奖|进行时|现场选拔|接受专项指导")
@@ -67,8 +70,9 @@ def _document(path: Path) -> tuple[bool, bool, bool]:
     return False, explicit or narrative, headline or bool(opening and _EVENT.search("".join(opening)))
 
 
-def _news(reason: str, *, manual: bool = False) -> Decision:
-    return Decision("ready", "学院新闻", CALENDAR_PERIOD, relative_dir=NEWS_DIRECTORY,
+def _news(reason: str, *, manual: bool = False, article: str = "") -> Decision:
+    return Decision("ready", "学院新闻", CALENDAR_PERIOD,
+                    relative_dir=f"{NEWS_DIRECTORY}/{article}" if article else NEWS_DIRECTORY,
                     reason=reason, manual_selection=manual)
 
 
@@ -76,9 +80,9 @@ def classify_news_file(path: Path) -> Decision:
     excluded, evidence, headline = _document(path)
     if not excluded:
         if evidence:
-            return _news("稿名、标题或正文导语具有新闻特征；保留 Word 原名")
+            return _news("稿名、标题或正文导语具有新闻特征；保留 Word 原名", article=path.stem)
         if headline:
-            return _news("标题像新闻，正文线索不足；确认后可单独勾选", manual=True)
+            return _news("标题像新闻，正文线索不足；确认后可单独勾选", article=path.stem, manual=True)
     return Decision("ignored")
 
 

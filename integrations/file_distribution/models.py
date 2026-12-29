@@ -6,13 +6,13 @@ from dataclasses import asdict, dataclass, field
 STATUS_LABELS = {
     "ready": "可分发", "review": "待核对", "skip": "跳过",
     "duplicate": "内容重复", "collision": "同名冲突", "changed": "文件已变化",
-    "moved": "已分发", "copied": "已补齐副本", "error": "失败", "ignored": "不在范围内",
+    "moved": "已分发", "error": "失败", "ignored": "不在范围内",
     "work": "判为工作材料", "excluded": "不是收藏",
 }
 RULE_LABELS = {"minutes": "会议纪要", "attendance": "考勤记录", "monthly": "月报", "invoice": "发票", "news": "学院新闻",
-               "dispatch": "学院发文", "collection": "个人收藏"}
+               "dispatch": "学院发文", "special": "专项材料", "collection": "个人收藏"}
 MODE_RULES = {"monthly": ("monthly",), "weekly": ("minutes", "attendance"), "invoice": ("invoice",), "news": ("news",),
-              "dispatch": ("dispatch",), "collection": ("collection",)}
+              "dispatch": ("dispatch",), "special": ("special",), "collection": ("collection",)}
 
 
 def selected_rules(selection) -> tuple[str, ...]:
@@ -32,7 +32,6 @@ class Decision:
     reason: str = ""
     target_name: str = ""
     week_label: str = ""
-    summary_relative_dir: str = ""
     manual_selection: bool = False
     document_number: str = ""
     document_title: str = ""
@@ -54,7 +53,6 @@ class PlanItem:
     mtime_ns: int = 0
     creation_time_ns: int = 0
     week_label: str = ""
-    summary_destination: str = ""
     is_directory: bool = False
     manual_selection: bool = False
     document_number: str = ""
@@ -87,6 +85,7 @@ class Plan:
     start_date: str = ""
     end_time: str = ""
     date_excluded_count: int = 0
+    warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -100,11 +99,6 @@ class ExecutionResult:
     @property
     def moved(self) -> int:
         return sum(item.status == "moved" for item in self.items)
-
-    @property
-    def copied(self) -> int:
-        return sum(item.status == "copied" for item in self.items)
-
 
 @dataclass(frozen=True)
 class ProgressEvent:

@@ -21,6 +21,8 @@ def validate_start_date(value: str, *, today: date | None = None) -> str:
 def creation_time_ns(info) -> int:
     # On Unix, ctime is metadata-change time and must never stand in for birth time.
     value = getattr(info, "st_birthtime_ns", None)
+    if value is None and hasattr(info, "st_birthtime"):
+        value = int(info.st_birthtime * 1_000_000_000)
     if value is None and os.name == "nt":
         value = info.st_ctime_ns  # Windows Python versions before 3.12.
     if value is None:

@@ -1,8 +1,7 @@
 """Personal collection rule: find saved reading material and file it under 个人收藏.
 
 A unit is what the user thinks of as one saved item: a single file, several formats of the
-same article (with the local images its HTML/Markdown uses), a folder holding exactly one
-such article, or the whole Calibre library. Preview only reads materials; a per-machine
+same article (with the local images its HTML/Markdown uses). A per-machine
 fingerprint cache lives outside Ding2026. Judgements the user makes ("不是收藏", category)
 are kept by content fingerprint in 98_系统 so later previews do not ask again.
 """
@@ -18,6 +17,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import sys
 from typing import Callable, Iterable
 from urllib.parse import unquote, urlsplit
 
@@ -27,8 +27,6 @@ from .readers import normalized, read_document_text
 COLLECTION_RULE = "collection"
 COLLECTION_DIRECTORY = "个人收藏"
 CATEGORIES = ("文章与参考", "设备资料", "藏书")
-SCAN_FOLDERS = ("workbuddy (1)", "90_中转")
-LIBRARY_FOLDER = "转Epub"
 JUDGEMENT_FILE = "98_系统/文件分发记录/个人收藏判定.json"
 CACHE_FILE = "collection_fingerprints.json"
 
@@ -80,7 +78,8 @@ def _relative(root: Path, path: Path) -> str:
 
 
 def _excluded_top(name: str) -> bool:
-    return name == COLLECTION_DIRECTORY or bool(re.match(r"\d{2}_", name))
+    from .news import is_news_directory_name
+    return not is_news_directory_name(name) or name.lower().endswith(".app")
 
 
 # ---------------------------------------------------------------- fingerprints
@@ -92,6 +91,8 @@ class Fingerprints:
     def __init__(self, cache_dir: Path | None = None):
         if cache_dir is None:
             local = os.environ.get("LOCALAPPDATA")
+            if sys.platform == "darwin":
+                local = Path.home() / "Library/Caches"
             configured = os.environ.get("M20_CACHE_DIR")
             cache_dir = Path(configured) if configured else Path(local) / "M20文件分发" if local else None
         self.path = cache_dir / CACHE_FILE if cache_dir else None
@@ -212,7 +213,7 @@ def forget_judgement(root: str | Path, key: str) -> bool:
 
 @dataclass
 class Unit:
-    form: str  # file | group | folder | library
+    form: str  # file | group
     anchor: Path  # shown as the source: a file or a folder
     base: Path  # members are moved relative to this directory
     members: list[Path] = field(default_factory=list)
@@ -230,7 +231,7 @@ class Unit:
 
     @property
     def leaf(self) -> str:
-        if self.form in {"file", "folder", "library"}:
+        if self.form == "file":
             return self.anchor.name
         return self.primary.stem
 
@@ -314,17 +315,6 @@ class _Scanner:
                 files.append(path)
         return files, folders
 
-    def prepare(self, tops: list[Path], root_files: list[Path]) -> None:
-        pages = [path for path in root_files if path.suffix.lower() in PAGES]
-        for top in tops:
-            for current, folders, names in os.walk(top):
-                folders[:] = [name for name in folders if not _hidden(name)
-                              and not _is_link(Path(current) / name)]
-                pages += [Path(current) / name for name in names
-                          if not _hidden(name) and Path(name).suffix.lower() in PAGES]
-        for page in pages:
-            self._note_page(page)
-
     def groups(self, folder: Path, files: list[Path]) -> list[Unit]:
         documents = [path for path in files if path.suffix.lower() in ELIGIBLE and path not in self.owners]
         keyed: dict[str, list[Path]] = {}
@@ -356,51 +346,14 @@ class _Scanner:
             unit.notes.append(f"网页引用的 {missing} 张本地配图原本就缺失")
         return unit
 
-    def folder_unit(self, folder: Path) -> Unit | None:
-        everything = []
-        for current, folders, names in os.walk(folder):
-            for name in folders:
-                if _is_link(Path(current) / name):
-                    return None
-            for name in names:
-                path = Path(current) / name
-                if _is_link(path) or not path.is_file():
-                    return None
-                everything.append(path)
-        direct, _ = self.files(folder)
-        units = self.groups(folder, direct)
-        documents = [unit for unit in units if unit.members]
-        if len(documents) != 1:
-            return None
-        unit = documents[0]
-        if len(everything) < 2 or set(everything) != set(unit.members):
-            return None
-        return Unit("folder", folder, folder, list(unit.members), unit.problems, unit.notes)
-
-    def walk(self, folder: Path) -> list[Unit]:
-        files, folders = self.files(folder)
-        units = self.groups(folder, files)
-        for child in folders:
-            whole = self.folder_unit(child)
-            units += [whole] if whole else self.walk(child)
-        return units
-
 
 def discover(root: Path) -> list[Unit]:
-    root_files, _ = _Scanner(root).files(root)
-    tops = [root / name for name in SCAN_FOLDERS if (root / name).is_dir() and not _is_link(root / name)]
     scanner = _Scanner(root)
-    scanner.prepare(tops, root_files)
-    units = scanner.groups(root, root_files)
-    for top in tops:
-        units += scanner.walk(top)
-    library = root / LIBRARY_FOLDER
-    if library.is_dir() and not _is_link(library):
-        members = []
-        for current, folders, names in os.walk(library):
-            members += [Path(current) / name for name in names]
-        units.append(Unit("library", library, library, members))
-    return [unit for unit in units if unit.members]
+    files, _ = scanner.files(root)
+    for page in files:
+        if page.suffix.lower() in PAGES:
+            scanner._note_page(page)
+    return scanner.groups(root, files)
 
 
 # ---------------------------------------------------------------- classification
@@ -428,9 +381,7 @@ def suggest(unit: Unit, size: int) -> tuple[str, str, str]:
     """Return (status, category, reason) without consulting saved judgements."""
     primary = unit.primary
     suffix = primary.suffix.lower()
-    name = normalized(unit.anchor.name if unit.form == "folder" else primary.name)
-    if unit.form == "library":
-        return "ready", "藏书", "Calibre 书库，整体归入藏书"
+    name = normalized(primary.name)
     if suffix in EBOOKS:
         return "ready", "藏书", "电子书文件"
     work = _WORK_NAME.search(name)
@@ -473,7 +424,7 @@ class _Existing:
         self.files: dict[str, Path] = {}
         self.containers: dict[Path, set[str]] = {}
         base = root / COLLECTION_DIRECTORY
-        if base.is_dir():
+        if base.is_dir() and not _is_link(base):
             for current, folders, names in os.walk(base):
                 folders[:] = [name for name in folders if not _is_link(Path(current) / name)]
                 for name in names:
@@ -495,6 +446,8 @@ class _Existing:
 
 def destination_state(root: Path, item: PlanItem, existing: _Existing | None = None) -> tuple[str, str]:
     target = Path(item.destination)
+    if not (root / COLLECTION_DIRECTORY).is_dir():
+        return "review", "缺少一级目录“个人收藏”，请核对根目录"
     if target.exists() or target.is_symlink():
         return "collision", "个人收藏里已有同名文件或文件夹；不覆盖，原件保留原处"
     for parent in target.parents:
@@ -555,7 +508,8 @@ def scan_items(root: Path, *, bounds: tuple[int, int] | None = None, skip_source
         relative = _relative(root, unit.anchor)
         if on_progress:
             on_progress("scan", index - 1, len(units), f"正在核对个人收藏：{relative}")
-        if unit.form == "file" and os.path.normcase(str(unit.anchor)) in skip:
+        if any(os.path.normcase(str(member)) in skip or os.path.normcase(str(root / member.relative_to(root).parts[0])) in skip
+               for member in unit.members):
             continue
         item = PlanItem(relative, str(unit.anchor), rule="collection", collection_form=unit.form,
                         is_directory=unit.form != "file", target_leaf=unit.leaf)
@@ -579,15 +533,13 @@ def scan_items(root: Path, *, bounds: tuple[int, int] | None = None, skip_source
                 item.sha256 = layout_digest(
                     (path.relative_to(unit.base).as_posix(), infos[path].st_size, item.member_hashes[_relative(root, path)])
                     for path in unit.members)
-            item.collection_key = f"library:{relative}" if unit.form == "library" else item.sha256
+            item.collection_key = item.sha256
             item.status, item.kind, item.reason = _judge(unit, item, judgements, infos)
             notes = [*unit.notes]
             if unit.form == "group":
                 images = sum(path.suffix.lower() in IMAGES for path in unit.members)
                 pictures = f"（含 {images} 张网页配图）" if images else ""
                 notes.insert(0, f"同一篇的 {len(unit.members)} 个文件{pictures}一起移入同名文件夹")
-            elif unit.form == "folder":
-                notes.insert(0, f"整个文件夹只有这一篇（{len(unit.members)} 个文件），整包移动")
             if notes:
                 item.reason += "；" + "；".join(notes)
             if unit.problems and item.status == "ready":
@@ -624,12 +576,11 @@ def _judge(unit: Unit, item: PlanItem, judgements: dict, infos: dict) -> tuple[s
     if own and own.get("decision") == "collection" and own.get("category") in CATEGORIES:
         label = "第一批已确认的个人收藏" if own.get("source") == "seed" else "此前已确认为个人收藏"
         return "ready", own["category"], label
-    if unit.form != "library":
-        for digest in item.member_hashes.values():
-            entry = judgements.get(digest)
-            if entry and entry.get("decision") == "collection" and entry.get("category") in CATEGORIES:
-                label = "第一批已确认的个人收藏" if entry.get("source") == "seed" else "此前已确认为个人收藏"
-                return "ready", entry["category"], label
+    for digest in item.member_hashes.values():
+        entry = judgements.get(digest)
+        if entry and entry.get("decision") == "collection" and entry.get("category") in CATEGORIES:
+            label = "第一批已确认的个人收藏" if entry.get("source") == "seed" else "此前已确认为个人收藏"
+            return "ready", entry["category"], label
     return suggest(unit, infos[unit.primary].st_size)
 
 
@@ -652,7 +603,7 @@ def execute_item(root: Path, item: PlanItem, log) -> None:
     """Move one confirmed unit; re-verify content and destination before and after."""
     from . import engine
 
-    if item.kind not in CATEGORIES or item.collection_form not in {"file", "group", "folder", "library"}:
+    if item.kind not in CATEGORIES or item.collection_form not in {"file", "group"}:
         item.status, item.reason = "changed", "收藏类别或形式无效，请重新预览"
         return
     source = engine._normal_path(Path(item.source), root=root)
@@ -669,11 +620,8 @@ def execute_item(root: Path, item: PlanItem, log) -> None:
     if actual != expected:
         item.status, item.reason = "changed", "预览后内容已变化，请重新预览；本次未移动"
         return
-    if item.collection_form in {"folder", "library"}:
-        everything = {Path(current) / name for current, _, names in os.walk(source) for name in names}
-        if everything != set(expected):
-            item.status, item.reason = "changed", "文件夹内文件已增减，请重新预览；本次未移动"
-            return
+    if source.parent != root:
+        raise ValueError("收藏来源不在根目录")
     status, reason = destination_state(root, item)
     if status:
         item.status, item.reason = status, reason
@@ -681,10 +629,7 @@ def execute_item(root: Path, item: PlanItem, log) -> None:
     engine._write_record(log, "planned", file=_record(item))
     target.parent.mkdir(parents=True, exist_ok=True)
     engine._normal_path(target, root=root)
-    if item.collection_form in {"folder", "library"}:
-        engine._move_directory_no_replace(source, target)
-        moved = {target / path.relative_to(source): digest for path, digest in expected.items()}
-    elif item.collection_form == "file":
+    if item.collection_form == "file":
         with engine._read_locked(source, for_move=True) as stream:
             if engine._hash_stream(stream) != item.sha256:
                 raise ValueError("执行前原件已替换，请重新预览")

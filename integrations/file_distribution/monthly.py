@@ -179,18 +179,23 @@ def _root_year(root: Path) -> int | None:
     return int(found[1]) if found else None
 
 
-def _validate_period(summaries, plans, years, root_year, hints, *, plan_years=None, name="") -> str:
-    if len(summaries) != 1 or len(plans) != 1:
-        return "当期标题、总结列或计划列的月份缺失/互相冲突，保留原处待核对"
-    summary, plan = next(iter(summaries)), next(iter(plans))
-    years = set(years)
-    plan_years = set(plan_years or ())
+def _name_years(name):
     name_labels = _period_labels(name)
     name_summary_years = {y for action, _, y in name_labels if action == "summary" and y}
     name_plan_years = {y for action, _, y in name_labels if action == "plan" and y}
     if not name_summary_years and not name_plan_years:
         # E.g. 学院院报-2025年10月; do not interpret an arbitrary download timestamp.
         name_summary_years = {int(y) for y in re.findall(r"(?<!\d)(20\d{2})年", name)}
+    return name_summary_years, name_plan_years
+
+
+def _validate_period(summaries, plans, years, root_year, hints, *, plan_years=None, name="") -> str:
+    if len(summaries) != 1 or len(plans) != 1:
+        return "当期标题、总结列或计划列的月份缺失/互相冲突，保留原处待核对"
+    summary, plan = next(iter(summaries)), next(iter(plans))
+    years = set(years)
+    plan_years = set(plan_years or ())
+    name_summary_years, name_plan_years = _name_years(name)
     years.update(name_summary_years)
     plan_years.update(name_plan_years)
     if not summary or not plan or tuple(range(summary[0], summary[-1] + 1)) != summary:
@@ -210,6 +215,15 @@ def _validate_period(summaries, plans, years, root_year, hints, *, plan_years=No
     if not _matches(hints, summaries, plans):
         return "文件名报送期与当期工作表不一致，保留原处待核对"
     return ""
+
+
+def _archive(name, years, root_year, period, kind):
+    # _validate_period already established a unique summary year.
+    year = next(iter(years | _name_years(name)[0]), root_year)
+    month = int(period.removesuffix("月").split("-")[-1])
+    start = year if month >= 9 else year - 1
+    term = 1 if month >= 9 or month == 1 else 2 if month <= 6 else 3
+    return f"月报/{start}-{start + 1}-{term}/{period}/{kind}"
 
 
 def _school(name: str, sheets: list[Sheet], year: int | None) -> Decision:
@@ -238,7 +252,7 @@ def _school(name: str, sheets: list[Sheet], year: int | None) -> Decision:
     if re.search(r"模板|模版|[Xx]{2,}学院", name):
         return Decision("review", "校办月报", reason="文件仍带模板标记但已有内容，请核对是否为正式报表")
     period = _period_name(next(iter(summaries)))
-    return Decision("ready", "校办月报", period, relative_dir=f"月报/{period}/校办月报", reason="已核对校办报表总结期、计划期及实际填写内容")
+    return Decision("ready", "校办月报", period, relative_dir=_archive(name, years, year, period, "校办月报"), reason="已核对校办报表总结期、计划期及实际填写内容")
 
 
 def classify_monthly(path: Path, root: Path) -> Decision:
@@ -299,5 +313,5 @@ def classify_monthly(path: Path, root: Path) -> Decision:
         target_name, group, naming_note = _academy_name(selected, name, period, path.suffix)
     except ValueError as exc:
         return Decision("review", "学院月报", reason=str(exc))
-    return Decision("ready", "学院月报", period, group, f"月报/{period}/学院月报",
+    return Decision("ready", "学院月报", period, group, _archive(name, years, year, period, "学院月报"),
                     f"已核对当期总结/计划；{naming_note}；整份保存，保留其他历史工作表", target_name=target_name)

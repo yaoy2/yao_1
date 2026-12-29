@@ -14,6 +14,7 @@ def _write(root, name, number=17, suffix=""):
 
 
 def test_real_pdf_archives_only_after_confirmation_and_retries_sync(tmp_path, monkeypatch):
+    (tmp_path / "通知发文").mkdir()
     source = _write(tmp_path, "健康院发【2026】17号-示例.pdf")
     untouched = write_invoice(tmp_path, "校发[2026]1号-学校通知.pdf", "校发〔2026〕1号")
 
@@ -23,6 +24,7 @@ def test_real_pdf_archives_only_after_confirmation_and_retries_sync(tmp_path, mo
     monkeypatch.setattr(engine.DingTalkRegister, "connect", offline)
     plan = engine.scan(tmp_path, "dispatch")
     item, = plan.items
+    assert Path(item.destination).parent == tmp_path / "通知发文/学院发文/2026"
     assert source.exists() and not Path(item.destination).exists()
     assert (item.document_number, item.document_title, item.document_date) == (
         "成东软健康院发〔2026〕17号", "关于召开业务会议的通知", "2026-11-20")
@@ -45,6 +47,7 @@ def test_real_pdf_archives_only_after_confirmation_and_retries_sync(tmp_path, mo
 
 
 def test_dispatch_duplicate_and_conflicting_version_use_canonical_number(tmp_path):
+    (tmp_path / "通知发文").mkdir()
     first = _write(tmp_path, "成东软健康院发〔2026〕17号-测试.pdf")
     second = _write(tmp_path, "健康院发[2026]17号-另一版.pdf", suffix="不同")
     bad = _write(tmp_path, "健康院发[2026]19号-文号不一致.pdf", number=18)
