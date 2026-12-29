@@ -14,7 +14,6 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from integrations.file_distribution.rules import ENTRY_FILENAME, MAC_FILENAME, RELEASE_DATE, USER_GUIDE, VERSION
-from integrations.file_distribution.dingtalk_dispatch import TARGET_FILE, target_ids
 
 
 def write_version_file(path: Path) -> None:
@@ -63,7 +62,6 @@ def source_info():
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=ROOT / "outputs" / "m20-file-distribution")
-    parser.add_argument("--ding-target", type=Path, help="本机钉钉数据表链接文本，只打包到个人程序")
     args = parser.parse_args()
     mac = sys.platform == "darwin"
     if not mac and os.name != "nt":
@@ -88,18 +86,10 @@ def main() -> None:
         write_version_file(version_file)
         options += ["--onefile", "--version-file", str(version_file),
                     "--add-data", str(MODULE / "invoice_ocr.ps1") + os.pathsep + "integrations/file_distribution"]
-    extra_files = []
-    if args.ding_target:
-        url = args.ding_target.read_text(encoding="utf-8-sig").strip()
-        target_ids(url)
-        binding = work / TARGET_FILE
-        binding.write_text(url, encoding="utf-8")
-        extra_files += ["--add-data", str(binding) + os.pathsep + "integrations/file_distribution"]
     subprocess.run([
         sys.executable, "-m", "PyInstaller", *options, "--windowed", "--noupx",
         "--name", Path(entry).stem, "--paths", str(ROOT),
         "--distpath", str(args.output), "--workpath", str(work / "work"), "--specpath", str(work),
-        *extra_files,
         str(ROOT / "scripts" / "file_distribution.py"),
     ], cwd=ROOT, check=True)
     executable = args.output / entry

@@ -197,7 +197,7 @@ class DistributionWindow:
             show="headings", selectmode="browse", height=13,
         )
         for key, label, size, stretch in (
-            ("select", "选择", 48, False), ("status", "状态", 90, False),
+            ("select", "选择", 48, False), ("status", "状态", 150, False),
             ("name", "原文件名", 280, True), ("new_name", "分发后文件名", 240, True),
             ("target", "目标文件夹", 280, True), ("reason", "说明", 240, True),
         ):
@@ -210,11 +210,11 @@ class DistributionWindow:
         horizontal = ttk.Scrollbar(table, orient="horizontal", command=self.tree.xview)
         horizontal.grid(row=1, column=0, sticky="ew")
         self.tree.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
-        for tag, color in {"ready": "#195C3C", "moved": "#175887", "review": "#8B540B",
+        for tag, color in {"ready": "#195C3C", "moved": "#175887", "review": "#8B540B", "locked": "#8B540B",
                            "collision": "#8B540B", "error": "#A32929", "changed": "#A32929",
                            "duplicate": "#66717F", "skip": "#66717F", "work": "#66717F", "excluded": "#9AA1AB"}.items():
             if dark:
-                color = {"ready": "#82DEB1", "moved": "#9DCFFF", "review": "#FFD782",
+                color = {"ready": "#82DEB1", "moved": "#9DCFFF", "review": "#FFD782", "locked": "#FFD782",
                          "collision": "#FFD782", "changed": "#FFA7A7", "error": "#FFA7A7"}.get(tag, "#C5CBD4")
             self.tree.tag_configure(tag, foreground=color)
         self.tree.bind("<Button-1>", self._click_row)
@@ -564,6 +564,8 @@ class DistributionWindow:
         parts = [f"扫描 {self._plan.scanned_count if self._plan else 0} 项",
                  f"可分发 {counts['ready'] - manual + adopted}", f"待核对 {pending}",
                  f"重复或同名 {counts['duplicate'] + counts['collision'] - adopted}", f"跳过 {counts['skip']}"]
+        if counts["locked"]:
+            parts.append(f"可能正开着，已跳过 {counts['locked']}")
         if manual and not self._consumed:
             parts.append(f"需逐项确认 {manual}")
         if self._consumed:
@@ -876,6 +878,8 @@ class DistributionWindow:
         summary = (f"分发完成：已移动 {counts['moved']}，失败 {counts['error']}，"
                    f"待核对 {counts['review'] + counts['changed']}，"
                    f"跳过/未处理 {sum(counts[key] for key in ('skip', 'ready', 'duplicate', 'collision'))}")
+        if counts["locked"]:
+            summary += f"，可能正开着，已跳过 {counts['locked']}"
         if any(item.ding_status for item in result.items):
             summary += "。" + self._ding_summary(result)
         self.progress_var.set(summary)

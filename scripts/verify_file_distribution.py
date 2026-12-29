@@ -36,8 +36,10 @@ EXPECTED = {
         "健服系20261004会议纪要.doc": ["ready", "会议与考勤/2026-2027-1/10月/系部例会/健康服务与管理系/健康服务与管理系-会议纪要-第3周.doc"],
         "健康体育部第3周会议纪要.doc": ["review", ""],
     },
-    "news": {"学院活动新闻稿.doc": ["ready", "新闻/2026-2027-1/学院活动新闻稿/学院活动新闻稿.doc"]},
+    "news": {"专项锁定.doc": ["locked", ""],
+             "学院活动新闻稿.doc": ["ready", "新闻/2026-2027-1/学院活动新闻稿/学院活动新闻稿.doc"]},
     "special": {
+        "专项锁定.doc": ["locked", ""],
         "专项包": ["ready", "项目/甲/专项包"],
         "专项冲突.txt": ["collision", "项目/甲/专项冲突.txt"],
         "专项重复.txt": ["duplicate", "项目/甲/专项重复.txt"],
@@ -63,11 +65,15 @@ def run_cases(command, entry, *, apply=False):
         before = snapshot(root)
         for mode in EXPECTED:
             report = root.parent / f"{mode}.json"
-            subprocess.run([*command, "--root", root, "--mode", mode, "--preview-report", report],
-                           timeout=90, check=True)
+            with (root / "专项锁定.doc").open("rb"):
+                subprocess.run([*command, "--root", root, "--mode", mode, "--preview-report", report],
+                               timeout=90, check=True)
             data = json.loads(report.read_text(encoding="utf-8"))
             check((data["version"], data["release_date"], data["entry"]) == (VERSION, RELEASE_DATE, entry)
                   and Path(data["root"]) == root and not data["warnings"], "程序版本、规则或根目录错误")
+            if mode in ("news", "special"):
+                check(data["locked_count"] == 1 and any(".~锁定.doc" in row["reason"] for row in data["items"]),
+                      "锁文件名称或汇总缺失")
             rows = {}
             for item in data["items"]:
                 target = Path(item["destination"]).relative_to(root).as_posix() if item["destination"] else ""
@@ -76,7 +82,8 @@ def run_cases(command, entry, *, apply=False):
             check(snapshot(root) == before, "只读预览改变了样本")
             results[mode] = rows
         if apply:
-            run = subprocess.run([*command, "--root", root, "--mode", "special", "--apply"], timeout=90)
+            with (root / "专项锁定.doc").open("rb"):
+                run = subprocess.run([*command, "--root", root, "--mode", "special", "--apply"], timeout=90)
             check(run.returncode == 1, "同名冲突未报告")
             for path, content in before.items():
                 if content is None:

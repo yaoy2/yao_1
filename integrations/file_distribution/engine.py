@@ -15,9 +15,9 @@ from typing import Callable, Iterable
 import uuid
 
 from .models import Decision, ExecutionResult, Plan, PlanItem, ProgressEvent, selected_rules
-from . import collection, special
+from . import collection, office_locks, special
 from .dispatch import DISPATCH_ARCHIVE, DISPATCH_KIND, classify_dispatch, dispatch_number, is_dispatch_named
-from .dingtalk_dispatch import DingTalkError, DingTalkRegister, REGISTER_YEAR
+from .dingtalk_dispatch import DingTalkError, DingTalkRegister, REGISTER_YEAR, configured_target
 from .file_dates import creation_date_bounds, creation_time_ns, validate_start_date
 from .invoices import INVOICE_HINT, classify_invoice
 from .monthly import MONTHLY_HINT, MONTHLY_KINDS, classify_monthly
@@ -360,7 +360,7 @@ def _package_state(root, source, target, digest, members, kind):
 
 def _source_paths(root, rules, config):
     for path in root.iterdir():
-        if special.program(path) or (config and special.excluded(path)):
+        if path.name.startswith(office_locks.PREFIXES) or special.program(path) or (config and special.excluded(path)):
             continue
         candidate = _candidate(path, rules, config)
         if (candidate or path.is_file() or path.is_symlink()
@@ -383,10 +383,16 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
     root = _root(root)
     plan = Plan(str(root), mode if isinstance(mode, str) else "selected", _now(), uuid.uuid4().hex,
                 rules=list(rules), calendar_period=calendar_period, start_date=start_date, end_time=end_time)
+    if "dispatch" in rules:
+        try:
+            configured_target(root)
+        except DingTalkError as exc:
+            plan.warnings.append(f"学院发文可本地归档，钉钉待补同步。{exc}")
     planned_hashes = {}
     config, warning = special.load(root) if "special" in rules else ((), "")
     if warning:
         plan.warnings.append(warning)
+    locks = office_locks.marker_index(root)
     paths = sorted(_source_paths(root, rules, config), key=lambda pair: _path_key(pair[0].name))
     for index, (path, candidate) in enumerate(paths, 1):
         plan.scanned_count += 1
@@ -398,15 +404,14 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
         item = PlanItem(path.name, str(path), is_directory=is_directory)
         try:
             _normal_path(path, root=root)
-            if candidate and not is_directory:
-                with _read_locked(path, exclusive=True):
-                    pass
+            if bounds:
+                item.creation_time_ns = creation_time_ns(path.stat())
+                if not bounds[0] <= item.creation_time_ns <= bounds[1]:
+                    plan.date_excluded_count += 1
+                    continue
+            if not is_directory:
+                office_locks.check(path, exclusive=bool(candidate), index=locks)
             with _preview_source(path, is_directory) as (before, stream):
-                if bounds:
-                    item.creation_time_ns = creation_time_ns(before)
-                    if not bounds[0] <= item.creation_time_ns <= bounds[1]:
-                        plan.date_excluded_count += 1
-                        continue
                 members = {}
                 if is_directory:
                     if not candidate and not any(is_news_word(child) and (child.is_file() or _is_link(child)) for child in path.iterdir()):
@@ -465,13 +470,15 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
                         item.status, item.reason = status, reason
                     else:
                         planned_hashes[key] = path.name
+        except office_locks.LockedFile as exc:
+            item.status, item.reason = "locked", f"可能正开着，已跳过：{exc}"
         except Exception as exc:
             item.status = "review"
             item.reason = f"无法安全预览：{exc}"
         plan.items.append(item)
         _notify(on_progress, "scan", index, len(paths), f"已核对：{path.name}", item)
     if collection.COLLECTION_RULE in rules:
-        _scan_collection(root, plan, bounds, on_progress)
+        _scan_collection(root, plan, bounds, on_progress, protect_special=bool(config))
     destinations: dict[str, list[PlanItem]] = {}
     document_numbers: dict[str, list[PlanItem]] = {}
     for item in plan.items:
@@ -501,12 +508,12 @@ def scan(root: str | Path, mode: str | Iterable[str], *,
     return plan
 
 
-def _scan_collection(root: Path, plan: Plan, bounds, on_progress) -> None:
+def _scan_collection(root: Path, plan: Plan, bounds, on_progress, *, protect_special: bool) -> None:
     def progress(stage, completed, total, message):
         _notify(on_progress, stage, completed, total, message)
 
     skip = {item.source for item in plan.items}
-    if "special" in plan.rules and not plan.warnings:
+    if protect_special:
         skip.update(str(path) for path in root.iterdir() if special.excluded(path))
     items, scanned, outside = collection.scan_items(
         root, bounds=bounds, skip_sources=skip, on_progress=progress)
@@ -679,7 +686,7 @@ def _sync_dispatches(root: Path, items: list[PlanItem], log, on_progress) -> Non
                 raise DingTalkError("本地归档 PDF 缺失或已变化，待核对")
             if register is None and not connection_error:
                 try:
-                    register = DingTalkRegister.connect()
+                    register = DingTalkRegister.connect(root)
                 except (DingTalkError, OSError) as exc:
                     connection_error = str(exc) if isinstance(exc, DingTalkError) else "无法读取钉钉连接配置"
             if connection_error:
@@ -824,9 +831,7 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                     _execute_folder(root, source, item, bounds, log, candidate)
                     _write_record(log, "result", file=asdict(item))
                     continue
-                if candidate:
-                    with _read_locked(source, exclusive=True):
-                        pass
+                checked_locks = office_locks.check(source, exclusive=bool(candidate))
                 with _read_locked(source) as stream:
                     info = os.fstat(stream.fileno())
                     if bounds and (creation_time_ns(info) != item.creation_time_ns
@@ -878,6 +883,7 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                         if bounds and creation_time_ns(locked) != item.creation_time_ns:
                             raise ValueError("执行前文件创建时间已变化，请重新预览")
                         _target(root, decision, source.name)
+                        office_locks.check_new_markers(source, checked_locks)
                         if item.rule == "special" and special.excluded(source):
                             raise ValueError("文件正在使用，已保留原件")
                         if replacing_archive:
@@ -899,6 +905,8 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                         else:
                             item.reason = (f"已分发并统一命名为：{target.name}，内容校验一致" if target.name != item.name
                                            else "已分发，原文件名保留，内容校验一致")
+            except office_locks.LockedFile as exc:
+                item.status, item.reason = "locked", f"可能正开着，已跳过：{exc}"
             except Exception as exc:
                 item.status = "error"
                 item.reason = ("文件已移动，请检查记录：" if moved else "未移动：") + str(exc)
@@ -910,5 +918,5 @@ def execute(plan: Plan, selected_names: Iterable[str], *,
                       and item.kind == DISPATCH_KIND and item.period == REGISTER_YEAR]
         _sync_dispatches(root, dispatches, log, on_progress)
         _write_record(log, "complete", moved=sum(item.status == "moved" for item in items),
-                      selected=len(selected))
+                      locked=sum(item.status == "locked" for item in items), selected=len(selected))
     return ExecutionResult(items, str(log_path))

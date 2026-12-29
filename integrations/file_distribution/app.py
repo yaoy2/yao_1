@@ -59,8 +59,12 @@ def main(argv=None) -> int:
             rows = result.items if result else plan.items
             moved = result.moved if result else 0
             duplicates = sum(item.status == "duplicate" for item in rows)
-            problems = len(rows) - moved - duplicates
-            print(f"专项材料共 {len(rows)} 项，已分发 {moved}，重复保留 {duplicates}，待核对或失败 {problems}。")
+            locked = [item for item in rows if item.status == "locked"]
+            problems = len(rows) - moved - duplicates - len(locked)
+            print(f"专项材料共 {len(rows)} 项，已分发 {moved}，重复保留 {duplicates}，"
+                  f"可能正开着，已跳过 {len(locked)}，待核对或失败 {problems}。")
+            for item in locked:
+                print(f"{item.name}：{item.reason}")
             if result:
                 print(f"分发记录：{result.log_path}")
             return int(bool(problems))

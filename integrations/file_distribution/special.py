@@ -56,6 +56,31 @@ def _rule(row, parent="") -> Rule:
     return Rule(label, target, pattern, exclude, tuple(_rule(child, target) for child in children))
 
 
+def _syntax_error(exc: json.JSONDecodeError) -> str:
+    detail = f"JSON 第{exc.lineno}行第{exc.colno}列格式错误"
+    start = re.search(r'"专项"\s*:\s*\[', exc.doc)
+    if not start:
+        return detail
+    # Count complete entries before the broken object without echoing its patterns.
+    decoder = json.JSONDecoder()
+    index, pos = 1, start.end()
+    while pos <= exc.pos:
+        pos += len(exc.doc[pos:]) - len(exc.doc[pos:].lstrip())
+        if not exc.doc.startswith("{", pos):
+            break
+        try:
+            _, end = decoder.raw_decode(exc.doc, pos)
+        except json.JSONDecodeError:
+            name = re.search(r'"名称"\s*:\s*"([^"\\\n]+)"', exc.doc[pos:exc.pos])
+            label = name[1] if name else "名称无法读取"
+            return f"第{index}条「{label}」：{detail}"
+        separator = re.match(r"\s*,", exc.doc[end:])
+        if not separator:
+            break
+        index, pos = index + 1, end + separator.end()
+    return detail
+
+
 def load(root: Path) -> tuple[tuple[Rule, ...], str]:
     from .engine import _normal_path
 
@@ -64,15 +89,26 @@ def load(root: Path) -> tuple[tuple[Rule, ...], str]:
         data = json.loads(config.read_text(encoding="utf-8-sig"))
         if not isinstance(data, dict) or not isinstance(data.get("专项"), list):
             raise ValueError("缺少“专项”数组")
-        rules = tuple(_rule(row) for row in data["专项"])
-        for rule in rules:
-            for branch in (rule, *rule.children):
-                _normal_path(root / branch.target, root=root)
-        return rules, ""
+        rules = []
+        for index, row in enumerate(data["专项"], 1):
+            label = row.get("名称") if isinstance(row, dict) else None
+            if not isinstance(label, str) or not label.strip():
+                label = "未命名"
+            try:
+                rule = _rule(row)
+                for branch in (rule, *rule.children):
+                    _normal_path(root / branch.target, root=root)
+            except (re.error, OverflowError, RecursionError, ValueError, OSError) as exc:
+                reason = str(exc) if isinstance(exc, ValueError) else "正则表达式或目标路径无效"
+                raise ValueError(f"第{index}条「{label}」：{reason}") from None
+            rules.append(rule)
+        return tuple(rules), ""
     except FileNotFoundError:
         reason = "未找到规则文件"
-    except (json.JSONDecodeError, UnicodeError):
-        reason = "请检查 JSON 格式及 UTF-8 编码"
+    except json.JSONDecodeError as exc:
+        reason = _syntax_error(exc)
+    except UnicodeError:
+        reason = "请检查 UTF-8 编码"
     except (re.error, OverflowError, RecursionError):
         reason = "正则表达式或嵌套层次无效"
     except OSError:
@@ -106,7 +142,4 @@ def excluded(path: Path) -> bool:
     if (getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_HIDDEN
             or getattr(info, "st_flags", 0) & getattr(stat, "UF_HIDDEN", 0)):
         return True
-    if stat.S_ISDIR(info.st_mode):
-        return False
-    return any((path.parent / (prefix + tail)).exists()
-               for prefix in ("~$", ".~") for tail in (name, name[2:]) if tail)
+    return False

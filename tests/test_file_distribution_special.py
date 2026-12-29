@@ -84,7 +84,7 @@ def test_linked_target_and_busy_source(tmp_path):
     source.touch()
     with source.open("rb") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
-        assert engine.scan(tmp_path, "special").items[0].status == "review"
+        assert engine.scan(tmp_path, "special").items[0].status == "locked"
     (tmp_path / "归档/本批").symlink_to(tmp_path.parent)
     assert engine.scan(tmp_path, "special").warnings
 
@@ -98,7 +98,10 @@ def test_protected_locked_and_program_entries(tmp_path):
     for name in ["员工信息登记表-2026-健康学院", MAC_FILENAME]:
         (tmp_path / name).mkdir()
         (tmp_path / name / "新闻稿.doc").touch()
-    assert not engine.scan(tmp_path, ("special", "news")).items
+    with (tmp_path / "材料甲.xlsx").open("rb"), (tmp_path / "材料乙.doc").open("rb"):
+        plan = engine.scan(tmp_path, ("special", "news"))
+        assert {item.name for item in plan.items} == {"材料甲.xlsx", "材料乙.doc"}
+        assert all(item.status == "locked" for item in plan.items)
 
 
 def test_after_preview_lock_preserves_sources(tmp_path):
@@ -108,7 +111,9 @@ def test_after_preview_lock_preserves_sources(tmp_path):
     source.touch()
     plan = engine.scan(tmp_path, "special")
     (tmp_path / ".~新版.txt").touch()
-    assert engine.execute(plan, [source.name]).moved == 0
+    with source.open("rb"):
+        result = engine.execute(plan, [source.name])
+    assert result.moved == 0 and result.items[0].status == "locked"
     assert source.exists()
 
 
@@ -220,3 +225,81 @@ def test_mac_reveal_in_finder(tmp_path, monkeypatch):
     window = SimpleNamespace(_rows={"row": row}, _context_row="row", _busy="", _closed=False)
     gui.DistributionWindow.open_file_location(window)
     start.assert_called_once_with(["/usr/bin/open", "-R", str(path)])
+
+
+def test_invalid_rule_identifies_index_and_name(tmp_path):
+    configure(tmp_path, [rule(), rule(名称="错误分组", 子目录=[{"名称": "分支", "匹配": "("}])])
+    plan = engine.scan(tmp_path, "special")
+    assert "第2条「错误分组」" in plan.warnings[0] and "正则" in plan.warnings[0]
+
+
+def test_short_lock_disambiguation_and_stale_lock(tmp_path, capsys):
+    configure(tmp_path, [rule()])
+    (tmp_path / "归档").mkdir()
+    first = tmp_path / "甲组-材料.docx"
+    second = tmp_path / "乙组-材料.docx"
+    marker = tmp_path / ".~-材料.docx"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    marker.touch()
+    with first.open("rb"):
+        rows = {item.name: item for item in engine.scan(tmp_path, "special").items}
+        assert rows[first.name].status == "locked" and marker.name in rows[first.name].reason
+        assert rows[second.name].status == "ready"
+        assert app.main(["--root", str(tmp_path), "--mode", "special", "--apply"]) == 0
+        summary = capsys.readouterr().out
+        assert "可能正开着，已跳过 1" in summary and marker.name in summary and first.name in summary
+        assert first.exists() and Path(rows[second.name].destination).exists()
+    assert engine.scan(tmp_path, "special").items[0].status == "ready"
+    assert marker.exists()
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16-le"])
+def test_owner_content_when_only_lock_is_open(tmp_path, encoding):
+    configure(tmp_path, [rule()])
+    (tmp_path / "归档").mkdir()
+    for name in ("甲组-材料.docx", "乙组-材料.docx"):
+        (tmp_path / name).write_bytes(name.encode())
+    marker = tmp_path / ".~-材料.docx"
+    marker.write_bytes("文件=甲组-材料.docx".encode(encoding))
+    with marker.open("rb"):
+        assert {item.name: item.status for item in engine.scan(tmp_path, "special").items} == {
+            "甲组-材料.docx": "locked", "乙组-材料.docx": "ready"}
+    assert all(item.status == "ready" for item in engine.scan(tmp_path, "special").items)
+
+
+def test_unknown_process_state_fails_closed(tmp_path, monkeypatch):
+    from integrations.file_distribution import office_locks
+    configure(tmp_path, [rule()])
+    (tmp_path / "归档").mkdir()
+    for name in ("甲组-材料.docx", "乙组-材料.docx", ".~-材料.docx"):
+        (tmp_path / name).touch()
+    monkeypatch.setattr(office_locks, "_busy", lambda p: None)
+    plan = engine.scan(tmp_path, "special")
+    assert plan.to_dict()["locked_count"] == 2
+    assert all("无法确认" in item.reason and ".~-材料.docx" in item.reason for item in plan.items)
+
+
+@pytest.mark.parametrize("mode,name", [
+    ("weekly", "医学影像系第8周会议纪要.docx"), ("weekly", "医学影像系第8周考勤.xlsx"),
+    ("monthly", "学院月报.xlsx"), ("invoice", "电子发票.pdf"), ("news", "学院活动新闻稿.doc"),
+    ("collection", "示例手册.pdf"), ("dispatch", "健康院发【2026】17号-示例.pdf"),
+])
+def test_locked_files_visible_in_each_mode(tmp_path, monkeypatch, mode, name):
+    monkeypatch.setenv("M20_CACHE_DIR", str(tmp_path.parent / "cache"))
+    source = tmp_path / name
+    marker = source.with_name("~$" + name)
+    marker.touch()
+    source.touch()
+    with source.open("rb"):
+        plan = engine.scan(tmp_path, mode)
+        item, = plan.items
+        assert item.status == "locked" and marker.name in item.reason and item.name == name
+        assert plan.to_dict()["locked_count"] == 1
+
+
+def test_broken_json_identifies_named_row(tmp_path):
+    config = configure(tmp_path, [])
+    config.write_text('{"专项":[{"名称":"测试甲"},{"名称":"测试乙","匹配": }]}', encoding="utf-8")
+    warning = engine.scan(tmp_path, "special").warnings[0]
+    assert "第2条「测试乙」" in warning and "JSON" in warning

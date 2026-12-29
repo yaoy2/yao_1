@@ -21,6 +21,7 @@ import sys
 from typing import Callable, Iterable
 from urllib.parse import unquote, urlsplit
 
+from . import office_locks
 from .models import PlanItem
 from .readers import normalized, read_document_text
 
@@ -501,6 +502,7 @@ def scan_items(root: Path, *, bounds: tuple[int, int] | None = None, skip_source
     prints = prints or Fingerprints()
     judgements = load_judgements(root)["entries"]
     skip = {os.path.normcase(path) for path in (skip_sources or set())}
+    locks = office_locks.marker_index(root)
     units = discover(root)
     existing = _Existing(root, prints)
     items, excluded_by_date = [], 0
@@ -521,6 +523,9 @@ def scan_items(root: Path, *, bounds: tuple[int, int] | None = None, skip_source
                 if not bounds[0] <= created <= bounds[1]:
                     excluded_by_date += 1
                     continue
+            for path in unit.members:
+                if path.parent == root:
+                    office_locks.check(path, index=locks)
             ordered = [unit.primary] + sorted((path for path in unit.members if path != unit.primary),
                                               key=lambda path: str(path).casefold())
             item.members = [_relative(root, path) for path in ordered]
@@ -551,6 +556,8 @@ def scan_items(root: Path, *, bounds: tuple[int, int] | None = None, skip_source
                 status, reason = destination_state(root, item, existing)
                 if status:
                     item.status, item.reason = status, reason
+        except office_locks.LockedFile as exc:
+            item.status, item.reason = "locked", f"可能正开着，已跳过：{exc}"
         except Exception as exc:
             item.status, item.reason = "review", f"无法安全预览：{exc}"
         items.append(item)
@@ -616,6 +623,9 @@ def execute_item(root: Path, item: PlanItem, log) -> None:
     except FileNotFoundError as missing:
         item.status, item.reason = "changed", f"原件已不在原处：{missing}；请重新预览"
         return
+    for path in expected:
+        if path.parent == root:
+            office_locks.check(path)
     actual = {path: engine._hash_file(path) for path in expected}  # always rehash at execution
     if actual != expected:
         item.status, item.reason = "changed", "预览后内容已变化，请重新预览；本次未移动"

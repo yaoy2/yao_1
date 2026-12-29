@@ -18,7 +18,7 @@ from .models import PlanItem
 BASE_NAME = "健康学院行政"
 TABLE_NAME = "发文-2026"
 REGISTER_YEAR = "2026"
-TARGET_FILE = "dingtalk_target.txt"
+TARGET_FILE = Path("98_系统/文件分发程序/钉钉发文表.txt")
 NUMBER_FIELD = "文件编号"
 TITLE_FIELD = "标题"
 DATE_FIELD = "发文时间"
@@ -38,6 +38,24 @@ def target_ids(url: str) -> tuple[str, str]:
             or not re.fullmatch(r"[A-Za-z0-9_-]+", table)):
         raise DingTalkError("需要「健康学院行政 / 发文-2026」的钉钉数据表链接")
     return base[1], table
+
+
+def configured_target(root: Path) -> tuple[str, str]:
+    url = os.environ.get("M20_DINGTALK_TABLE_URL", "").strip()
+    if not url:
+        from .engine import _normal_path
+
+        try:
+            path = _normal_path(root / TARGET_FILE, root=root)
+            url = path.read_text(encoding="utf-8-sig").strip()
+        except (OSError, ValueError):
+            raise DingTalkError(f"缺少或无法读取 {TARGET_FILE.as_posix()}，请放入一行 UTF-8 表格链接后补同步") from None
+    try:
+        if len(url.splitlines()) != 1:
+            raise ValueError
+        return target_ids(url)
+    except (ValueError, DingTalkError):
+        raise DingTalkError("发文表链接无效，请检查 M20_DINGTALK_TABLE_URL 或钉钉发文表.txt") from None
 
 
 def _executable() -> Path:
@@ -98,21 +116,36 @@ class _NoRedirect(HTTPRedirectHandler):
         raise DingTalkError("钉钉附件上传地址要求跳转，上传待核对")
 
 
-def _put(url: str, data: bytes) -> None:
+def _put(url: str, data: bytes, headers: dict | None = None) -> None:
     parts = urlsplit(url)
     host = parts.hostname or ""
     if (parts.scheme != "https" or parts.username or parts.password or parts.port not in (None, 443)
             or not (host.endswith((".aliyuncs.com", ".dingtalk.com", ".alidocs.com", ".aliimg.com"))
                     or host == "dingtalk.com")):
         raise DingTalkError("钉钉附件上传地址无法验证")
-    request = Request(url, data=data, method="PUT", headers={"Content-Type": "application/pdf"})
+    if headers is None:  # Legacy tickets had no signed headers.
+        headers = {"Content-Type": "application/pdf"}
+    if (not isinstance(headers, dict) or not headers
+            or any(not isinstance(k, str) or not isinstance(v, str) or "\r" in k + v or "\n" in k + v
+                   for k, v in headers.items())):
+        raise DingTalkError("钉钉附件上传请求头无法确认")
     try:
+        request = Request(url, data=data, method="PUT", headers=headers)
         with build_opener(_NoRedirect).open(request, timeout=30) as response:
             if response.status not in (200, 201, 204):
                 raise DingTalkError("钉钉附件上传未确认")
-    except OSError as exc:
+    except (OSError, ValueError):
         # A signed URL contains sensitive upload credentials. Do not store its raw error.
-        raise DingTalkError("钉钉附件上传失败，归档文件可重试") from exc
+        raise DingTalkError("钉钉附件上传失败，归档文件可重试") from None
+
+
+def _matches_attachment(value: dict, ticket: dict, filename: str, size: int) -> bool:
+    if value.get("fileToken"):
+        return value["fileToken"] == ticket["fileToken"]
+    if ticket.get("resourceId"):
+        return value.get("resourceId") == ticket["resourceId"]
+    # Current queries return attachment metadata without the upload ticket.
+    return value.get("filename", value.get("fileName")) == filename and str(value.get("size")) == str(size)
 
 
 @dataclass(frozen=True)
@@ -123,17 +156,16 @@ class DingTalkRegister:
     fields: dict[str, str]
 
     @classmethod
-    def connect(cls) -> "DingTalkRegister":
-        path = Path(__file__).with_name(TARGET_FILE)
-        url = os.environ.get("M20_DINGTALK_TABLE_URL") or (path.read_text(encoding="utf-8-sig") if path.is_file() else "")
-        base_id, table_id = target_ids(url)
+    def connect(cls, root: Path) -> "DingTalkRegister":
+        base_id, table_id = configured_target(Path(root))
         exe = _executable()
         base = _call(exe, "aitable", "base", "get", "--base-id", base_id)
         base = base.get("base", base)
-        if not isinstance(base, dict) or base.get("name") != BASE_NAME:
+        if not isinstance(base, dict) or base.get("baseName", base.get("name")) != BASE_NAME:
             raise DingTalkError("钉钉应用名称与「健康学院行政」不一致")
         tables = _call(exe, "aitable", "table", "get", "--base-id", base_id)
-        if not any(row.get("tableId") == table_id and row.get("name") == TABLE_NAME for row in _entries(tables, "tables")):
+        if not any(row.get("tableId") == table_id and row.get("tableName", row.get("name")) == TABLE_NAME
+                   for row in _entries(tables, "tables")):
             raise DingTalkError("目标工作表与「发文-2026」不一致")
         args = ("--base-id", base_id, "--table-id", table_id)
         schema = _entries(_call(exe, "aitable", "field", "get", *args), "fields")
@@ -141,8 +173,9 @@ class DingTalkRegister:
         types = {NUMBER_FIELD: {"text"}, TITLE_FIELD: {"text"}, DATE_FIELD: {"date", "text"},
                  ATTACHMENT_FIELD: {"attachment"}}
         for name, allowed in types.items():
-            matches = [field for field in schema if field.get("name") == name]
-            if len(matches) == 1 and matches[0].get("type") in allowed and matches[0].get("fieldId"):
+            matches = [field for field in schema if field.get("fieldName", field.get("name")) == name]
+            if (len(matches) == 1 and matches[0].get("type", matches[0].get("fieldType")) in allowed
+                    and matches[0].get("fieldId")):
                 fields[name] = matches[0]["fieldId"]
             elif name != DATE_FIELD:
                 raise DingTalkError(f"钉钉「{name}」列不存在或类型不匹配")
@@ -196,7 +229,7 @@ class DingTalkRegister:
                        "--file-name", archive.name, "--size", str(len(data)), "--mime-type", "application/pdf")
         if not ticket.get("uploadUrl") or not ticket.get("fileToken"):
             raise DingTalkError("钉钉未返回可用的附件上传凭证")
-        _put(ticket["uploadUrl"], data)
+        _put(ticket["uploadUrl"], data, ticket.get("uploadHeaders"))
         matches = self.matching_records(number)
         if len(matches) > 1 or (record_id and (not matches or matches[0].get("recordId") != record_id)):
             raise DingTalkError("上传期间钉钉同文号记录发生变化，请核对后重试")
@@ -223,8 +256,7 @@ class DingTalkRegister:
         verified = self.matching_records(number)
         attachments = verified[0]["cells"].get(attachment_id) if len(verified) == 1 else None
         if not isinstance(attachments, list) or not any(
-            isinstance(value, dict) and (value.get("fileToken") == ticket["fileToken"]
-                or value.get("filename", value.get("fileName")) == archive.name and value.get("size") == len(data))
+            isinstance(value, dict) and _matches_attachment(value, ticket, archive.name, len(data))
             for value in attachments
         ):
             raise DingTalkError("钉钉回读未确认该文号或附件，可核对后补同步")

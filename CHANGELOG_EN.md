@@ -7,6 +7,7 @@ This English change log mirrors the project history maintained in `CHANGELOG_ZH-
 
 ## 2026-12-29
 
+- **M20 1.11.1** reads the DingTalk binding from the selected local folder, supports both naming conventions and forwards signed upload headers. Local filing remains available without the binding. Lock checks distinguish files sharing a shortened name, list skipped items and count them separately. Errors identify the affected special rule.
 - **M20 1.11.0** pairs Windows and Mac builds from the same commit. Archives are organized by work category. Minutes have one destination, attendance uses Monday’s month, and articles get individual folders. Local special rules support unattended filing. Platform OCR results can differ.
 
 ## 2026-12-28

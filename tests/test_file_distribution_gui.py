@@ -547,3 +547,15 @@ def test_collection_rows_stay_unchecked_and_work_items_can_be_marked(tmp_path, t
         assert (root / "个人收藏" / "设备资料" / "AI工具应用专题培训通知.docx").is_file()
     finally:
         app._destroy()
+
+
+def test_locked_rows_show_reason_count_and_no_checkbox(make_window):
+    app, _, _, plan = make_window()
+    plan.items[0].status = "locked"
+    plan.items[0].reason = "锁文件 .~样例.xlsx"
+    app._show_plan(plan)
+    values = app.tree.item("file-0", "values")
+    assert values[0] == "" and values[1] == "可能正开着，已跳过"
+    assert ".~样例.xlsx" in values[-1] and "可能正开着，已跳过 1" in app.summary_var.get()
+    app.select_all()
+    assert plan.items[0].name not in app._selected

@@ -4,7 +4,7 @@ from dataclasses import asdict, dataclass, field
 
 
 STATUS_LABELS = {
-    "ready": "可分发", "review": "待核对", "skip": "跳过",
+    "ready": "可分发", "locked": "可能正开着，已跳过", "review": "待核对", "skip": "跳过",
     "duplicate": "内容重复", "collision": "同名冲突", "changed": "文件已变化",
     "moved": "已分发", "error": "失败", "ignored": "不在范围内",
     "work": "判为工作材料", "excluded": "不是收藏",
@@ -88,7 +88,7 @@ class Plan:
     warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        return {**asdict(self), "locked_count": sum(item.status == "locked" for item in self.items)}
 
 
 @dataclass
@@ -99,6 +99,7 @@ class ExecutionResult:
     @property
     def moved(self) -> int:
         return sum(item.status == "moved" for item in self.items)
+
 
 @dataclass(frozen=True)
 class ProgressEvent:
