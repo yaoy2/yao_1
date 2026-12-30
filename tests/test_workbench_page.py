@@ -81,6 +81,14 @@ def test_split_dates_and_manual_confirmation_have_distinct_counts(monkeypatch):
     assert "乙二" in outside and "甲一" not in outside
 
 
+def test_one_person_missing_several_parts_is_listed_once_with_the_parts(monkeypatch):
+    item = make_item(checked_at=stamp(minutes=5), targets=[
+        ledger.new_target(name, "一系", part) for name in ("甲一", "乙二") for part in ("统计表", "参训详单")])
+    item["targets"][3].update(status=ledger.DONE, source="邮箱")
+    outside = html(open_page(monkeypatch, make_document(item))).split("<summary>已交 1 / 4")[0]
+    assert "没交 2</b>　甲一（统计表、参训详单）、乙二（统计表）" in outside
+
+
 def test_never_checked_item_does_not_claim_people_have_not_submitted(monkeypatch):
     body = html(open_page(monkeypatch, make_document(make_item(checked_at=""))))
     assert "还没查收" in body and "没交" not in body.replace("暂未查到", "")
@@ -151,11 +159,12 @@ def test_finish_button_stops_the_item_keeps_the_record_and_can_be_undone(monkeyp
 def test_official_due_and_receivers_are_shown_and_finished_items_run_from_recent_to_old(monkeypatch):
     done = [ledger.new_target("乙二", "二系", status=ledger.DONE, source="钉钉")]
     app = open_page(monkeypatch, make_document(
-        make_item(official_due="12月31日下班前", official_needs="统计表＋<详单>", official_to=["reports@example.com", "<纸件> 交办公室"]),
+        make_item(official_due="12月31日下班前", official_needs="统计表＋<详单>",
+                  official_naming="姓名-职务-登记表", official_to=["reports@example.com", "<纸件> 交办公室"]),
         make_item("old", title="较早材料", deadline="2026-11-20", targets=done),
         make_item("new", title="较近材料", deadline="2026-12-20", targets=done)))
     body = html(app)
-    parts = [body.index(text) for text in ("12月31日下班前", "统计表＋&lt;详单&gt;", "reports@example.com")]
+    parts = [body.index(text) for text in ("12月31日下班前", "统计表＋&lt;详单&gt;", "命名：姓名-职务-登记表", "reports@example.com")]
     assert parts == sorted(parts) and "&lt;纸件&gt; 交办公室" in body
     assert body.index("信息登记表") < body.index("较近材料") < body.index("较早材料")
 

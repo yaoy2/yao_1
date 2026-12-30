@@ -7,7 +7,7 @@ This English change log mirrors the project history maintained in `CHANGELOG_ZH-
 
 ## 2026-12-30
 
-- **M40 finish button**: each collection has a "收完" (Finished) button. It stops further checks and reminders, keeps the submission records unchanged, and can be undone at the bottom of the page, where finished collections run from most recent to oldest. A new "学校要求" (University requirement) column shows the official due time, the materials required and the recipients. The progress column now lists only people who have not submitted or need review, with submissions folded away. See the [guide](docs/guides/m40_workbench.md).
+- **M40 finish button**: each collection has a "收完" (Finished) button. It stops further checks and reminders, keeps the submission records unchanged, and can be undone at the bottom of the page, where finished collections run from most recent to oldest. A new "学校要求" (University requirement) column shows the official due time, the materials required, any naming format and the recipients. The progress column now lists only people who have not submitted or need review, with submissions folded away. See the [guide](docs/guides/m40_workbench.md).
 
 ## 2026-12-29
 

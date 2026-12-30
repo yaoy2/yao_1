@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 import json
 import re
 
-LEDGER_VERSION = 7
+LEDGER_VERSION = 8
 SCHEMA_VERSION = 1
 REPO_PATH = "data/collection_ledger.json"
 MAX_DOCUMENT_BYTES = 900_000
@@ -27,9 +27,10 @@ _ITEM_KEYS = {"id", "title", "cycle", "period", "start", "deadline", "channels",
 _TARGET_KEYS = {"name", "unit", "part", "deadline", "status", "at", "source", "note"}
 _TEMPLATE_KEYS = {"id", "title", "cycle", "channels", "how", "rules", "targets", "calendar"}
 # 后加的字段，旧台账里可能没有。notice 是通知出处，due 接在日期后面显示，如“下班前”。
-# official_ 开头的是学校通知要求的报送时间、要交的材料和收件人，与学院内部收件时间分开记。
-_ADDED_KEYS = {"notice", "due", "official_due", "official_needs", "official_to"}
-_EDITABLE = {"title", "period", "deadline", "due", "notice", "how", "rules", "official_due", "official_needs", "official_to"}
+# official_ 开头的是学校通知要求的报送时间、要交的材料、命名格式和收件人，与学院内部收件时间分开记。
+_ADDED_KEYS = {"notice", "due", "official_due", "official_needs", "official_naming", "official_to"}
+_EDITABLE = {"title", "period", "deadline", "due", "notice", "how", "rules",
+             "official_due", "official_needs", "official_naming", "official_to"}
 # 手机号、身份证号、银行卡号都是长数字串，不允许进入台账。
 _LONG_NUMBER = re.compile(r"\d(?:[ -]?\d){10,}")
 
@@ -101,6 +102,7 @@ def _validate_common(entry, label):
     _text(entry.get("due", ""), "收件时点", 20)
     _text(entry.get("official_due", ""), "官方报送时间", 40)
     _text(entry.get("official_needs", ""), "学校要的材料", 120)
+    _text(entry.get("official_naming", ""), "学校要求的命名", 160)
     receivers = entry.get("official_to", [])
     _require(type(receivers) is list and len(receivers) <= 6, "官方收件人无效。")
     for receiver in receivers:
@@ -184,7 +186,7 @@ def roll(document, today):
                 "state": "open", "checked_at": "", "check_note": "",
                 "notice": template.get("notice", ""), "due": template.get("due", ""),
                 "official_due": template.get("official_due", ""), "official_needs": template.get("official_needs", ""),
-                "official_to": list(template.get("official_to", [])),
+                "official_naming": template.get("official_naming", ""), "official_to": list(template.get("official_to", [])),
                 **{key: deepcopy(template[key]) for key in ("title", "cycle", "channels", "how", "rules", "targets")},
             }
             _settle(item)

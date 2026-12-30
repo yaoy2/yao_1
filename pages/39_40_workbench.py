@@ -19,7 +19,7 @@ from utils.auth_gate import auth_gate_card
 if getattr(ui_theme, "UI_THEME_VERSION", 0) < 9:
     ui_theme = importlib.reload(ui_theme)
 render_home_link = ui_theme.render_home_link
-if getattr(ledger, "LEDGER_VERSION", 0) < 7:
+if getattr(ledger, "LEDGER_VERSION", 0) < 8:
     ledger = importlib.reload(ledger)
 if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 1:
     cloud = importlib.reload(cloud)
@@ -146,7 +146,7 @@ def names_html(label, targets):
         return ""
     names = ledger.people_names(targets)
     more = f" 等 {len(names)} 人" if len(names) > NAMES_SHOWN else ""
-    line = f'<b>{label} {len(targets)}</b>　{escape("、".join(names[:NAMES_SHOWN]))}{more}'
+    line = f'<b>{label} {len(names)}</b>　{escape("、".join(names[:NAMES_SHOWN]))}{more}'
     if not more and not any(target["note"] for target in targets):
         return f"<div>{line}</div>"
     people = "".join(person_line(target) for target in targets)
@@ -216,11 +216,14 @@ def row_cells(item, today, moment):
 
 
 def official_html(item):
-    """学校通知要求的报送时间、要交的材料和收件人。学院内部收的没有，留空。"""
+    """学校通知要求的报送时间、要交的材料、命名格式和收件人。学院内部收的没有，留空。"""
     due, needs = item.get("official_due", ""), item.get("official_needs", "")
     receivers = "".join(f'<div class="wb-muted">{escape(receiver)}</div>' for receiver in item.get("official_to", []))
     label = '<span class="wb-phone wb-muted">学校要求 </span>'
-    return (f"<div>{label}{escape(due)}</div>" if due else "") + (f"<div>{escape(needs)}</div>" if needs else "") + receivers or '<span class="wb-muted">—</span>'
+    naming = item.get("official_naming", "")
+    lines = ((f"<div>{label}{escape(due)}</div>" if due else "") + (f"<div>{escape(needs)}</div>" if needs else "")
+             + (f'<div class="wb-muted">命名：{escape(naming)}</div>' if naming else "") + receivers)
+    return lines or '<span class="wb-muted">—</span>'
 
 
 def set_finished(item_id, title, finished):
