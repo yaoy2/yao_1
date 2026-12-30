@@ -34,8 +34,28 @@ with auth_gate_card(code="M08", title="预算 <台账>", note="试用 & 核验")
     assert "margin: clamp(1.5rem, 8vh, 4.5rem) auto 0" in styles
     assert "M08 · PRIVATE" in header and "预算 &lt;台账&gt;" in header
     assert "试用 &amp; 核验" in header and "<svg" in header
+    assert 'width="32" height="32"' in header
     assert app.text_input[0].label == "口令"
     assert "仅本次会话有效 · 回车快捷提交" in footer
+
+
+def test_auth_gate_card_is_cleared_before_the_page_reruns():
+    app = AppTest.from_string(
+        """
+import streamlit as st
+from streamlit.runtime.scriptrunner import RerunException
+from utils.auth_gate import auth_gate_card
+
+try:
+    with auth_gate_card(code="M40", title="工作台"):
+        st.rerun()
+except RerunException:
+    st.text("rerun")
+"""
+    ).run()
+    assert not app.exception
+    assert [item.value for item in app.text] == ["rerun"]
+    assert "auth-gate-title" not in "".join(item.value for item in app.markdown[1:])
 
 
 @pytest.mark.parametrize(

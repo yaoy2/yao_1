@@ -331,7 +331,10 @@ def main():
     st.html(CSS)
     title, refresh = st.columns([5, 1], vertical_alignment="center")
     title.markdown("## 工作台")
-    load(force=refresh.button("刷新", width="stretch"))
+    force = refresh.button("刷新", width="stretch")
+    # 占位始终存在，读完后下面的标签页不会换位置。
+    with st.empty(), st.spinner("正在读台账…"):
+        load(force=force)
     state = st.session_state
     if "m40_notice" in state:
         st.toast(state.pop("m40_notice"))

@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from html import escape
 
 import streamlit as st
+from streamlit.runtime.scriptrunner import RerunException
 
 
 _GATE_CSS = """
@@ -34,7 +35,8 @@ _GATE_CSS = """
 </style>
 """
 _LOCK = (
-    '<svg class="auth-gate-lock" viewBox="0 0 16 16" fill="none" stroke="currentColor" '
+    # 尺寸写在图标上：样式先被换掉时，图标也不会撑满页面。
+    '<svg class="auth-gate-lock" width="32" height="32" viewBox="0 0 16 16" fill="none" stroke="currentColor" '
     'stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">'
     '<path d="M5 7V5a3 3 0 0 1 6 0v2M3.5 7h9v7h-9z"/></svg>'
 )
@@ -46,13 +48,19 @@ def auth_gate_card(
     footer: str = "仅本次会话有效 · 回车快捷提交",
 ):
     st.markdown(_GATE_CSS, unsafe_allow_html=True)
-    with st.container(key="auth-gate-card"):
+    slot = st.empty()
+    with slot.container(key="auth-gate-card"):
         note_html = f'<div class="auth-gate-note">{escape(note)}</div>' if note else ""
         st.markdown(
             f'<div class="auth-gate-meta">{_LOCK}<code>{escape(code)} · {escape(badge)}</code></div>'
             f'<h1 class="auth-gate-title">{escape(title)}</h1>{note_html}',
             unsafe_allow_html=True,
         )
-        yield
+        try:
+            yield
+        except RerunException:
+            # 密码正确后页面会重跑。先收走卡片，否则它会一直留到新内容读完。
+            slot.empty()
+            raise
         if footer:
             st.markdown(f'<div class="auth-gate-footer">{escape(footer)}</div>', unsafe_allow_html=True)
