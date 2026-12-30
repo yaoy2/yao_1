@@ -19,7 +19,7 @@ from utils.auth_gate import auth_gate_card
 if getattr(ui_theme, "UI_THEME_VERSION", 0) < 9:
     ui_theme = importlib.reload(ui_theme)
 render_home_link = ui_theme.render_home_link
-if getattr(ledger, "LEDGER_VERSION", 0) < 6:
+if getattr(ledger, "LEDGER_VERSION", 0) < 7:
     ledger = importlib.reload(ledger)
 if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 1:
     cloud = importlib.reload(cloud)
@@ -216,11 +216,11 @@ def row_cells(item, today, moment):
 
 
 def official_html(item):
-    """学校通知要求的报送时间和收件人。学院内部收的没有，留空。"""
-    due = item.get("official_due", "")
+    """学校通知要求的报送时间、要交的材料和收件人。学院内部收的没有，留空。"""
+    due, needs = item.get("official_due", ""), item.get("official_needs", "")
     receivers = "".join(f'<div class="wb-muted">{escape(receiver)}</div>' for receiver in item.get("official_to", []))
     label = '<span class="wb-phone wb-muted">学校要求 </span>'
-    return (f"<div>{label}{escape(due)}</div>" if due else "") + receivers or '<span class="wb-muted">—</span>'
+    return (f"<div>{label}{escape(due)}</div>" if due else "") + (f"<div>{escape(needs)}</div>" if needs else "") + receivers or '<span class="wb-muted">—</span>'
 
 
 def set_finished(item_id, title, finished):

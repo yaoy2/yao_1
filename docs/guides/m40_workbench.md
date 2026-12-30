@@ -12,9 +12,9 @@
 | 收件时间 | 通知要求交到本人手里的时间。个别单位另有日期时单独列出 | `deadline`、`due`，个人另定日期用名单里的 `deadline` |
 | 通知出处 | 哪天的哪封邮件、哪个群或哪次纪要 | `notice` |
 | 收缴情况 | 外面只列谁没交、谁要核对，有原因的点名字看。已交的收在「已交」里，点开看逐人的时间和来源 | `targets` |
-| 学校要求 | 学校通知要求的报送时间和收件人邮箱，与学院内部收件时间分开。学院自己收的留空 | `official_due`、`official_to` |
+| 学校要求 | 学校通知要求的报送时间、要交的材料和收件人邮箱，与学院内部收件时间分开。学院自己收的留空 | `official_due`、`official_needs`、`official_to` |
 
-`due` 直接接在日期后面显示，如“下班前”“中午12点前”，没有就留空。新建收件项必须写 `notice`。有学校通知的，同时照原文写 `official_due`，如“12月31日下班前”，并把通知指定的收件邮箱逐个写进 `official_to`，需抄送的在邮箱后注明“（抄送）”。查不到就留空，不猜邮箱。
+`due` 直接接在日期后面显示，如“下班前”“中午12点前”，没有就留空。新建收件项必须写 `notice`。有学校通知的，同时照原文写 `official_due`，如“12月31日下班前”，在 `official_needs` 列出学校要的全部材料，如“统计表＋参训详单＋支撑材料”，并把通知指定的收件邮箱逐个写进 `official_to`，需抄送的在邮箱后注明“（抄送）”。查不到就留空，不猜邮箱。
 仅跟踪的收件项排在表格下方，日期后面用括号注明含义，如“（学院报学校）”。已收齐的收在页面底部。
 
 每项材料后面有「收完」按钮。点了就收到页面底部的「已收完」里，近的在上、早的在下，不再查收和催办，谁交没交照实保留。点错了在那里点「恢复」。全部交齐的会自动移下去，不用点。
@@ -61,7 +61,7 @@ python scripts/collection_ledger.py edit 修改.json
 
 查收途中用户点了「收完」的，`apply` 跳过那一项，编号列在 `skipped_closed` 里，其余照常写入。
 
-`edit` 修改一项或一组的说明，不改交件状态。可改 `title`、`period`、`deadline`、`due`、`notice`、`how`、`rules`、`official_due`、`official_to`。改收件时间时必须同时写新的 `notice`。每周模板用 `template` 代替 `item`，不能改 `period` 和 `deadline`。
+`edit` 修改一项或一组的说明，不改交件状态。可改 `title`、`period`、`deadline`、`due`、`notice`、`how`、`rules`、`official_due`、`official_needs`、`official_to`。改收件时间时必须同时写新的 `notice`。每周模板用 `template` 代替 `item`，不能改 `period` 和 `deadline`。
 
 ```json
 [{"item": "收件项编号", "deadline": "2026-01-02", "due": "下班前", "notice": "1月1日邮件"}]

@@ -151,11 +151,12 @@ def test_finish_button_stops_the_item_keeps_the_record_and_can_be_undone(monkeyp
 def test_official_due_and_receivers_are_shown_and_finished_items_run_from_recent_to_old(monkeypatch):
     done = [ledger.new_target("乙二", "二系", status=ledger.DONE, source="钉钉")]
     app = open_page(monkeypatch, make_document(
-        make_item(official_due="12月31日下班前", official_to=["reports@example.com", "<纸件> 交办公室"]),
+        make_item(official_due="12月31日下班前", official_needs="统计表＋<详单>", official_to=["reports@example.com", "<纸件> 交办公室"]),
         make_item("old", title="较早材料", deadline="2026-11-20", targets=done),
         make_item("new", title="较近材料", deadline="2026-12-20", targets=done)))
     body = html(app)
-    assert "12月31日下班前" in body and "reports@example.com" in body and "&lt;纸件&gt; 交办公室" in body
+    parts = [body.index(text) for text in ("12月31日下班前", "统计表＋&lt;详单&gt;", "reports@example.com")]
+    assert parts == sorted(parts) and "&lt;纸件&gt; 交办公室" in body
     assert body.index("信息登记表") < body.index("较近材料") < body.index("较早材料")
 
 
