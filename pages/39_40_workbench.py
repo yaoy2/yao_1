@@ -26,7 +26,7 @@ if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 1:
 
 TABS = ("收件", "催办", "待办")
 COLUMNS = ("材料名", "收件时间", "通知出处", "收缴情况")
-NAMES_SHOWN = 8
+NAMES_SHOWN = 20
 CACHE_SECONDS = 60
 CSS = """
 <style>
@@ -40,8 +40,6 @@ CSS = """
 .wb-badge.late {background: var(--colors-danger-soft); color: var(--colors-danger);}
 .wb-badge.soon {background: var(--colors-warning-soft); color: var(--colors-warning);}
 .wb-badge.ok {background: var(--colors-success-soft); color: var(--colors-success);}
-.wb-bar {height: 5px; border-radius: 3px; background: var(--colors-hairline); margin: .45rem 0 .35rem; overflow: hidden;}
-.wb-bar span {display: block; height: 100%; background: var(--colors-success);}
 .wb-line {font-size: .85rem; line-height: 1.55; overflow-wrap: anywhere;}
 .wb-line b {font-weight: 600; margin-right: .4rem;}
 .wb-table {width: 100%; border-collapse: collapse; font-size: .88rem; line-height: 1.5; table-layout: fixed;}
@@ -50,10 +48,8 @@ CSS = """
 .wb-table th:nth-child(1) {width: 25%;} .wb-table th:nth-child(2) {width: 18%;} .wb-table th:nth-child(3) {width: 21%;}
 .wb-table td {padding: .38rem .6rem; vertical-align: top; border-bottom: 1px solid var(--colors-hairline); overflow-wrap: anywhere;}
 .wb-table .wb-group td {background: var(--colors-surface-pearl); color: var(--colors-ink-muted-80); font-size: .78rem; padding: .3rem .6rem;}
-.wb-got {display: flex; align-items: center; gap: .5rem;}
-.wb-got .wb-bar {flex: 1; max-width: 10rem; margin: 0;}
-.wb-num {font-weight: 650; font-variant-numeric: lining-nums tabular-nums;}
 .wb-table summary {cursor: pointer; color: var(--colors-ink-muted-48); font-size: .78rem;}
+.wb-table summary.wb-names {color: inherit; font-size: inherit;}
 .wb-people {max-height: 20rem; overflow-y: auto; margin-top: .3rem; font-size: .8rem;}
 @media (max-width: 700px) {
     .wb-table thead {display: none;}
@@ -143,12 +139,17 @@ def time_html(item, today):
     return "".join(lines)
 
 
-def names_line(label, targets):
+def names_html(label, targets):
+    """直接列出名字。人太多或写有原因时可以点开，看逐人说明。"""
     if not targets:
         return ""
     names = ledger.people_names(targets)
     more = f" 等 {len(names)} 人" if len(names) > NAMES_SHOWN else ""
-    return f'<div><b>{label} {len(targets)}</b>　{escape("、".join(names[:NAMES_SHOWN]))}{more}</div>'
+    line = f'<b>{label} {len(targets)}</b>　{escape("、".join(names[:NAMES_SHOWN]))}{more}'
+    if not more and not any(target["note"] for target in targets):
+        return f"<div>{line}</div>"
+    people = "".join(person_line(target) for target in targets)
+    return f'<details><summary class="wb-names">{line}</summary><div class="wb-people">{people}</div></details>'
 
 
 def person_line(target):
@@ -180,30 +181,25 @@ def breakdown_html(item):
 
 
 def progress_html(item, moment):
-    """收缴情况：先看收了几份、差谁、谁待核，逐人记录收在明细里。"""
+    """收缴情况：外面只列谁没交、谁要核对，已交的收起来，点开才看。"""
     done, total = ledger.progress(item)
-    exempt = len(ledger.by_status(item, ledger.EXEMPT))
-    share = round(done * 100 / total) if total else 100
-    text = (f'<div class="wb-got"><span class="wb-num">已交 {done} / {total}</span>{muted(f"免交 {exempt}" if exempt else "")}'
-            f'<div class="wb-bar"><span style="width:{share}%"></span></div></div>')
-    text += breakdown_html(item)
-    text += names_line("暂未查到", ledger.by_status(item, ledger.MISSING)) + names_line("待核", ledger.by_status(item, ledger.CHECK))
-    checked = "还没有查收过"
-    if item["checked_at"]:
-        checked = f'查收到 {datetime.fromisoformat(item["checked_at"]).astimezone(ledger.BEIJING):%m-%d %H:%M}'
-    if item["state"] == "open" and not item["checked_at"]:
-        text += '<div class="wb-warn">还没有查收过，名单不能当作没交。</div>'
-    elif item["state"] == "open" and ledger.is_stale(item, moment):
+    checked = item["checked_at"]
+    text = names_html("没交" if checked else "还没查收", ledger.by_status(item, ledger.MISSING))
+    text += names_html("要你核对", ledger.by_status(item, ledger.CHECK))
+    if item["state"] == "open" and checked and ledger.is_stale(item, moment):
         text += '<div class="wb-warn">已超过一天没有更新，名单可能不准。</div>'
+    inside = breakdown_html(item)
+    if checked:
+        inside += f'<div class="wb-muted">查收到 {datetime.fromisoformat(checked).astimezone(ledger.BEIJING):%m-%d %H:%M}</div>'
     if item["state"] == "closed":
         text += '<div class="wb-muted">已结束</div>'
-        note = f'<div class="wb-muted">结束依据为{escape(item["check_note"])}</div>' if item["check_note"] else ""
-    else:
-        note = f'<div class="wb-warn">查收说明：{escape(item["check_note"])}</div>' if item["check_note"] else ""
-    people = "".join(person_line(target) for target in ledger.by_status(item, ledger.CHECK, ledger.MISSING)
-                     + ledger.by_status(item, ledger.DONE, ledger.EXEMPT))
-    return (f'{text}<details><summary>明细 · {checked}{" · 有查收说明" if note else ""}</summary>'
-            f'<div class="wb-people">{note}{people}</div></details>')
+    if item["check_note"]:
+        label = "结束依据" if item["state"] == "closed" else "查收说明"
+        inside += f'<div class="wb-warn">{label}：{escape(item["check_note"])}</div>'
+    inside += "".join(person_line(target) for target in ledger.by_status(item, ledger.DONE, ledger.EXEMPT))
+    hint = " · 有查收说明" if item["check_note"] else ""
+    return (f'{text}<details><summary>已交 {done} / {total}{hint}</summary>'
+            f'<div class="wb-people">{inside}</div></details>')
 
 
 def row_html(item, today, moment):

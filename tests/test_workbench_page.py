@@ -47,6 +47,9 @@ def test_page_shows_the_four_columns_urge_text_and_todos(monkeypatch):
     assert heads == sorted(heads)
     cells = [body.index(text) for text in ("信息登记表", f"{today.month}月{today.day}日", "12月22日会议纪要", "已交 1 / 3")]
     assert cells == sorted(cells)
+    outside = body.split("<summary>已交")[0]
+    assert "没交 1</b>　甲一" in outside and "要你核对 1</b>　丙三" in outside
+    assert "乙二" not in outside and "乙二" in body
     assert "甲一" in body and "今天截止" in body and "&lt;打不开&gt;" in body and "<打不开>" not in body
     assert len(app.code) == 1 and "甲一老师您好" in app.code[0].value and "丙三" not in app.code[0].value
 
@@ -57,23 +60,30 @@ def test_stale_check_is_called_out_before_urging(monkeypatch):
     assert any("催之前请先核对" in warning.value for warning in app.warning)
 
 
-def test_breakdown_is_visible_before_details_and_does_not_count_exemptions_twice(monkeypatch):
+def test_breakdown_is_folded_with_submissions_and_does_not_count_exemptions_twice(monkeypatch):
     item = make_item(targets=[
         ledger.new_target("甲一", "一系", "纪要", status=ledger.DONE, source="邮箱"),
         ledger.new_target("甲一", "一系", "签到表", status=ledger.EXEMPT),
         ledger.new_target("乙二", "二系", "纪要", status=ledger.DONE, source="邮箱"),
         ledger.new_target("乙二", "二系", "签到表", status=ledger.DONE, source="邮箱")])
-    body = html(open_page(monkeypatch, make_document(item))).split("<details>")[0]
-    assert "已交 3 / 3" in body and "纪要 2/2" in body and "签到表 1/1（免交 1）" in body
+    body = html(open_page(monkeypatch, make_document(item)))
+    outside, inside = body.split("<summary>已交 3 / 3")
+    assert "纪要 2/2" in inside and "签到表 1/1（免交 1）" in inside
+    assert "纪要 2/2" not in outside and "没交" not in outside
 
 
 def test_split_dates_and_manual_confirmation_have_distinct_counts(monkeypatch):
     item = make_item(deadline="2026-12-28", targets=[
         ledger.new_target("甲一", "一系", status=ledger.DONE, source=ledger.CONFIRMED, note="用户已确认"),
         ledger.new_target("乙二", "二系", deadline="2026-12-29")])
-    body = html(open_page(monkeypatch, make_document(item))).split("<details>")[0]
-    assert "12月28日 1/1" in body and "12月29日 0/1" in body
-    assert "含用户确认 1" in body and "暂未查到 1" in body
+    outside, inside = html(open_page(monkeypatch, make_document(item))).split("<summary>已交 1 / 2")
+    assert "12月28日 1/1" in inside and "12月29日 0/1" in inside and "含用户确认 1" in inside
+    assert "乙二" in outside and "甲一" not in outside
+
+
+def test_never_checked_item_does_not_claim_people_have_not_submitted(monkeypatch):
+    body = html(open_page(monkeypatch, make_document(make_item(checked_at=""))))
+    assert "还没查收" in body and "没交" not in body.replace("暂未查到", "")
 
 
 def test_external_reference_date_is_visible_without_due_badge_or_urge(monkeypatch):
