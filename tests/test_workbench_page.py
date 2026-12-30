@@ -104,6 +104,18 @@ def test_external_reference_date_is_visible_without_due_badge_or_urge(monkeypatc
     assert "今天截止" not in body and not app.code
 
 
+def test_page_replaces_an_outdated_ledger_module_held_by_the_sync_module(monkeypatch):
+    monkeypatch.setattr(cloud, "ledger", object())
+    app = open_page(monkeypatch, make_document())
+    assert cloud.ledger is ledger and "信息登记表" in html(app)
+
+
+def test_login_page_exposes_only_the_version(monkeypatch):
+    monkeypatch.setenv("WORKBENCH_PASSWORD", "test-only")
+    app = AppTest.from_file(str(PAGE), default_timeout=30).run()
+    assert f'data-m40-ledger="{ledger.LEDGER_VERSION}"' in html(app) and "wb-cell" not in html(app)
+
+
 def test_unreadable_ledger_never_looks_like_everything_arrived(monkeypatch):
     app = open_page(monkeypatch, None, ledger_ok=False)
     assert any("台账没读到" in warning.value for warning in app.warning)

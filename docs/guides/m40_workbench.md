@@ -70,6 +70,10 @@ python scripts/collection_ledger.py edit 修改.json
 [{"item": "收件项编号", "deadline": "2026-01-02", "due": "下班前", "notice": "1月1日邮件"}]
 ```
 
+## 给台账加新字段
+
+先推送页面代码，确认线上已经更新，再把新字段写进数据。登录页源码里的 `data-m40-ledger` 是线上正在运行的台账版本，不用登录就能看，要等于 `utils/collection_ledger.py` 的 `LEDGER_VERSION`。第 9 版起，页面遇到不认识的字段会照常读取并原样保留。2026-12-30 曾因数据先于页面生效，旧页面整页读不出台账。
+
 ## 访问密码
 
 优先用 Streamlit secrets 里的 `workbench_password`，没有时沿用工具箱统一密码。

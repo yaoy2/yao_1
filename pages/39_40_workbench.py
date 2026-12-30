@@ -19,10 +19,12 @@ from utils.auth_gate import auth_gate_card
 if getattr(ui_theme, "UI_THEME_VERSION", 0) < 9:
     ui_theme = importlib.reload(ui_theme)
 render_home_link = ui_theme.render_home_link
-if getattr(ledger, "LEDGER_VERSION", 0) < 8:
+if getattr(ledger, "LEDGER_VERSION", 0) < 9:
     ledger = importlib.reload(ledger)
-if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 1:
+if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 2:
     cloud = importlib.reload(cloud)
+# 读写模块可能还拿着更新前的台账模块，统一用页面这一份。
+cloud.ledger = ledger
 
 TABS = ("收件", "催办", "待办")
 COLUMNS = ("材料名", "收件时间", "通知出处", "收缴情况", "学校要求")
@@ -91,6 +93,8 @@ def require_password():
         return own
     clear_session()
     with auth_gate_card(code="M40", title="工作台", note="收件进度、催办和待办。"):
+        # 看不见的版本号。给台账加新字段前，用它确认线上页面已经更新。
+        st.html(f'<span data-m40-ledger="{ledger.LEDGER_VERSION}"></span>')
         if not proof:
             st.error("请先配置工作台密码。")
             st.stop()

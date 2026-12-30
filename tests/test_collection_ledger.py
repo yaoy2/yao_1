@@ -214,6 +214,28 @@ def test_new_collections_need_a_notice_but_older_ledgers_still_load():
     assert "请在12月28日前发给我" in ledger.urge_text(ledger.urge_list(document)[0], date(2026, 12, 27))
 
 
+def test_fields_added_later_are_kept_and_do_not_make_the_ledger_unreadable():
+    document = make_document()
+    document["items"][0]["future_field"] = ["以后加的内容"]
+    checked = ledger.apply_check(ledger.validate_document(document), check())
+    assert checked["items"][0]["future_field"] == ["以后加的内容"]
+    document["items"][0]["future_field"] = "13800000000"
+    with pytest.raises(ValueError, match="长数字"):
+        ledger.validate_document(document)
+    del document["items"][0]["future_field"], document["items"][0]["title"]
+    with pytest.raises(ValueError, match="格式无效"):
+        ledger.validate_document(document)
+
+
+def test_load_tells_a_format_problem_from_a_connection_problem():
+    broken = make_document()
+    del broken["items"][0]["title"]
+    result = cloud.load_document(session=FakeGitHub(broken), **OPTIONS)
+    assert not result["ok"] and "对不上" in result["message"] and "没有丢" in result["message"]
+    result = cloud.load_document(session=FakeGitHub(make_document(), private=False), **OPTIONS)
+    assert not result["ok"] and "没连上" in result["message"]
+
+
 def test_changing_the_date_requires_the_new_notice_and_keeps_receipts():
     document = ledger.apply_check(make_document(), check(updates=[{"name": "甲一", "status": ledger.DONE, "source": "钉钉"}]))
     with pytest.raises(ValueError, match="通知出处"):

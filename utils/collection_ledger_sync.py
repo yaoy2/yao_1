@@ -11,10 +11,14 @@ from utils import github_backup_sync as sync
 if getattr(ledger, "LEDGER_VERSION", 0) < 1:
     ledger = importlib.reload(ledger)
 
-SYNC_MODULE_VERSION = 1
+SYNC_MODULE_VERSION = 2
 PRIVATE_REPO = "yaoy2/yao_1-data"
 BRANCH = "main"
 CONFLICT = "台账刚被其他设备更新，本次没有覆盖。"
+
+
+class LedgerFormatError(ValueError):
+    """连接正常，内容却不合这一版的格式。"""
 
 
 def _require(condition, message):
@@ -38,15 +42,20 @@ def _current(transport, headers):
         response.json(), ledger.MAX_DOCUMENT_BYTES, _require,
         format_error="远端格式无效。", version_error="远端版本无效。", size_error="内容超出容量。",
     )
-    return ledger.validate_document(json.loads(decoded)), sha
+    try:
+        return ledger.validate_document(json.loads(decoded)), sha
+    except (ValueError, KeyError, TypeError) as error:
+        raise LedgerFormatError(str(error)) from error
 
 
 def load_document(secrets=None, environ=None, session=None):
     try:
         document, sha = _current(*_connection(secrets, environ, session))
         return {"ok": True, "document": document, "sha": sha}
+    except LedgerFormatError as error:
+        return {"ok": False, "message": f"台账连上了，但内容和页面这一版对不上（{error}）。记录没有丢，多半是页面还在更新，过几分钟再点「刷新」。"}
     except Exception:
-        return {"ok": False, "message": "收件台账暂时没读到，请检查私有数据连接后重试。"}
+        return {"ok": False, "message": "收件台账暂时没连上，记录没有丢，请稍后点「刷新」。"}
 
 
 def save_document(document, expected_sha, secrets=None, environ=None, session=None):

@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 import json
 import re
 
-LEDGER_VERSION = 8
+LEDGER_VERSION = 9
 SCHEMA_VERSION = 1
 REPO_PATH = "data/collection_ledger.json"
 MAX_DOCUMENT_BYTES = 900_000
@@ -88,7 +88,12 @@ def _validate_target(target):
 
 
 def _keys_fit(entry, required):
-    return type(entry) is dict and required <= set(entry) <= required | _ADDED_KEYS
+    """缺字段才算格式不对。以后新加的字段照常读取并原样保留，免得还没更新的页面整页读不出。"""
+    if type(entry) is not dict or not required <= set(entry):
+        return False
+    for key in set(entry) - required - _ADDED_KEYS:
+        _text(json.dumps(entry[key], ensure_ascii=False), "新字段", 2000)
+    return True
 
 
 def _validate_common(entry, label):
