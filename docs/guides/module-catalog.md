@@ -17,7 +17,7 @@ The online overview reads the same registry for descriptions, categories, status
 
 | ID | Section | Status | Entry point | Behavior and requirements |
 | --- | --- | --- | --- | --- |
-| M40 | Administration | Current | [工作台](../../pages/39_40_workbench.py) | A password-gated, read-only page that combines collection progress, reminder drafts merged by person, and open M14 todos. Progress comes from a private ledger updated by a local scheduled check. See the [guide](m40_workbench.md). |
+| M40 | Administration | Current | [工作台](../../pages/39_40_workbench.py) | A password-gated page that combines collection progress (each collection can be marked finished or reopened), reminder drafts merged by person, and open M14 todos. Progress comes from a private ledger updated by a local scheduled check. See the [guide](m40_workbench.md). |
 | M39 | Personal | Current | [PUBG 仓库](../../pages/38_39_pubg_vault.py) | Tracks notes with screenshots, expiring G-Coin, crate openings, dismantling, and progressive weapon inventory in the private data repository. |
 | M38 | Administration | Current | [钉钉事项雷达](../../pages/37_38_dingtalk_radar.py) | A separately authenticated board for tracked DingTalk matters. An explicit transfer creates an M14 todo and closes the original radar item. Collection and storage require local and private-repository configuration. |
 | M37 | Personal | Current | [MAC跟踪](../../pages/36_37_mac_buyer.py) | Records and ranks Mac quotes, compares memory, storage, and chip upgrade value, and identifies configurations that meet office or graphics needs. |

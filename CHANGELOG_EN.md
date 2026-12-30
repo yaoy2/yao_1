@@ -5,6 +5,10 @@
 
 This English change log mirrors the project history maintained in `CHANGELOG_ZH-CN.md`. It keeps the same dated structure and preserves the operational notes that matter for later troubleshooting: what changed, why it changed, what failed or detoured, and how the work was verified.
 
+## 2026-12-30
+
+- **M40 finish button**: each collection has a "收完" (Finished) button. It stops further checks and reminders, keeps the submission records unchanged, and can be undone at the bottom of the page, where finished collections run from most recent to oldest. A new "学校要求" (University requirement) column shows the official due time and recipients. The progress column now lists only people who have not submitted or need review, with submissions folded away. See the [guide](docs/guides/m40_workbench.md).
+
 ## 2026-12-29
 
 - **M20 1.11.1** reads the DingTalk binding from the selected local folder, supports both naming conventions and forwards signed upload headers. Local filing remains available without the binding. Lock checks distinguish files sharing a shortened name, list skipped items and count them separately. Errors identify the affected special rule.

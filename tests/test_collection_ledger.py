@@ -293,6 +293,19 @@ def test_command_line_omits_finished_and_closed_but_keeps_them_in_history(monkey
     assert remote.puts == 1
 
 
+def test_items_finished_by_the_user_during_a_check_do_not_block_the_rest(monkeypatch, tmp_path, capsys):
+    remote = FakeGitHub(ledger.finish_item(make_document(make_item(), make_item("other")), "form"))
+    original = cloud.change
+    monkeypatch.setattr(command.cloud, "change", lambda operation, secrets=None: original(operation, session=remote, **OPTIONS))
+    source = tmp_path / "result.json"
+    done = [{"name": "甲一", "status": ledger.DONE, "source": "钉钉"}]
+    source.write_text(json.dumps([check(updates=done), check("other", updates=done)]), encoding="utf-8")
+    assert command.main(["apply", str(source)]) == 0
+    assert json.loads(capsys.readouterr().out)["skipped_closed"] == ["form"]
+    assert [ledger.progress(item)[0] for item in remote.content["items"]] == [0, 1]
+    assert remote.content["items"][0]["state"] == "closed"
+
+
 def test_sync_saves_reads_back_and_retries_one_conflict():
     remote = FakeGitHub()
     document = make_document()

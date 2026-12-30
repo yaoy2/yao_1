@@ -55,7 +55,16 @@ def edit(source):
 
 def apply(source):
     results = read_entries(source)
-    saved = save_all(results, ledger.apply_check)
+    skipped = set()
+
+    def step(document, result):
+        # 查收途中用户可能刚点了「收完」，跳过这一项，其余照常写入。
+        if any(item["id"] == result.get("item") and item["state"] == "closed" for item in document["items"]):
+            skipped.add(result["item"])
+            return document
+        return ledger.apply_check(document, result)
+
+    saved = save_all(results, step)
     if not saved["ok"]:
         return saved, 1
     touched = {result["item"] for result in results}
@@ -67,7 +76,7 @@ def apply(source):
                             "state": item["state"],
                             "missing": ledger.group_by_unit(ledger.by_status(item, ledger.MISSING)),
                             "check": ledger.group_by_unit(ledger.by_status(item, ledger.CHECK))})
-    return {"ok": True, "items": summary}, 0
+    return {"ok": True, "items": summary, **({"skipped_closed": sorted(skipped)} if skipped else {})}, 0
 
 
 def main(argv=None):

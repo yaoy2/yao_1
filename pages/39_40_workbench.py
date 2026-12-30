@@ -1,4 +1,4 @@
-"""M40 工作台：一张表看清材料名、收件时间、通知出处和收缴情况，另附催办文字和 M14 待办。目前只读。"""
+"""M40 工作台：一张表看清材料名、收件时间、通知出处和收缴情况，另附催办文字和 M14 待办。可以把材料标为收完，不发送消息。"""
 
 from datetime import date, datetime, timedelta
 from hashlib import sha256
@@ -19,14 +19,15 @@ from utils.auth_gate import auth_gate_card
 if getattr(ui_theme, "UI_THEME_VERSION", 0) < 9:
     ui_theme = importlib.reload(ui_theme)
 render_home_link = ui_theme.render_home_link
-if getattr(ledger, "LEDGER_VERSION", 0) < 5:
+if getattr(ledger, "LEDGER_VERSION", 0) < 6:
     ledger = importlib.reload(ledger)
 if getattr(cloud, "SYNC_MODULE_VERSION", 0) < 1:
     cloud = importlib.reload(cloud)
 
 TABS = ("收件", "催办", "待办")
-COLUMNS = ("材料名", "收件时间", "通知出处", "收缴情况")
+COLUMNS = ("材料名", "收件时间", "通知出处", "收缴情况", "学校要求")
 NAMES_SHOWN = 20
+WIDTHS = (20, 15, 18, 25, 20, 8)
 CACHE_SECONDS = 60
 CSS = """
 <style>
@@ -42,22 +43,22 @@ CSS = """
 .wb-badge.ok {background: var(--colors-success-soft); color: var(--colors-success);}
 .wb-line {font-size: .85rem; line-height: 1.55; overflow-wrap: anywhere;}
 .wb-line b {font-weight: 600; margin-right: .4rem;}
-.wb-table {width: 100%; border-collapse: collapse; font-size: .88rem; line-height: 1.5; table-layout: fixed;}
-.wb-table th {text-align: left; font-size: .78rem; font-weight: 600; color: var(--colors-ink-muted-80);
-    padding: .35rem .6rem; border-bottom: 1px solid var(--colors-ink-muted-48);}
-.wb-table th:nth-child(1) {width: 25%;} .wb-table th:nth-child(2) {width: 18%;} .wb-table th:nth-child(3) {width: 21%;}
-.wb-table td {padding: .38rem .6rem; vertical-align: top; border-bottom: 1px solid var(--colors-hairline); overflow-wrap: anywhere;}
-.wb-table .wb-group td {background: var(--colors-surface-pearl); color: var(--colors-ink-muted-80); font-size: .78rem; padding: .3rem .6rem;}
-.wb-table summary {cursor: pointer; color: var(--colors-ink-muted-48); font-size: .78rem;}
-.wb-table summary.wb-names {color: inherit; font-size: inherit;}
+.wb-cell {font-size: .88rem; line-height: 1.5; overflow-wrap: anywhere;}
+.wb-th {font-size: .78rem; font-weight: 600; color: var(--colors-ink-muted-80);}
+.wb-group {background: var(--colors-surface-pearl); color: var(--colors-ink-muted-80); font-size: .78rem; padding: .3rem .6rem;}
+.wb-cell summary {cursor: pointer; color: var(--colors-ink-muted-48); font-size: .78rem;}
+[data-testid="stExpander"] .wb-cell details {background: none !important; box-shadow: none !important; border: 0 !important;}
+[data-testid="stExpander"] .wb-cell summary {background: none !important; box-shadow: none !important; padding: 0 !important; min-height: 0 !important; font-weight: 400 !important;}
+.wb-phone {display: none;}
+.wb-cell summary.wb-names {color: inherit; font-size: inherit;}
 .wb-people {max-height: 20rem; overflow-y: auto; margin-top: .3rem; font-size: .8rem;}
+[class*="st-key-wb_row_"] {padding: .4rem .6rem; border-bottom: 1px solid var(--colors-hairline);}
+[class*="st-key-wb_head_"] {padding: .35rem .6rem; border-bottom: 1px solid var(--colors-ink-muted-48);}
+[class*="st-key-wb_row_"] button {min-height: 0; padding: .15rem .5rem; white-space: nowrap;}
 @media (max-width: 700px) {
-    .wb-table thead {display: none;}
-    .wb-table, .wb-table tbody, .wb-table tr, .wb-table td {display: block; width: auto;}
-    .wb-table tr {border-bottom: 1px solid var(--colors-ink-muted-48); padding: .4rem 0;}
-    .wb-table td {border: 0; padding: .1rem .3rem .1rem 4.6rem; position: relative;}
-    .wb-table .wb-group td {padding-left: .3rem;}
-    .wb-table td[data-label]::before {content: attr(data-label); position: absolute; left: .3rem; color: var(--colors-ink-muted-48); font-size: .75rem;}
+    [class*="st-key-wb_head_"] {display: none;}
+    .wb-phone {display: inline;}
+    [class*="st-key-wb_row_"] [data-testid="stHorizontalBlock"] {gap: .2rem;}
 }
 .wb-muted {color: var(--colors-ink-muted-48); font-size: .78rem;}
 .wb-warn {color: var(--colors-danger); font-size: .8rem;}
@@ -184,8 +185,13 @@ def progress_html(item, moment):
     """收缴情况：外面只列谁没交、谁要核对，已交的收起来，点开才看。"""
     done, total = ledger.progress(item)
     checked = item["checked_at"]
-    text = names_html("没交" if checked else "还没查收", ledger.by_status(item, ledger.MISSING))
-    text += names_html("要你核对", ledger.by_status(item, ledger.CHECK))
+    text, rest = "", []
+    if item["state"] == "closed":
+        # 已经说收完的不再提醒，没交的人只留在明细里。
+        rest = ledger.by_status(item, ledger.CHECK, ledger.MISSING)
+    else:
+        text = names_html("没交" if checked else "还没查收", ledger.by_status(item, ledger.MISSING))
+        text += names_html("要你核对", ledger.by_status(item, ledger.CHECK))
     if item["state"] == "open" and checked and ledger.is_stale(item, moment):
         text += '<div class="wb-warn">已超过一天没有更新，名单可能不准。</div>'
     inside = breakdown_html(item)
@@ -196,28 +202,60 @@ def progress_html(item, moment):
     if item["check_note"]:
         label = "结束依据" if item["state"] == "closed" else "查收说明"
         inside += f'<div class="wb-warn">{label}：{escape(item["check_note"])}</div>'
-    inside += "".join(person_line(target) for target in ledger.by_status(item, ledger.DONE, ledger.EXEMPT))
-    hint = " · 有查收说明" if item["check_note"] else ""
+    inside += "".join(person_line(target) for target in rest + ledger.by_status(item, ledger.DONE, ledger.EXEMPT))
+    hint = " · 有查收说明" if item["check_note"] and item["state"] != "closed" else ""
     return (f'{text}<details><summary>已交 {done} / {total}{hint}</summary>'
             f'<div class="wb-people">{inside}</div></details>')
 
 
-def row_html(item, today, moment):
+def row_cells(item, today, moment):
     period = f'<div class="wb-muted">{escape(item["period"])}</div>' if item["period"] else ""
     notice = item.get("notice", "")
-    cells = (f'<div class="wb-title">{escape(item["title"])}</div>{period}', time_html(item, today),
-             escape(notice) if notice else '<span class="wb-warn">还没写出处</span>', progress_html(item, moment))
-    return "<tr>" + "".join(f'<td data-label="{label}">{cell}</td>' for label, cell in zip(COLUMNS, cells)) + "</tr>"
+    return (f'<div class="wb-title">{escape(item["title"])}</div>{period}', time_html(item, today),
+            escape(notice) if notice else '<span class="wb-warn">还没写出处</span>', progress_html(item, moment), official_html(item))
 
 
-def table_html(groups, today, moment):
-    body = ""
-    for label, items in groups:
-        if items and label:
-            body += f'<tr class="wb-group"><td colspan="{len(COLUMNS)}">{escape(label)}</td></tr>'
-        body += "".join(row_html(item, today, moment) for item in items)
-    head = "".join(f"<th>{label}</th>" for label in COLUMNS)
-    return f'<table class="wb-table"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+def official_html(item):
+    """学校通知要求的报送时间和收件人。学院内部收的没有，留空。"""
+    due = item.get("official_due", "")
+    receivers = "".join(f'<div class="wb-muted">{escape(receiver)}</div>' for receiver in item.get("official_to", []))
+    label = '<span class="wb-phone wb-muted">学校要求 </span>'
+    return (f"<div>{label}{escape(due)}</div>" if due else "") + receivers or '<span class="wb-muted">—</span>'
+
+
+def set_finished(item_id, title, finished):
+    """点「收完」或「恢复」后立即写回台账。没写成时照实提示，页面保持原样。"""
+    operation = ledger.finish_item if finished else ledger.reopen_item
+    try:
+        result = cloud.change(lambda document: operation(document, item_id), secrets=st.secrets)
+    except ValueError as error:
+        result = {"ok": False, "message": str(error)}
+    state = st.session_state
+    if result["ok"]:
+        state["m40_ledger"] = result["document"]
+        state["m40_notice"] = (f"「{title}」已收完，不再查收和催办。点错了可在页面底部恢复。" if finished
+                               else f"「{title}」已恢复，下次查收照常进行。")
+    else:
+        state["m40_action_error"] = f"「{title}」没有改成。{result['message']}"
+
+
+def render_table(name, groups, today, moment):
+    with st.container(gap=None):
+        with st.container(key=f"wb_head_{name}"):
+            for column, label in zip(st.columns(WIDTHS), COLUMNS):
+                column.html(f'<div class="wb-th">{label}</div>')
+        for label, items in groups:
+            if items and label:
+                st.html(f'<div class="wb-group">{escape(label)}</div>')
+            for item in items:
+                with st.container(key=f"wb_row_{item['id']}"):
+                    columns = st.columns(WIDTHS)
+                    for column, cell in zip(columns, row_cells(item, today, moment)):
+                        column.html(f'<div class="wb-cell">{cell}</div>')
+                    if item["state"] != "done":
+                        finished = item["state"] == "open"
+                        columns[-1].button("收完" if finished else "恢复", key=f"wb_finish_{item['id']}", width="stretch",
+                                           on_click=set_finished, args=(item["id"], item["title"], finished))
 
 
 def todo_html(todo, today):
@@ -243,16 +281,17 @@ def render_items(document, todos, today, moment):
     st.caption(summary_text(document, todos, today, moment))
     items = ledger.open_items(document, moment)
     if items:
-        st.html(table_html((("", [item for item in items if not ledger.tracking_only(item)]),
-                            ("仅跟踪，不催办。日期只作核对参考", [item for item in items if ledger.tracking_only(item)])),
-                           today, moment))
+        render_table("open", (("", [item for item in items if not ledger.tracking_only(item)]),
+                              ("仅跟踪，不催办。日期只作核对参考", [item for item in items if ledger.tracking_only(item)])),
+                     today, moment)
     else:
         st.info("没有正在收的材料。")
+    # 近的在上，越早的越靠下。
     finished = sorted((item for item in document["items"] if item["state"] != "open"),
-                      key=lambda item: item["deadline"], reverse=True)
+                      key=lambda item: (item["deadline"], item["id"]), reverse=True)
     if finished:
-        with st.expander(f"已收齐或已结束 {len(finished)}"):
-            st.html(table_html((("", finished),), today, moment))
+        with st.expander(f"已收完 {len(finished)}"):
+            render_table("finished", (("", finished),), today, moment)
 
 
 def render_urge(document, today, moment):
@@ -287,7 +326,9 @@ def main():
     title.markdown("## 工作台")
     load(force=refresh.button("刷新", width="stretch"))
     state = st.session_state
-    for error in (state.get("m40_ledger_error"), state.get("m40_todo_error")):
+    if "m40_notice" in state:
+        st.toast(state.pop("m40_notice"))
+    for error in (state.get("m40_ledger_error"), state.get("m40_todo_error"), state.pop("m40_action_error", "")):
         if error:
             st.warning(error)
     if not own_password:

@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 import json
 import re
 
-LEDGER_VERSION = 5
+LEDGER_VERSION = 6
 SCHEMA_VERSION = 1
 REPO_PATH = "data/collection_ledger.json"
 MAX_DOCUMENT_BYTES = 900_000
@@ -16,6 +16,7 @@ STATUSES = (DONE, MISSING, CHECK, EXEMPT)
 CYCLES = {"weekly": "每周", "monthly": "每月", "once": "临时"}
 CHANNELS = ("钉钉", "邮箱", "本地")
 CONFIRMED = "用户确认"
+FINISHED_BY_USER = "你在工作台点了收完"
 STATES = ("open", "done", "closed")
 STALE_HOURS = 26
 # 沿用已有的交件方式字段，兼容仍在读取第一版台账的客户端。
@@ -26,8 +27,9 @@ _ITEM_KEYS = {"id", "title", "cycle", "period", "start", "deadline", "channels",
 _TARGET_KEYS = {"name", "unit", "part", "deadline", "status", "at", "source", "note"}
 _TEMPLATE_KEYS = {"id", "title", "cycle", "channels", "how", "rules", "targets", "calendar"}
 # 后加的字段，旧台账里可能没有。notice 是通知出处，due 接在日期后面显示，如“下班前”。
-_ADDED_KEYS = {"notice", "due"}
-_EDITABLE = {"title", "period", "deadline", "due", "notice", "how", "rules"}
+# official_due 和 official_to 是学校通知要求的报送时间和收件人，与学院内部收件时间分开记。
+_ADDED_KEYS = {"notice", "due", "official_due", "official_to"}
+_EDITABLE = {"title", "period", "deadline", "due", "notice", "how", "rules", "official_due", "official_to"}
 # 手机号、身份证号、银行卡号都是长数字串，不允许进入台账。
 _LONG_NUMBER = re.compile(r"\d(?:[ -]?\d){10,}")
 
@@ -97,6 +99,11 @@ def _validate_common(entry, label):
     _text(entry["how"], "交件方式", 80)
     _text(entry.get("notice", ""), "通知出处", 120)
     _text(entry.get("due", ""), "收件时点", 20)
+    _text(entry.get("official_due", ""), "官方报送时间", 40)
+    receivers = entry.get("official_to", [])
+    _require(type(receivers) is list and len(receivers) <= 6, "官方收件人无效。")
+    for receiver in receivers:
+        _text(receiver, "官方收件人", 60, True)
     _text(entry["rules"], "查收规则", 2000)
     _require(type(entry["targets"]) is list and entry["targets"], "应交名单不能为空。")
     for target in entry["targets"]:
@@ -175,6 +182,7 @@ def roll(document, today):
                 "id": item_id, "period": slot["period"], "start": slot["start"], "deadline": slot["deadline"],
                 "state": "open", "checked_at": "", "check_note": "",
                 "notice": template.get("notice", ""), "due": template.get("due", ""),
+                "official_due": template.get("official_due", ""), "official_to": list(template.get("official_to", [])),
                 **{key: deepcopy(template[key]) for key in ("title", "cycle", "channels", "how", "rules", "targets")},
             }
             _settle(item)
@@ -241,6 +249,29 @@ def apply_check(document, result):
         row.update(status=update["status"], at=update.get("at", ""), source=update.get("source", ""),
                    note=update.get("note", ""))
     item["checked_at"], item["check_note"] = result["checked_at"], result.get("check_note", "")
+    _settle(item)
+    return _commit(document)
+
+
+def finish_item(document, item_id):
+    """用户在页面点了「收完」。不再查收和催办，谁交没交照实保留。"""
+    document = deepcopy(document)
+    item = next((entry for entry in document["items"] if entry["id"] == item_id), None)
+    _require(item is not None, "没有这项收件。")
+    if item["state"] != "open":
+        return document
+    item.update(state="closed", check_note=f"{datetime.now(BEIJING):%m-%d %H:%M} {FINISHED_BY_USER}")
+    return _commit(document)
+
+
+def reopen_item(document, item_id):
+    """点错了可以恢复，下次查收照常进行。"""
+    document = deepcopy(document)
+    item = next((entry for entry in document["items"] if entry["id"] == item_id), None)
+    _require(item is not None, "没有这项收件。")
+    if item["state"] != "closed":
+        return document
+    item.update(state="open", check_note="")
     _settle(item)
     return _commit(document)
 

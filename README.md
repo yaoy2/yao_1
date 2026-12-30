@@ -45,7 +45,7 @@ The Warm Editorial interface unifies the homepage and tool pages with a paper pa
 
 | Area | Examples | Boundary |
 | --- | --- | --- |
-| Administration | Notices, timetables, M14 todos, budgets, file distribution, M38 DingTalk Matter Radar, M40 Workbench | M38 can transfer a tracked matter to M14 on demand. M40 combines collection progress, reminder drafts and M14 todos. [M20](integrations/file_distribution/README.md) ships matching Windows and Mac builds with work-based folders and a local CLI for special projects. |
+| Administration | Notices, timetables, M14 todos, budgets, file distribution, M38 DingTalk Matter Radar, M40 Workbench | M38 can transfer a tracked matter to M14 on demand. M40 combines collection progress, reminder drafts and M14 todos, and can mark a collection as finished. [M20](integrations/file_distribution/README.md) ships matching Windows and Mac builds with work-based folders and a local CLI for special projects. |
 | Teaching | No current entries | The former assessment workbench and its guide are in Archived. |
 | Personal | Notes, concept fables, M37 Mac tracking, M39 PUBG Vault | M37 compares recorded quotes and upgrades. M39 tracks expiring G-Coin, gameplay notes, and weapon inventory. |
 | Archived | Recorder, mail workbench, grading workflows, and M35 market review | Retained for history; not recommended entry points. |
